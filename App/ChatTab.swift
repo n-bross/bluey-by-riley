@@ -737,7 +737,7 @@ struct AttachmentIcon: View {
         if let thumb = attachment.thumbnail.flatMap({ Data(base64Encoded: $0) }), let image = PlatformImage.make(thumb) {
             image.resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 6))
         } else {
-            Image(systemName: attachment.isPDF ? "doc.richtext" : attachment.isText ? "doc.text" : attachment.isImage ? "photo" : "doc")
+            Image(systemName: attachment.isPDF ? "doc.richtext" : attachment.isText ? "doc.text" : attachment.isImage ? "photo" : attachment.isAudio ? "waveform" : "doc")
                 .foregroundStyle(Theme.accentLight)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.cardStrong, in: RoundedRectangle(cornerRadius: 6))
@@ -769,7 +769,9 @@ private struct MessageBubble: View {
                     if !message.attachments.isEmpty {
                         HStack(spacing: 6) {
                             ForEach(message.attachments) { a in
-                                if a.thumbnail != nil {
+                                if a.isAudio {
+                                    AudioAttachmentPlayer(model: model, attachment: a)
+                                } else if a.thumbnail != nil {
                                     AttachmentIcon(attachment: a).frame(width: 90, height: 90)
                                 } else {
                                     AttachmentChip(attachment: a)
@@ -798,6 +800,13 @@ private struct MessageBubble: View {
                         TypingDots()
                     } else {
                         MarkdownText(text: text)
+                    }
+                    ForEach(message.attachments) { a in
+                        if a.isAudio {
+                            AudioAttachmentPlayer(model: model, attachment: a)
+                        } else {
+                            AttachmentChip(attachment: a)
+                        }
                     }
                     switch message.status {
                     case .failed:

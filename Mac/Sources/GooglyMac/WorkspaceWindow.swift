@@ -15,7 +15,7 @@ final class LocalWorkspaceBackend: WorkspaceBackend {
     func upload(_ data: Data, name: String, mime: String) async throws -> ChatAttachment {
         try store.storeAttachment(data, name: name, mime: mime)
     }
-    func attachmentData(_ id: UUID) async -> Data? { store.attachmentData(id) }
+    func attachmentData(_ id: UUID) async -> Data? { await store.loadAttachment(id) }
     func setDefaultModel(_ id: String) { store.setDefaultModel(id) }
 }
 

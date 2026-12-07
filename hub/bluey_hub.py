@@ -15,6 +15,15 @@ Data lives in $BLUEY_HUB_HOME (default ~/bluey-hub):
     config.json       {"key": "<bearer key for the apps>", "tailnet_logins": ["you@example.com"],
                        "hermes_url": "...", "hermes_key": "..."}
                       hermes_url/hermes_key default to Hermes' own API server settings in ~/.hermes/.env.
+                      "artifact_dirs": ["~/artifacts", "~/.hermes/audio_cache"] (default): the only folders whose
+                      files may be shared (the second is where Hermes' text_to_speech tool writes).
+    artifacts.json    files shared so far: stable id -> real path, name, MIME type, size
+
+Artifacts: Hermes writes files (e.g. ElevenLabs voice samples) on this machine and mentions their path in its
+answer. A path is not a link: the apps ask the hub to share it (POST /artifacts), and the hub only agrees for
+regular audio files inside artifact_dirs that belong to the hub's own OS user (the Hermes user), after resolving
+symlinks and "..". The answer is an id; the bytes come from GET /artifacts/{id} with the usual authentication.
+No public links, no keys in URLs, and the server path never leaves the hub.
 
 Auth: either "Authorization: Bearer <key>", or (recommended) put the hub behind `tailscale serve` and list your
 Tailscale login in tailnet_logins: Tailscale adds the caller's identity (Tailscale-User-Login) to every request,
@@ -32,6 +41,8 @@ API (every route but /health needs "Authorization: Bearer <key>"):
     PATCH  /todos/{id} {title?, notes?, due?, list?, done?}
     DELETE /todos/{id}
     GET    /changes                   -> {notes: <latest update>, todos: <latest update>} (cheap polling)
+    POST   /artifacts {path}          -> {id, name, mime, size, created}: shares one file Hermes made (see Artifacts)
+    GET    /artifacts/{id}            -> the file's bytes (same authentication as everything else)
     *      /hermes/<path>             -> proxied to Hermes' API server (key added here), streaming included
 """
 import argparse
@@ -40,6 +51,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import sys
 import time
 import urllib.error
@@ -275,6 +287,117 @@ def changes():
     return {"notes": notes, "todos": todos}
 
 
+# ---------------------------------------------------------------- artifacts
+
+ARTIFACTS = HOME / "artifacts.json"
+ARTIFACT_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+ARTIFACT_TYPES = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav",
+                  ".ogg": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac"}
+ARTIFACT_MAX_BYTES = 10 * 1024 * 1024  # what the Bluey apps accept for one attachment
+
+
+class ArtifactError(Exception):
+    """status: 400 bad request, 403 not shareable, 404 missing, 413 too large, 415 wrong type."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def artifact_roots(cfg):
+    # ~/artifacts: files Hermes was asked to keep; ~/.hermes/audio_cache: where its text_to_speech tool writes.
+    dirs = cfg.get("artifact_dirs") or [str(Path.home() / "artifacts"), str(Path.home() / ".hermes" / "audio_cache")]
+    roots = []
+    for d in dirs:
+        try:
+            roots.append(Path(os.path.expanduser(str(d))).resolve(strict=True))
+        except (OSError, RuntimeError):
+            continue  # a folder that doesn't exist (yet) shares nothing
+    return roots
+
+
+def check_artifact_file(path, cfg):
+    """The real path of a shareable file, or ArtifactError. Runs again on every download."""
+    raw = str(path or "")
+    if not raw.startswith("/") or "\0" in raw or len(raw) > 1024:
+        raise ArtifactError(400, "path must be an absolute path")
+    roots = artifact_roots(cfg)
+
+    def inside(p):
+        return any(r in p.parents for r in roots)
+
+    # The folder check comes first, so nobody can probe which files exist elsewhere on this machine.
+    try:
+        if not inside(Path(raw).resolve(strict=False)):
+            raise ArtifactError(403, "this file isn't in a shared artifacts folder")
+        real = Path(raw).resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise ArtifactError(404, "file not found")
+    if not inside(real):
+        raise ArtifactError(403, "this file isn't in a shared artifacts folder")
+    mime = ARTIFACT_TYPES.get(real.suffix.lower())
+    if not mime:
+        raise ArtifactError(415, "only audio files can be shared")
+    st = real.stat()
+    if not stat.S_ISREG(st.st_mode):
+        raise ArtifactError(403, "not a regular file")
+    if st.st_uid != os.getuid():
+        raise ArtifactError(403, "this file belongs to another user")
+    if st.st_size > ARTIFACT_MAX_BYTES:
+        raise ArtifactError(413, "file is larger than 10 MB")
+    if st.st_size == 0:
+        raise ArtifactError(404, "file is empty")
+    return real, mime, st
+
+
+def read_artifacts():
+    if not ARTIFACTS.exists():
+        return {}
+    try:
+        return json.loads(ARTIFACTS.read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+
+
+def public_artifact(aid, entry):
+    return {"id": aid, "name": entry["name"], "mime": entry["mime"], "size": entry["size"], "created": entry["created"]}
+
+
+def share_artifact(path, cfg):
+    """Registers a file for download. Sharing the same unchanged file again returns the same id."""
+    real, mime, st = check_artifact_file(path, cfg)
+    with locked():
+        items = read_artifacts()
+        for aid, entry in items.items():
+            if entry["path"] == str(real) and entry["size"] == st.st_size and entry.get("mtime") == st.st_mtime:
+                return public_artifact(aid, entry)
+        aid = str(uuid.uuid4())
+        items[aid] = {"path": str(real), "name": real.name[:120], "mime": mime, "size": st.st_size,
+                      "mtime": st.st_mtime, "created": now()}
+        write_atomic(ARTIFACTS, json.dumps(items, indent=1, ensure_ascii=False))
+        return public_artifact(aid, items[aid])
+
+
+def open_artifact(aid, cfg):
+    """(metadata, bytes) of a shared artifact, checked again against the file system."""
+    if not ARTIFACT_ID_RE.match(str(aid or "")):
+        raise ArtifactError(404, "no such artifact")
+    entry = read_artifacts().get(aid)
+    if not entry:
+        raise ArtifactError(404, "no such artifact")
+    real, mime, st = check_artifact_file(entry["path"], cfg)
+    if str(real) != entry["path"]:
+        raise ArtifactError(403, "this file isn't in a shared artifacts folder")
+    with open(real, "rb") as fh:
+        data = fh.read(ARTIFACT_MAX_BYTES + 1)
+    if len(data) > ARTIFACT_MAX_BYTES:
+        raise ArtifactError(413, "file is larger than 10 MB")
+    meta = public_artifact(aid, entry)
+    meta["size"] = len(data)
+    meta["mime"] = mime
+    return meta, data
+
+
 # ---------------------------------------------------------------- HTTP
 
 def authorized(headers, cfg):
@@ -305,6 +428,7 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         if length > 5_000_000:
             raise ValueError("body too large")
+        self.body_consumed = True
         raw = self.rfile.read(length) if length else b""
         return json.loads(raw.decode("utf-8")) if raw else {}
 
@@ -324,6 +448,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.proxy(method, path[len("/hermes"):], query)
         try:
             parts = path.strip("/").split("/")
+            if parts[0] == "artifacts":
+                return self.artifacts(method, parts)
             if parts[0] == "changes" and method == "GET":
                 return self.send_json(200, changes())
             if parts[0] == "notes":
@@ -363,12 +489,35 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             return self.send_json(400, {"error": str(e)})
 
+    def artifacts(self, method, parts):
+        cfg = self.server.cfg
+        try:
+            if len(parts) == 1 and method == "POST":
+                body = self.body_json()
+                return self.send_json(201, share_artifact(body.get("path") if isinstance(body, dict) else None, cfg))
+            if len(parts) == 2 and method == "GET":
+                meta, data = open_artifact(parts[1], cfg)
+                self.send_response(200)
+                self.send_header("Content-Type", meta["mime"])
+                self.send_header("Content-Length", str(len(data)))
+                safe = re.sub(r"[^A-Za-z0-9._-]", "_", meta["name"])[:120] or "audio"
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % safe)
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "private, no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            return self.send_json(405, {"error": "method not allowed"})
+        except ArtifactError as e:
+            return self.send_json(e.status, {"error": str(e)})
+
     def proxy(self, method, path, query):
         cfg = self.server.cfg
         if not cfg.get("hermes_key"):
             return self.send_json(503, {"error": "Hermes API server isn't configured on this host"})
         url = cfg["hermes_url"].rstrip("/") + path + ("?" + query if query else "")
         length = int(self.headers.get("Content-Length") or 0)
+        self.body_consumed = True
         data = self.rfile.read(length) if length else None
         req = urllib.request.Request(url, data=data, method=method)
         req.add_header("Authorization", "Bearer " + cfg["hermes_key"])
@@ -405,20 +554,28 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def handle_method(self, method):
+        self.body_consumed = False
+        self.route(method)
+        # A request answered without reading its body (401, 404, ...) would leave those bytes in front of the
+        # next request on a kept-alive connection (the screen proxy reuses them). Close it instead.
+        if not self.body_consumed and int(self.headers.get("Content-Length") or 0) > 0:
+            self.close_connection = True
+
     def do_GET(self):
-        self.route("GET")
+        self.handle_method("GET")
 
     def do_POST(self):
-        self.route("POST")
+        self.handle_method("POST")
 
     def do_PUT(self):
-        self.route("PUT")
+        self.handle_method("PUT")
 
     def do_PATCH(self):
-        self.route("PATCH")
+        self.handle_method("PATCH")
 
     def do_DELETE(self):
-        self.route("DELETE")
+        self.handle_method("DELETE")
 
 
 def serve(host, port):
@@ -468,6 +625,10 @@ def main(argv=None):
         x = t.add_parser(name); x.add_argument("id")
     te = t.add_parser("edit"); te.add_argument("id"); te.add_argument("--title"); te.add_argument("--due"); te.add_argument("--list"); te.add_argument("--notes")
 
+    ar = sub.add_parser("artifact", help="share files Hermes made with the Bluey apps").add_subparsers(dest="action", required=True)
+    ars = ar.add_parser("share"); ars.add_argument("path")
+    ar.add_parser("list")
+
     a = p.parse_args(argv)
     out = None
     if a.cmd == "serve":
@@ -492,6 +653,15 @@ def main(argv=None):
             ch = {k: getattr(a, k) for k in ("title", "list", "notes") if getattr(a, k) is not None}
             if a.due is not None: ch["due"] = a.due
             out = update_todo(a.id, **ch)
+    if a.cmd == "artifact":
+        cfg = load_config()
+        if a.action == "list":
+            out = [public_artifact(k, v) for k, v in read_artifacts().items()]
+        else:
+            try:
+                out = share_artifact(os.path.abspath(a.path), cfg)
+            except ArtifactError as e:
+                print(str(e), file=sys.stderr); return 1
     if out is None:
         print("not found", file=sys.stderr); return 1
     print(json.dumps(out, indent=1, ensure_ascii=False))

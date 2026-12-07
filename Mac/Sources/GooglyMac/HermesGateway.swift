@@ -218,7 +218,9 @@ final class HermesGateway {
         let viaHub = HubSettings.configured
         var instructions = "You are Hermes Agent. The user is chatting through Bluey. "
             + "Use your own Browser Use and Computer Use tools when the user asks you to act. "
-            + "Answer in the user's language."
+            + "Answer in the user's language. "
+            + "When you make an audio file for the user (e.g. with text_to_speech), keep it in ~/artifacts or your audio cache "
+            + "and put its absolute path on its own line as MEDIA:/path; Bluey turns it into a player in the chat."
         if let extra = await context?(), !extra.isEmpty {
             instructions += "\n\nContext from Bluey:\n" + extra
         }

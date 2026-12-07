@@ -1,6 +1,6 @@
 ---
 name: bluey-hub
-description: "The user's notes and todos (Bluey Hub): read, add, edit, tick off or delete notes and todos; anything about 'my notes', 'my todos', 'my list', 'remind me to', 'note this down'."
+description: "The user's notes and todos (Bluey Hub): read, add, edit, tick off or delete notes and todos; anything about 'my notes', 'my todos', 'my list', 'remind me to', 'note this down'. Also how to hand audio files (voice samples, text_to_speech output) to the user's Bluey chat as playable attachments."
 ---
 
 # Bluey Hub: the user's notes and todos
@@ -38,3 +38,9 @@ Notes are quick and plain like Raycast Notes: Markdown text, first line is the t
 existing note on the same topic over creating near-duplicates; search with `note list` first.
 
 When you've changed something, say what in one short line ("Added 'Call the dentist' for Saturday.").
+
+## Audio for the user
+
+When you make an audio file the user should hear in Bluey (e.g. with `text_to_speech`), keep it in `~/artifacts`
+(or leave it in your audio cache) and put its absolute path on its own line as `MEDIA:/path`. The Bluey app shares
+it through Bluey Hub and shows a player; files elsewhere are refused. Never post links to files.

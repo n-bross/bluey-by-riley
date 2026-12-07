@@ -224,17 +224,21 @@ final class WebServer {
                 json(connection, Self.jsonString(["error": error.localizedDescription]), status: 400)
             }
         case ("GET", let path) where path.hasPrefix("/api/attachments/"):
-            guard let id = UUID(uuidString: String(path.dropFirst("/api/attachments/".count))),
-                  let data = store.attachmentData(id) else { respond(connection, status: 404, text: "Nicht gefunden"); return }
-            let meta = store.attachment(id)
-            let safeName = (meta?.name ?? "Datei").replacingOccurrences(of: "\"", with: "")
-            respond(connection, status: 200, headers: [
-                "Content-Type": meta?.mime ?? "application/octet-stream",
-                "Content-Disposition": "inline; filename=\"\(safeName.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "file")\"",
-                "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "sandbox",
-                "Cache-Control": "private, max-age=86400",
-            ], body: data)
+            guard let id = UUID(uuidString: String(path.dropFirst("/api/attachments/".count))) else {
+                respond(connection, status: 404, text: "Nicht gefunden"); return
+            }
+            Task { @MainActor [store] in
+                guard let data = await store.loadAttachment(id) else { respond(connection, status: 404, text: "Nicht gefunden"); return }
+                let meta = store.attachment(id)
+                let safeName = (meta?.name ?? "Datei").replacingOccurrences(of: "\"", with: "")
+                respond(connection, status: 200, headers: [
+                    "Content-Type": meta?.mime ?? "application/octet-stream",
+                    "Content-Disposition": "inline; filename=\"\(safeName.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "file")\"",
+                    "X-Content-Type-Options": "nosniff",
+                    "Content-Security-Policy": "sandbox",
+                    "Cache-Control": "private, max-age=86400",
+                ], body: data)
+            }
         case ("GET", "/api/stats"):
             json(connection, WorkspaceCoding.string(WorkspaceStats(store.snapshot, focusHistory: focusState()?.history ?? [])))
         case ("GET", "/api/focus"):

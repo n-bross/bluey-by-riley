@@ -37,8 +37,11 @@ enum WorkspacePhoneLink {
             do { answer(WorkspaceCoding.string(try store.storeAttachment(data, name: meta["name"] ?? "Datei", mime: meta["mime"]))) }
             catch { failure(error.localizedDescription) }
         case "attachmentGet":
-            guard let id = packet.text.flatMap(UUID.init(uuidString:)), let data = store.attachmentData(id) else { answer(nil); return }
-            answer(nil, image: data.base64EncodedString())
+            guard let id = packet.text.flatMap(UUID.init(uuidString:)) else { answer(nil); return }
+            Task { @MainActor in
+                guard let data = await store.loadAttachment(id) else { answer(nil); return }
+                answer(nil, image: data.base64EncodedString())
+            }
         default:
             failure("Unbekannter Befehl.")
         }
