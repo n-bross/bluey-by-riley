@@ -163,5 +163,33 @@ class ArtifactTests(unittest.TestCase):
         self.assertNotIn(FAKE_MP3, body)
 
 
+    def test_explicit_empty_artifact_dirs_shares_nothing(self):
+        self.assertEqual(bluey_hub.artifact_roots({"artifact_dirs": []}), [])
+        f = self.root / "off.mp3"
+        f.write_bytes(FAKE_MP3)
+        with self.assertRaises(bluey_hub.ArtifactError) as e:
+            bluey_hub.check_artifact_file(str(f), {"artifact_dirs": []})
+        self.assertEqual(e.exception.status, 403)
+
+    def test_file_replaced_between_check_and_open_is_refused(self):
+        f = self.root / "race.mp3"
+        f.write_bytes(FAKE_MP3)
+        _, meta = self.share(f)
+        original = bluey_hub.check_artifact_file
+
+        def check_then_swap(path, cfg):
+            result = original(path, cfg)
+            f.unlink()
+            f.write_bytes(b"other" * 10)  # a new inode at the same path, after the check
+            return result
+
+        bluey_hub.check_artifact_file = check_then_swap
+        try:
+            with self.assertRaises(bluey_hub.ArtifactError) as e:
+                bluey_hub.open_artifact(meta["id"], self.httpd.cfg)
+        finally:
+            bluey_hub.check_artifact_file = original
+        self.assertEqual(e.exception.status, 403)
+
 if __name__ == "__main__":
     unittest.main()

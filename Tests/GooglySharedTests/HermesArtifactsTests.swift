@@ -16,6 +16,13 @@ final class HermesArtifactsTests: XCTestCase {
         ])
     }
 
+    func testSlashHeavyTextWithoutAudioStaysFast() {
+        let text = String(repeating: "/a", count: 5_000) + "/x.txt " + String(repeating: "/", count: 5_000)
+        let start = Date()
+        XCTAssertEqual(HermesArtifacts.audioPaths(in: text), [])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0)
+    }
+
     func testRemovesOnlyMediaTagsOfSharedFiles() {
         let reply = "Fertig.\n[[audio_as_voice]]\nMEDIA:/a/one.mp3\nMEDIA:/a/two.mp3"
         XCTAssertEqual(HermesArtifacts.removingMediaTags(from: reply, paths: ["/a/one.mp3"]), "Fertig.\nMEDIA:/a/two.mp3")

@@ -9,7 +9,8 @@ public enum HermesArtifacts {
     private static let pattern: NSRegularExpression = {
         let ext = audioExtensions.joined(separator: "|")
         // An absolute POSIX path (not the tail of a relative one), optionally after Hermes' `MEDIA:` tag, optionally in backticks or quotes.
-        return try! NSRegularExpression(pattern: #"(?:MEDIA:\s*)?(?<![\w.~-])(/(?:[^\s`'"<>()\[\]*]+/)*[^\s`'"<>()\[\]*/]+\.(?:"# + ext + #"))(?![A-Za-z0-9])"#,
+        // Components never contain `/`, so each slash has exactly one role and a non-matching path can't backtrack exponentially.
+        return try! NSRegularExpression(pattern: #"(?:MEDIA:\s*)?(?<![\w.~-])(/(?:[^\s`'"<>()\[\]*/]+/)*[^\s`'"<>()\[\]*/]+\.(?:"# + ext + #"))(?![A-Za-z0-9])"#,
                                         options: [.caseInsensitive])
     }()
 
