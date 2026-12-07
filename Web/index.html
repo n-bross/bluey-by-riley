@@ -97,6 +97,9 @@ h1.title { font-family: "Fredoka", sans-serif; font-weight: 700; font-size: 30px
 .att img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; }
 .att.big img { width: 160px; height: auto; max-height: 160px; }
 .att .an { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.att.audio { flex-direction: column; align-items: stretch; max-width: 320px; }
+.att.audio audio { width: 280px; max-width: 100%; height: 34px; }
+.att.audio .aerr { color: #FFB38A; font-size: 11px; }
 .typing span { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--soft); margin-right: 4px; animation: blink 1.2s infinite; }
 .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
@@ -578,6 +581,13 @@ function renderMessages() {
 
 function attachmentNode(a, big) {
   const href = "/api/attachments/" + encodeURIComponent(a.id);
+  if ((a.mime || "").startsWith("audio/")) {
+    // Same-origin, cookie-authenticated; nothing loads or plays until the user presses play.
+    const audio = el("audio", { controls: "", preload: "none", src: href });
+    audio.addEventListener("error", () => { if (!box.querySelector(".aerr")) box.append(el("span", { class: "aerr" }, "Audio nicht verfügbar")); });
+    const box = el("div", { class: "att audio" }, el("span", { class: "an" }, a.name), audio);
+    return box;
+  }
   const link = el("a", { class: "att" + (big && a.thumbnail ? " big" : ""), href, target: "_blank", rel: "noopener" });
   if (a.thumbnail) link.append(el("img", { src: "data:image/jpeg;base64," + a.thumbnail, alt: a.name }));
   else link.innerHTML = icon("file", 'width="20" height="20"');

@@ -100,12 +100,19 @@ public struct ChatAttachment: Codable, Identifiable, Equatable, Sendable {
     public var size: Int
     /// Small JPEG preview (base64) for images, so phones and the web can show it without the file.
     public var thumbnail: String?
+    /// Where the bytes come from when the Mac doesn't have them yet. `nil`: uploaded to the Mac.
+    /// `.hermesHub`: an artifact Hermes shared through Bluey Hub, fetched with the hub's own authentication
+    /// under the same `id` (never a server path or a URL).
+    public var origin: Origin?
 
-    public init(id: UUID = UUID(), name: String, mime: String, size: Int, thumbnail: String? = nil) {
-        self.id = id; self.name = name; self.mime = mime; self.size = size; self.thumbnail = thumbnail
+    public enum Origin: String, Codable, Sendable { case hermesHub = "hermes-hub" }
+
+    public init(id: UUID = UUID(), name: String, mime: String, size: Int, thumbnail: String? = nil, origin: Origin? = nil) {
+        self.id = id; self.name = name; self.mime = mime; self.size = size; self.thumbnail = thumbnail; self.origin = origin
     }
 
     public var isImage: Bool { mime.hasPrefix("image/") }
+    public var isAudio: Bool { mime.hasPrefix("audio/") }
     public var isPDF: Bool { mime == "application/pdf" }
     public var isText: Bool {
         mime.hasPrefix("text/") || ["application/json", "application/xml", "application/x-yaml", "application/javascript"].contains(mime)
@@ -123,6 +130,12 @@ public struct ChatAttachment: Codable, Identifiable, Equatable, Sendable {
         case "webp": return "image/webp"
         case "heic": return "image/heic"
         case "pdf": return "application/pdf"
+        case "mp3": return "audio/mpeg"
+        case "m4a": return "audio/mp4"
+        case "aac": return "audio/aac"
+        case "wav": return "audio/wav"
+        case "ogg", "opus": return "audio/ogg"
+        case "flac": return "audio/flac"
         case "json": return "application/json"
         case "xml": return "application/xml"
         case "yml", "yaml": return "application/x-yaml"

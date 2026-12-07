@@ -21,6 +21,9 @@ final class WorkspaceStore {
     private var hermes: HermesGateway?
     private static let hermesModel = ChatModelInfo(id: "hermes", name: "Hermes")
     var chatContext: () -> String = { "" }
+    /// Bluey Hub's artifact API (replaced in tests).
+    var artifactsAPI: () -> HubArtifactsAPI? = { HubSettings.configured ? HubArtifactsAPI() : nil }
+    private var artifactDownloads: [UUID: Task<Data?, Never>] = [:]
 
     init(folder: URL? = nil) {
         let dir = folder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Googly")
@@ -209,13 +212,16 @@ final class WorkspaceStore {
                     let delta = ChatDelta(threadID: threadID, messageID: messageID, text: text, liveTool: liveTool)
                     for l in self.listeners.values { l.delta(delta) }
                 }
-                let final: String
+                var final: String
+                var produced: [ChatAttachment] = []
                 if useHermes, let hermes = self?.hermes {
                     final = try await hermes.streamWorkspace(text, threadID: threadID, options: hermesOptions, onEvent: publish)
+                    if let self { (final, produced) = await self.collectHermesAudio(in: final) }
                 } else {
                     final = try await ChatEngine.stream(input) { publish($0, nil) }
                 }
-                self?.finish(threadID, messageID) { $0.text = final; $0.status = .done }
+                self?.finish(threadID, messageID) { [produced] in $0.text = final; $0.attachments = produced; $0.status = .done }
+                for attachment in produced { _ = self?.prefetch(attachment) }
             } catch is CancellationError {
                 self?.finish(threadID, messageID) { $0.status = .stopped }
             } catch let error as URLError where error.code == .cancelled {
@@ -275,6 +281,49 @@ final class WorkspaceStore {
     func attachmentURL(_ id: UUID) -> URL { attachmentsFolder.appendingPathComponent(id.uuidString) }
 
     func attachmentData(_ id: UUID) -> Data? { try? Data(contentsOf: attachmentURL(id)) }
+
+    /// The attachment's bytes: from this Mac, or fetched once from Bluey Hub for files Hermes made on its server
+    /// and kept here, so reopening the chat (on any device) doesn't need the server again.
+    func loadAttachment(_ id: UUID) async -> Data? {
+        if let data = attachmentData(id) { return data }
+        guard let attachment = attachment(id), attachment.origin == .hermesHub else { return nil }
+        return await prefetch(attachment).value
+    }
+
+    /// Hermes' answer with the audio files it mentions turned into attachments (metadata only; bytes follow).
+    func collectHermesAudio(in reply: String) async -> (text: String, attachments: [ChatAttachment]) {
+        let paths = HermesArtifacts.audioPaths(in: reply)
+        guard !paths.isEmpty, let api = artifactsAPI() else { return (reply, []) }
+        var attachments: [ChatAttachment] = []
+        var shared: [String] = []
+        var problems: [String] = []
+        for path in paths {
+            do {
+                let attachment = try await api.share(path: path)
+                if !attachments.contains(where: { $0.id == attachment.id }) { attachments.append(attachment) }
+                shared.append(path)
+            } catch {
+                problems.append("\((path as NSString).lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        var text = HermesArtifacts.removingMediaTags(from: reply, paths: shared)
+        if !problems.isEmpty { text += "\n\n⚠︎ Audio nicht übernommen – " + problems.joined(separator: "; ") }
+        return (text, attachments)
+    }
+
+    @discardableResult
+    func prefetch(_ attachment: ChatAttachment) -> Task<Data?, Never> {
+        if let running = artifactDownloads[attachment.id] { return running }
+        let id = attachment.id, url = attachmentURL(id), api = artifactsAPI()
+        let task = Task<Data?, Never> { @MainActor [weak self] in
+            defer { self?.artifactDownloads[id] = nil }
+            guard let api, let data = try? await api.download(id) else { return nil }
+            try? data.write(to: url, options: .atomic)
+            return data
+        }
+        artifactDownloads[id] = task
+        return task
+    }
 
     func attachment(_ id: UUID) -> ChatAttachment? {
         snapshot.threads.lazy.flatMap(\.messages).flatMap(\.attachments).first { $0.id == id }

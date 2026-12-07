@@ -68,6 +68,10 @@ On the Mac, **⌃⌥N** opens floating **Quick Notes** (the same notes), and *Se
 
 Setup on the server (as the Hermes user): copy `hub/` there, enable Hermes' API server (`API_SERVER_ENABLED=true`, a key, `127.0.0.1:8642`), run `bluey_hub.py serve --port 8766` as a user service, `tailscale serve --bg --https=8790 http://127.0.0.1:8766`, add your Tailscale login to `tailnet_logins`, and copy `hub/SKILL.md` to `~/.hermes/skills/personal/bluey-hub/`.
 
+### Audio from Hermes in the chat
+
+When Hermes makes an audio file on its server (an ElevenLabs voice sample, `text_to_speech` output), its answer only contains a server path such as `/home/hermes/artifacts/probe.mp3`. Bluey turns that into a playable attachment: after the run, the Mac asks Bluey Hub to share the path (`POST /artifacts`), and the hub agrees only for regular audio files (mp3, m4a, aac, wav, ogg/opus, flac, up to 10 MB) inside `artifact_dirs` (default `~/artifacts` and `~/.hermes/audio_cache`) that belong to the hub's OS user, after resolving symlinks and `..`. The hub answers with a stable id, name and MIME type, never a link; the Mac downloads `GET /artifacts/{id}` with the hub's usual authentication (Tailscale identity or bearer key in a header) and keeps the file with the chat, so it still plays after reopening, on the iPhone (through the paired link) and in the web app. The chat shows a compact player (play/pause, progress, duration, loading and error states) and never starts playing on its own. `bluey-hub artifact share <path>` and `bluey-hub artifact list` do the same from the server's shell. Hub tests: `python3 -m unittest discover -s hub/tests`.
+
 ### Hermes Live Screen
 
 In Bluey's chat composer, select **Hermes** to choose a model from the gateway's configured providers and set its thinking level where supported. The default option uses the gateway's settings. Each Mac workspace chat has its own Hermes conversation.
