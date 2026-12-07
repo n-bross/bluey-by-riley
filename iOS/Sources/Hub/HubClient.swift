@@ -219,6 +219,34 @@ final class HubClient: ObservableObject {
         try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: json, options: [.fragmentsAllowed]))
     }
 
+    // MARK: Audio from Hermes
+
+    private var sharedArtifacts: [String: ChatAttachment] = [:]
+    private var artifactBytes: [UUID: Data] = [:]
+
+    /// Asks the hub to share a file Hermes made (only allowed audio in its artifact folders). The server path stays here.
+    func shareArtifact(_ path: String) async throws -> ChatAttachment {
+        if let known = sharedArtifacts[path] { return known }
+        let json = try await call("artifacts", method: "POST", body: ["path": path])
+        guard let o = json as? [String: Any], let id = (o["id"] as? String).flatMap(UUID.init(uuidString:)),
+              let name = o["name"] as? String else { throw HubError.refused(502, "Unerwartete Antwort") }
+        let attachment = ChatAttachment(id: id, name: name, mime: o["mime"] as? String ?? ChatAttachment.mime(forName: name),
+                                        size: o["size"] as? Int ?? 0, origin: .hermesHub)
+        sharedArtifacts[path] = attachment
+        return attachment
+    }
+
+    /// The shared file's bytes; nil when the hub refuses or the file is gone. Keeps the last few in memory.
+    func artifactData(_ id: UUID) async -> Data? {
+        if let data = artifactBytes[id] { return data }
+        guard let r = try? request("artifacts/\(id.uuidString.lowercased())"),
+              let (data, response) = try? await session.data(for: r),
+              (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty, data.count <= 10_000_000 else { return nil }
+        if artifactBytes.count >= 6 { artifactBytes.removeAll() }
+        artifactBytes[id] = data
+        return data
+    }
+
     // MARK: Sync
 
     func refreshAll() async {
@@ -317,7 +345,8 @@ final class HubClient: ObservableObject {
         let instructions = """
         The user is writing from the Bluey app on their iPhone (a chat like T3 Code's, with their notes and todos). \
         Answer in Markdown, concise. Their notes and todos live in Bluey Hub: use the `bluey-hub` command \
-        (see the bluey-hub skill) to read or change them when asked.
+        (see the bluey-hub skill) to read or change them when asked. To give the user an audio file, keep it in \
+        ~/artifacts (or your audio cache) and put its absolute path on its own line as MEDIA:/path; Bluey shows a player.
         """
         var body = options.requestFields
         body["input"] = text

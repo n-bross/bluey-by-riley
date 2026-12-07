@@ -98,8 +98,17 @@ final class ChatAudioPlayback: NSObject, ObservableObject, AVAudioPlayerDelegate
 
 /// A compact player for an audio attachment: play/pause, progress, duration, loading and error states.
 struct AudioAttachmentPlayer: View {
-    @ObservedObject var model: WorkspaceModel
+    init(model: WorkspaceModel, attachment: ChatAttachment) {
+        self.init(attachment: attachment) { [weak model] in await model?.attachmentData(attachment.id) }
+    }
+
+    init(attachment: ChatAttachment, fetch: @escaping () async -> Data?) {
+        self.attachment = attachment; self.fetch = fetch
+    }
+
     var attachment: ChatAttachment
+    /// Fetches the bytes (from the Mac workspace, or from the hub in the phone-only Threads tab).
+    var fetch: () async -> Data?
     @ObservedObject private var playback = ChatAudioPlayback.shared
 
     enum LoadState: Equatable { case idle, loading, ready(Data, TimeInterval), failed(String) }
@@ -198,7 +207,7 @@ struct AudioAttachmentPlayer: View {
     private func load() async {
         if case .ready = state { return }
         state = .loading
-        guard let data = await model.attachmentData(attachment.id), !data.isEmpty else {
+        guard let data = await fetch(), !data.isEmpty else {
             state = .failed("Audio nicht verfügbar. Ist der Mac bzw. Bluey Hub erreichbar?")
             return
         }

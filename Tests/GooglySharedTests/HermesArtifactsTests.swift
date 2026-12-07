@@ -32,4 +32,20 @@ final class HermesArtifactsTests: XCTestCase {
         XCTAssertTrue(roundTrip.isAudio)
         XCTAssertEqual(ChatAttachment.mime(forName: "x.MP3"), "audio/mpeg")
     }
+
+    func testOlderClientSendingThreadBackKeepsAttachmentOrigin() {
+        let audio = ChatAttachment(name: "probe.mp3", mime: "audio/mpeg", size: 10, origin: .hermesHub)
+        var thread = ChatThread(title: "Probe", model: "hermes")
+        thread.messages = [ChatMessage(role: .assistant, text: "Hier:", attachments: [audio])]
+        var mac = WorkspaceSnapshot(); mac.threads = [thread]
+        // An old iPhone build adds a message and returns the thread without `origin`.
+        var phone = thread
+        phone.messages[0].attachments[0].origin = nil
+        phone.messages.append(ChatMessage(role: .assistant, text: "Hi!"))
+        phone.updatedAt = thread.updatedAt.addingTimeInterval(5)
+        var incoming = WorkspaceSnapshot(); incoming.threads = [phone]
+        mac.merge(incoming)
+        XCTAssertEqual(mac.threads[0].messages.count, 2)
+        XCTAssertEqual(mac.threads[0].messages[0].attachments[0].origin, .hermesHub)
+    }
 }

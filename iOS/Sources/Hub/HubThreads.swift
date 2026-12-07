@@ -178,7 +178,7 @@ struct ThreadDetailView: View {
                             }
                             .frame(maxWidth: .infinity).padding(.top, 80)
                         }
-                        ForEach(conversation.messages) { m in MessageView(message: m, openBrowser: openBrowser) }
+                        ForEach(conversation.messages) { m in MessageView(message: m, hub: hub, openBrowser: openBrowser) }
                         if conversation.runID != nil {
                             if let liveTool = conversation.liveTool { HermesLiveToolRow(tool: liveTool) { showHermesScreen = true } }
                             else if let activity = conversation.activity { ToolActivityRow(text: activity, running: true) }
@@ -520,6 +520,8 @@ private struct HermesScreenWebView: UIViewRepresentable {
 /// One message in T3's style.
 struct MessageView: View {
     let message: HermesMessage
+    /// Set for finished messages: audio files Hermes names (`MEDIA:/path`) become players.
+    var hub: HubClient? = nil
     var openBrowser: (URL) -> Void
 
     var body: some View {
@@ -533,11 +535,52 @@ struct MessageView: View {
                     .textSelection(.enabled)
             }
         case .assistant:
-            HubMarkdownText(text: message.text, openBrowser: openBrowser)
+            let paths = hub == nil ? [] : HermesArtifacts.audioPaths(in: message.text)
+            VStack(alignment: .leading, spacing: 8) {
+                HubMarkdownText(text: paths.isEmpty ? message.text : HermesArtifacts.removingMediaTags(from: message.text, paths: paths),
+                                openBrowser: openBrowser)
+                if let hub { ForEach(paths, id: \.self) { HubAudioAttachment(hub: hub, path: $0) } }
+            }
         case .tool:
             ToolActivityRow(text: ToolActivityRow.label(message.toolName ?? "tool"), running: false)
         case .system:
             EmptyView()
+        }
+    }
+}
+
+/// An audio file Hermes made, shared through the hub and played in place. Never starts on its own.
+private struct HubAudioAttachment: View {
+    @ObservedObject var hub: HubClient
+    let path: String
+    @State private var attachment: ChatAttachment?
+    @State private var failure: String?
+
+    var body: some View {
+        Group {
+            if let attachment {
+                AudioAttachmentPlayer(attachment: attachment) { await hub.artifactData(attachment.id) }
+            } else if let failure {
+                Text("⚠︎ Audio nicht verfügbar – \(failure)").t3Text(.xs, color: T3.dangerForeground)
+            } else {
+                // Same height as the player, so the chat doesn't jump after it scrolled to the bottom.
+                ProgressView().controlSize(.small).frame(height: 50)
+            }
+        }
+        .task(id: path) {
+            do { attachment = try await hub.shareArtifact(path) } catch { failure = Self.reason(error) }
+        }
+    }
+
+    private static func reason(_ error: Error) -> String {
+        guard case HubError.refused(let code, _) = error else { return error.localizedDescription }
+        switch code {
+        case 401: return "keine Berechtigung am Hub"
+        case 403: return "Datei ist nicht freigegeben"
+        case 404: return "Datei nicht gefunden"
+        case 413: return "Datei ist zu groß"
+        case 400, 415: return "kein unterstütztes Audioformat"
+        default: return error.localizedDescription
         }
     }
 }

@@ -398,11 +398,23 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
         todos = Self.merged(todos, other.todos, \.updatedAt)
         notes = Self.merged(notes, other.notes, \.updatedAt)
         threads = Self.merged(threads, other.threads, \.updatedAt)
+        Self.keepAttachmentOrigins(in: &threads, from: before.threads)
         pomodoroLog = Self.merged(pomodoroLog, other.pomodoroLog, \.updatedAt)
         if let theirs = other.pomodoro, theirs.updatedAt > (pomodoro?.updatedAt ?? .distantPast) { pomodoro = theirs }
         if !other.models.isEmpty { models = other.models }
         if let model = other.defaultModel { defaultModel = model }
         return self != before
+    }
+
+    /// Clients built before `ChatAttachment.origin` existed drop it when they send a thread back; keep what we knew.
+    static func keepAttachmentOrigins(in threads: inout [ChatThread], from old: [ChatThread]) {
+        var origins: [UUID: ChatAttachment.Origin] = [:]
+        for thread in old { for message in thread.messages { for a in message.attachments { if let o = a.origin { origins[a.id] = o } } } }
+        guard !origins.isEmpty else { return }
+        for t in threads.indices { for m in threads[t].messages.indices { for a in threads[t].messages[m].attachments.indices
+            where threads[t].messages[m].attachments[a].origin == nil {
+            threads[t].messages[m].attachments[a].origin = origins[threads[t].messages[m].attachments[a].id]
+        } } }
     }
 
     public static func merged<T: Identifiable>(_ mine: [T], _ theirs: [T], _ stamp: KeyPath<T, Date>) -> [T] where T.ID == UUID {
