@@ -306,7 +306,10 @@ class ArtifactError(Exception):
 
 def artifact_roots(cfg):
     # ~/artifacts: files Hermes was asked to keep; ~/.hermes/audio_cache: where its text_to_speech tool writes.
-    dirs = cfg.get("artifact_dirs") or [str(Path.home() / "artifacts"), str(Path.home() / ".hermes" / "audio_cache")]
+    # Defaults only when the setting is missing: an explicit [] turns sharing off.
+    dirs = cfg.get("artifact_dirs")
+    if dirs is None:
+        dirs = [str(Path.home() / "artifacts"), str(Path.home() / ".hermes" / "audio_cache")]
     roots = []
     for d in dirs:
         try:
@@ -388,7 +391,17 @@ def open_artifact(aid, cfg):
     real, mime, st = check_artifact_file(entry["path"], cfg)
     if str(real) != entry["path"]:
         raise ArtifactError(403, "this file isn't in a shared artifacts folder")
-    with open(real, "rb") as fh:
+    # The path may change between the check and the open: don't follow a final symlink, and make sure the
+    # descriptor we read is the very file that was checked (same device and inode, still regular, still ours).
+    try:
+        fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
+    except OSError:
+        raise ArtifactError(404, "file not found")
+    with os.fdopen(fd, "rb") as fh:
+        fst = os.fstat(fh.fileno())
+        if (fst.st_dev, fst.st_ino) != (st.st_dev, st.st_ino) or not stat.S_ISREG(fst.st_mode) \
+                or fst.st_uid != os.getuid():
+            raise ArtifactError(403, "this file changed while it was being shared")
         data = fh.read(ARTIFACT_MAX_BYTES + 1)
     if len(data) > ARTIFACT_MAX_BYTES:
         raise ArtifactError(413, "file is larger than 10 MB")
