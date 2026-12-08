@@ -191,5 +191,33 @@ class ArtifactTests(unittest.TestCase):
             bluey_hub.check_artifact_file = original
         self.assertEqual(e.exception.status, 403)
 
+    def test_parent_dir_swapped_for_symlink_is_refused(self):
+        # Simulates the race where a parent folder becomes a symlink between resolve() and stat(): stat() and
+        # a path-based open() would then agree on the out-of-root file. The open must start from the root.
+        sub = self.root / "sub"
+        sub.mkdir()
+        f = sub / "inner.mp3"
+        f.write_bytes(FAKE_MP3)
+        _, meta = self.share(f)
+        original = bluey_hub.check_artifact_file
+        outside_dir = self.outside / "sub"
+        outside_dir.mkdir()
+        (outside_dir / "inner.mp3").write_bytes(b"SECRET" * 10)
+
+        def check_then_swap(path, cfg):
+            real, mime, _ = original(path, cfg)
+            f.unlink()
+            sub.rmdir()
+            sub.symlink_to(outside_dir)
+            return real, mime, os.stat(real)  # stat() raced onto the outside file
+
+        bluey_hub.check_artifact_file = check_then_swap
+        try:
+            with self.assertRaises(bluey_hub.ArtifactError) as e:
+                bluey_hub.open_artifact(meta["id"], self.httpd.cfg)
+        finally:
+            bluey_hub.check_artifact_file = original
+        self.assertEqual(e.exception.status, 403)
+
 if __name__ == "__main__":
     unittest.main()

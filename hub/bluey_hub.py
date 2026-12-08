@@ -46,6 +46,7 @@ API (every route but /health needs "Authorization: Bearer <key>"):
     *      /hermes/<path>             -> proxied to Hermes' API server (key added here), streaming included
 """
 import argparse
+import errno
 import fcntl
 import json
 import os
@@ -381,6 +382,32 @@ def share_artifact(path, cfg):
         return public_artifact(aid, items[aid])
 
 
+def open_under_root(real, roots):
+    """A read-only descriptor for real, reached from an allowed root with no symlink in any component."""
+    root = next((r for r in roots if r in real.parents), None)
+    if root is None:
+        raise ArtifactError(403, "this file isn't in a shared artifacts folder")
+    *dirs, name = real.relative_to(root).parts
+    nofollow = os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0))
+    except OSError:
+        raise ArtifactError(404, "file not found")
+    try:
+        for part in dirs:
+            nfd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | nofollow, dir_fd=fd)
+            os.close(fd)
+            fd = nfd
+        ffd = os.open(name, os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0), dir_fd=fd)
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise ArtifactError(403, "this file changed while it was being shared")
+        raise ArtifactError(404, "file not found")
+    finally:
+        os.close(fd)
+    return ffd
+
+
 def open_artifact(aid, cfg):
     """(metadata, bytes) of a shared artifact, checked again against the file system."""
     if not ARTIFACT_ID_RE.match(str(aid or "")):
@@ -391,12 +418,10 @@ def open_artifact(aid, cfg):
     real, mime, st = check_artifact_file(entry["path"], cfg)
     if str(real) != entry["path"]:
         raise ArtifactError(403, "this file isn't in a shared artifacts folder")
-    # The path may change between the check and the open: don't follow a final symlink, and make sure the
-    # descriptor we read is the very file that was checked (same device and inode, still regular, still ours).
-    try:
-        fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
-    except OSError:
-        raise ArtifactError(404, "file not found")
+    # The path may change between the check and the open, so open it again from the shared folder itself, one
+    # component at a time without following any symlink, and make sure the descriptor we read is the very file
+    # that was checked (same device and inode, still regular, still ours).
+    fd = open_under_root(real, artifact_roots(cfg))
     with os.fdopen(fd, "rb") as fh:
         fst = os.fstat(fh.fileno())
         if (fst.st_dev, fst.st_ino) != (st.st_dev, st.st_ino) or not stat.S_ISREG(fst.st_mode) \
