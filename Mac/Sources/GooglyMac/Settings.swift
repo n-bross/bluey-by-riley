@@ -171,6 +171,12 @@ final class Settings {
         set { defaults.set(newValue.rawValue, forKey: "transcriptionProvider"); onChange?() }
     }
 
+    /// TypeWhisper failed or isn't running: transcribe that chunk with Apple Speech instead (the audio is kept either way).
+    var transcriptionFallbackToApple: Bool {
+        get { defaults.object(forKey: "transcriptionFallbackToApple") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "transcriptionFallbackToApple"); onChange?() }
+    }
+
     /// Preferred transcription locale / ISO language (empty = system/auto, e.g. "de-DE", "en-US").
     var transcriptionLanguage: String {
         get { defaults.string(forKey: "transcriptionLanguage") ?? "" }

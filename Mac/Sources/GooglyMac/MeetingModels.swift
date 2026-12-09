@@ -450,3 +450,41 @@ struct MeetingSession: Codable, Identifiable {
         )
     }
 }
+
+@available(macOS 15, *)
+extension MeetingSession {
+    /// Audio files in the session's audio folder that the session doesn't list: a crash, force quit or power
+    /// loss before the chunk was saved. Their (fragmented) audio is still playable, so they are added back,
+    /// untranscribed, to be transcribed like any other chunk.
+    static func orphanClips(in audioFolder: URL, known: Set<String>) -> [MeetingAudio.Clip] {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(at: audioFolder, includingPropertiesForKeys: [.creationDateKey, .fileSizeKey])) ?? []
+        return files.compactMap { url -> MeetingAudio.Clip? in
+            let name = url.lastPathComponent
+            guard url.pathExtension.lowercased() == "m4a", !known.contains(name) else { return nil }
+            let source: MeetingAudio.Source
+            if name.hasPrefix("microphone-") { source = .microphone }
+            else if name.hasPrefix("system-") { source = .system }
+            else { return nil }
+            let values = try? url.resourceValues(forKeys: [.creationDateKey, .fileSizeKey])
+            guard (values?.fileSize ?? 0) > 2_048 else { return nil }  // header only, no audio
+            return MeetingAudio.Clip(source: source, filename: name, started: values?.creationDate ?? Date(), transcript: nil)
+        }
+        .sorted { $0.started < $1.started }
+    }
+
+    /// Adds orphaned audio files back as clips. Returns how many were recovered.
+    @discardableResult
+    mutating func recoverOrphanClips() -> Int {
+        let found = Self.orphanClips(in: audioFolder, known: Set(clips.map(\.filename)))
+        guard !found.isEmpty else { return 0 }
+        clips.append(contentsOf: found)
+        clips.sort { $0.started < $1.started }
+        return found.count
+    }
+
+    /// All recorded audio of this meeting (transcribed or not), oldest first.
+    var audioClips: [MeetingAudio.Clip] { clips.sorted { $0.started < $1.started } }
+
+    func audioURL(for clip: MeetingAudio.Clip) -> URL { audioFolder.appendingPathComponent(clip.filename) }
+}

@@ -49,6 +49,7 @@ enum TTSProvider: String, Codable, CaseIterable, Identifiable {
 }
 
 enum TranscriptionProvider: String, Codable, CaseIterable, Identifiable {
+    case typewhisper
     case appleLocal
     case localMLX
     case groq
@@ -59,6 +60,7 @@ enum TranscriptionProvider: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .typewhisper: return "TypeWhisper (lokal, 0 €)"
         case .appleLocal: return "Apple On-Device (0 €)"
         case .localMLX: return "Lokal: MLX / Whisper-Server (0 €)"
         case .groq: return "Groq Whisper (Cloud)"
@@ -69,6 +71,7 @@ enum TranscriptionProvider: String, Codable, CaseIterable, Identifiable {
 
     var shortBadge: String {
         switch self {
+        case .typewhisper: return "TypeWhisper"
         case .appleLocal: return "Apple On-Device (0 €)"
         case .localMLX: return "Lokal MLX/Whisper (0 €)"
         case .groq: return "Groq Whisper"
@@ -79,7 +82,7 @@ enum TranscriptionProvider: String, Codable, CaseIterable, Identifiable {
 
     var requiresCloudKey: Bool {
         switch self {
-        case .appleLocal, .localMLX: return false
+        case .typewhisper, .appleLocal, .localMLX: return false
         case .groq, .openai: return true
         case .custom: return false // optional for local/tailnet endpoints
         }
@@ -265,10 +268,16 @@ enum TranscriptionService {
         var errorDescription: String? { if case .message(let s) = self { return s }; return nil }
     }
 
+    /// Notices worth showing while recording (e.g. "TypeWhisper unreachable, Apple Speech used instead").
+    /// Called on the main actor.
+    @MainActor static var onNotice: ((String) -> Void)?
+
     /// Validates whether the currently selected transcription provider can run right now.
     static func readinessError() -> String? {
         let s = Settings.shared
         switch s.transcriptionProvider {
+        case .typewhisper:
+            return TypeWhisper.isInstalled ? nil : TypeWhisper.Failure.notInstalled.localizedDescription
         case .appleLocal:
             return nil
         case .localMLX:
@@ -302,6 +311,21 @@ enum TranscriptionService {
 
         let ext = fileExtension ?? (fileURL.pathExtension.isEmpty ? "m4a" : fileURL.pathExtension)
         switch settings.transcriptionProvider {
+        case .typewhisper:
+            do {
+                let result = try await TypeWhisper.transcribe(fileURL: fileURL, language: isoLanguage(settings.transcriptionLanguage))
+                let clean = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return clean.isEmpty ? [] : [MeetingNotes.Segment(speaker: "?", start: 0, end: result.duration ?? 0, text: clean)]
+            } catch {
+                // The audio is already safe on disk; Apple Speech keeps the live transcript going.
+                guard settings.transcriptionFallbackToApple else { throw error }
+                let reason = error.localizedDescription
+                await MainActor.run { onNotice?("\(reason) Apple Speech übernimmt.") }
+                let text = try await appleOnDeviceTranscribe(fileURL: fileURL, language: settings.transcriptionLanguage)
+                let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return clean.isEmpty ? [] : [MeetingNotes.Segment(speaker: "?", start: 0, end: 0, text: clean)]
+            }
+
         case .appleLocal:
             let text = try await appleOnDeviceTranscribe(fileURL: fileURL, language: settings.transcriptionLanguage)
             let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -486,7 +510,7 @@ enum TranscriptionService {
         }
     }
 
-    private static func isoLanguage(_ localeOrCode: String) -> String? {
+    static func isoLanguage(_ localeOrCode: String) -> String? {
         let trimmed = localeOrCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         return String(trimmed.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? Substring(trimmed)).lowercased()

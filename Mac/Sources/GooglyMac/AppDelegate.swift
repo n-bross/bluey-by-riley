@@ -240,6 +240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return FocusSync(current: self.focus.current, history: self.focus.history, revision: 0, developerMode: self.focus.developerMode)
         }
         web.focusCommand = { [weak self] command, args in self?.runFocusCommand(command, args) ?? "" }
+        web.meetings = { [weak self] path, query in
+            guard #available(macOS 15, *), let meetings = self?.meetings else { return nil }
+            return MeetingAPI.respond(path: path, query: query, snapshot: meetings.apiSnapshot)
+        }
         web.start()
         workspaceWindow.phoneName = { [weak self] in self?.server.phoneNames.first }
         workspaceWindow.openWebApp = { [weak self] in self?.openWebApp() }

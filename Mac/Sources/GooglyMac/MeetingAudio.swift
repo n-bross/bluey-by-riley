@@ -521,6 +521,7 @@ final class MeetingAudio: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
 
     // Used on the sample queue until detached by flush.
     final class Track: @unchecked Sendable {
+        static let fragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
         let clip: Clip
         private let writer: AVAssetWriter
         private let input: AVAssetWriterInput
@@ -539,11 +540,16 @@ final class MeetingAudio: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
                 AVEncoderBitRateKey: 64_000
             ], sourceFormatHint: description)
             input.expectsMediaDataInRealTime = true
+            // Fragmented MPEG-4: the file stays playable up to the last 2 s even if Bluey crashes or the
+            // Mac loses power mid-chunk (a plain .m4a is only readable once finishWriting() ran).
+            writer.movieFragmentInterval = Self.fragmentInterval
             guard writer.canAdd(input) else { throw Failure.writer }
             writer.add(input)
             guard writer.startWriting() else { throw writer.error ?? Failure.writer }
             writer.startSession(atSourceTime: firstBuffer.presentationTimeStamp)
         }
+
+        var isReadyForMore: Bool { input.isReadyForMoreMediaData }
 
         func append(_ buffer: CMSampleBuffer) throws {
             guard input.isReadyForMoreMediaData else { throw writer.error ?? Failure.droppedSamples }

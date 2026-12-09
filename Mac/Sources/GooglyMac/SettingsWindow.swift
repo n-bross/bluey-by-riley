@@ -533,6 +533,10 @@ private struct ServicesPane: View {
                 }
 
                 switch s.transcriptionProvider {
+                case .typewhisper:
+                    Toggle("Bei Fehler auf Apple Speech zurückfallen", isOn: model.bind({ s.transcriptionFallbackToApple }, { s.transcriptionFallbackToApple = $0 }))
+                    Text("Nutzt die laufende TypeWhisper-App über den Befehl „typewhisper“ (lokal, 0 €).")
+                        .font(.caption).foregroundStyle(.secondary)
                 case .appleLocal:
                     Text("Läuft komplett offline auf deinem Mac (0 € API-Kosten).")
                         .font(.caption).foregroundStyle(.secondary)

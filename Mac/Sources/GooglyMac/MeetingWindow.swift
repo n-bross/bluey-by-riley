@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Charts
 import CoreGraphics
 import GooglyShared
@@ -72,6 +73,8 @@ final class MeetingWindow: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var error: String?
     @Published private(set) var visualWarning: String?
+    /// Transcription engine problem while the audio itself is still being saved (shown, never blocking).
+    @Published private(set) var engineNotice: String?
     @Published var toast: ToastMessage?
     @Published private(set) var recording = false
     @Published private(set) var changingCapture = false
@@ -305,8 +308,10 @@ final class MeetingWindow: ObservableObject {
         failedClips.removeAll()
         error = nil
         visualWarning = nil
+        engineNotice = nil
         status = ""
         notesSaveState = ""
+        beginTranscription()  // chunks recovered after a crash, or saved while the engine was offline
     }
 
     func toggleRecording() async {
@@ -374,10 +379,11 @@ final class MeetingWindow: ObservableObject {
 
     func start(preferredWindowID: CGWindowID? = nil) async {
         guard !busy else { return }
-        if let problem = TranscriptionService.readinessError() {
-            error = problem
-            return
+        // The raw audio is always recorded; an engine that isn't ready only delays the transcript.
+        engineNotice = TranscriptionService.readinessError().map {
+            "\($0) Das Audio wird trotzdem vollständig gesichert und kann später transkribiert werden."
         }
+        TranscriptionService.onNotice = { [weak self] notice in self?.engineNotice = notice }
         flushPendingNoteSave()
         changingCapture = true
         error = nil
@@ -1199,14 +1205,39 @@ final class MeetingWindow: ObservableObject {
         }
     }
 
+    /// What the read-only meetings API (and through it the MCP server) sees right now.
+    var apiSnapshot: MeetingAPI.Snapshot {
+        MeetingAPI.Snapshot(live: session, recording: recording, transcribing: transcribing,
+                            error: engineNotice ?? error, archive: archive, now: Date())
+    }
+
     func reloadArchive(syncExports: Bool = false) {
         MeetingNotes.ensureLibraryFolders()
         let folders = (try? FileManager.default.contentsOfDirectory(at: MeetingNotes.root, includingPropertiesForKeys: nil)) ?? []
+        let liveID = recording || changingCapture ? session?.id : nil
+        var recovered = 0
         archive = folders.compactMap { folder in
             guard !MeetingNotes.libraryFolderNames.contains(folder.lastPathComponent) else { return nil }
-            guard let data = try? Data(contentsOf: folder.appendingPathComponent("mac-call.json")) else { return nil }
-            return try? JSONDecoder().decode(Session.self, from: data)
+            let file = folder.appendingPathComponent("mac-call.json")
+            guard let data = try? Data(contentsOf: file),
+                  var item = try? JSONDecoder().decode(Session.self, from: data) else { return nil }
+            // A recording that is still running has open audio files that simply aren't flushed yet.
+            if item.id != liveID {
+                let count = item.recoverOrphanClips()
+                if count > 0, let fixed = try? JSONEncoder().encode(item) {
+                    try? fixed.write(to: file, options: .atomic)
+                    recovered += count
+                }
+            }
+            return item
         }.sorted { $0.started > $1.started }
+        if recovered > 0 {
+            if let current = session, current.id != liveID, let updated = archive.first(where: { $0.id == current.id }) {
+                session = updated
+                beginTranscription()
+            }
+            showToast("\(recovered) Audioabschnitt\(recovered == 1 ? "" : "e") nach einem Abbruch wiederhergestellt.")
+        }
 
         if syncExports {
             for item in archive {
@@ -1628,8 +1659,13 @@ private struct MeetingView: View {
             captureControls
             Divider().overlay(MeetingStyle.border)
 
-            if !model.status.isEmpty || model.transcribing || model.visualWarning != nil || model.error != nil {
+            if !model.status.isEmpty || model.transcribing || model.visualWarning != nil || model.error != nil
+                || model.engineNotice != nil {
                 statusStrip
+            }
+            if let session = model.session, model.recording || !session.clips.isEmpty {
+                AudioBackupBar(session: session, recording: model.recording,
+                               reveal: { model.revealFile(session.audioFolder) })
             }
 
             if model.session == nil {
@@ -1817,6 +1853,15 @@ private struct MeetingView: View {
                         .foregroundStyle(MeetingStyle.inkMuted)
                 }
             }
+            if let notice = model.engineNotice {
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform.badge.exclamationmark").foregroundStyle(Theme.yellow)
+                    Text(notice)
+                        .font(.plexSans(12))
+                        .foregroundStyle(Theme.yellow)
+                        .textSelection(.enabled)
+                }
+            }
             if let warning = model.visualWarning {
                 HStack(spacing: 8) {
                     Image(systemName: "video.slash").foregroundStyle(Theme.yellow)
@@ -1998,6 +2043,7 @@ private struct MeetingView: View {
                         ForEach(filteredClips) { clip in
                             TranscriptBubbleRow(
                                 clip: clip,
+                                audioURL: model.session?.audioURL(for: clip),
                                 onAddTask: {
                                     let text = clip.transcript ?? ""
                                     let shortTitle = String(text.prefix(88))
@@ -2817,6 +2863,8 @@ private struct LibraryFolderTile: View {
 @available(macOS 15, *)
 private struct TranscriptBubbleRow: View {
     let clip: MeetingAudio.Clip
+    var audioURL: URL?
+    @ObservedObject private var player = MeetingClipPlayer.shared
     var onAddTask: () -> Void
     var onSendToT3: () -> Void
     var onCopy: () -> Void
@@ -2840,6 +2888,19 @@ private struct TranscriptBubbleRow: View {
                     .foregroundStyle(MeetingStyle.inkMuted.opacity(0.8))
                 Spacer()
                 HStack(spacing: 5) {
+                    if let audioURL {
+                        let playing = player.playingURL == audioURL
+                        Button { player.toggle(audioURL) } label: {
+                            Image(systemName: playing ? "pause.fill" : "play.fill")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(playing ? .white : MeetingStyle.ink)
+                                .frame(width: 22, height: 22)
+                                .background(playing ? Theme.accent : Color.white.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(playing ? "Wiedergabe anhalten" : "Diesen Abschnitt anhören")
+                        .accessibilityLabel(playing ? "Wiedergabe anhalten" : "Abschnitt anhören")
+                    }
                     Button(action: onAddTask) {
                         Label("Aufgabe", systemImage: "plus")
                             .font(.plexSans(10.5).weight(.medium))
@@ -3393,5 +3454,80 @@ private struct MeetingShortcutsSheet: View {
         .frame(width: 620, height: 420)
         .background(MeetingStyle.canvas)
         .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Audio backup & playback
+
+/// Plays one recorded chunk at a time (nothing starts on its own).
+@MainActor
+final class MeetingClipPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
+    static let shared = MeetingClipPlayer()
+    @Published private(set) var playingURL: URL?
+    private var player: AVAudioPlayer?
+
+    func toggle(_ url: URL) {
+        if playingURL == url { stop(); return }
+        stop()
+        guard let next = try? AVAudioPlayer(contentsOf: url) else { return }
+        next.delegate = self
+        next.play()
+        player = next
+        playingURL = url
+    }
+
+    func stop() {
+        player?.stop()
+        player = nil
+        playingURL = nil
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in self.stop() }
+    }
+}
+
+/// Says plainly that the raw audio is being kept, how much there is, and where it lives.
+@available(macOS 15, *)
+private struct AudioBackupBar: View {
+    let session: MeetingSession
+    let recording: Bool
+    var reveal: () -> Void
+
+    var body: some View {
+        let clips = session.audioClips
+        let pending = clips.filter { $0.transcript == nil }.count
+        HStack(spacing: 8) {
+            Image(systemName: recording ? "record.circle" : "externaldrive.fill.badge.checkmark")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(recording ? Theme.red : Theme.green)
+                .symbolEffect(.pulse, options: .repeating, isActive: recording)
+            Text(recording
+                 ? "Audio wird laufend gesichert (alle 2 s auf die Festplatte, auch bei Absturz)"
+                 : "Audio gesichert: \(clips.count) Abschnitt\(clips.count == 1 ? "" : "e")")
+                .font(.plexSans(11.5).weight(.medium))
+                .foregroundStyle(MeetingStyle.ink)
+            if pending > 0 && !recording {
+                Text("· \(pending) noch ohne Transkript")
+                    .font(.plexSans(11.5))
+                    .foregroundStyle(MeetingStyle.inkMuted)
+            }
+            Spacer()
+            Text("▶ pro Abschnitt zum Anhören")
+                .font(.plexSans(11))
+                .foregroundStyle(MeetingStyle.inkMuted)
+            Button(action: reveal) {
+                Label("Audio-Ordner", systemImage: "folder")
+                    .font(.plexSans(11.5))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accentLight)
+            .help(session.audioFolder.path)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 7)
+        .background(MeetingStyle.surface.opacity(0.4))
+        .overlay(alignment: .bottom) { Divider().overlay(MeetingStyle.border) }
+        .accessibilityElement(children: .combine)
     }
 }

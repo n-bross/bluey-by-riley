@@ -340,6 +340,7 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
         store = WorkspaceStore(folder: folder)
         store.start()
         web = WebServer(store: store)
+        web.publishesPort = false  // the real Bluey owns web-port
         web.start(port: 4787)
         window = WorkspaceWindow(store: store)
         window.keepsDockIcon = true
