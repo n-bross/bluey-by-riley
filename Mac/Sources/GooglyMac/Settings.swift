@@ -172,6 +172,18 @@ final class Settings {
     }
 
     /// TypeWhisper failed or isn't running: transcribe that chunk with Apple Speech instead (the audio is kept either way).
+    /// Mac-Tools: the microphone the mute hotkey controls ("" = system default input).
+    var macToolsMicName: String {
+        get { defaults.string(forKey: "macToolsMicName") ?? "" }
+        set { defaults.set(newValue, forKey: "macToolsMicName"); onChange?() }
+    }
+
+    /// Mac-Tools: a short sound when the microphone or Teams is muted / unmuted.
+    var macToolsSounds: Bool {
+        get { defaults.object(forKey: "macToolsSounds") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "macToolsSounds"); onChange?() }
+    }
+
     var transcriptionFallbackToApple: Bool {
         get { defaults.object(forKey: "transcriptionFallbackToApple") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "transcriptionFallbackToApple"); onChange?() }

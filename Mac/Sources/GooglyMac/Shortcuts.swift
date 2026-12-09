@@ -60,7 +60,7 @@ struct Shortcut: Codable, Equatable {
 
 /// Everything Bluey does from the keyboard. Each can be changed or turned off in Settings ▸ Shortcuts.
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case talk, typeToBluey, notes, annotateScreen, meetingNotes, meetingRecord, meetingToT3, hide, wake, stop, pointHere, followMouse, stopPointing
+    case talk, typeToBluey, notes, annotateScreen, meetingNotes, meetingRecord, meetingToT3, micMute, teamsMute, hide, wake, stop, pointHere, followMouse, stopPointing
 
     var id: String { rawValue }
 
@@ -76,9 +76,11 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .stopPointing: return "Zeigen beenden"
         case .notes: return "Schnellnotizen"
         case .annotateScreen: return "Auf Bildschirm zeichnen"
-        case .meetingNotes: return "Call-Notizen öffnen"
+        case .meetingNotes: return "Meetings öffnen"
         case .meetingRecord: return "Meeting-Aufnahme starten / stoppen"
         case .meetingToT3: return "Meeting-Aufgabe an T3 Code"
+        case .micMute: return "Mikrofon stummschalten"
+        case .teamsMute: return "Teams stummschalten"
         }
     }
 
@@ -94,9 +96,11 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .stopPointing: return "Lässt Blueys Zeiger zurückkehren."
         case .notes: return "Öffnet oder verbirgt das Notizfenster. Die Notizen bleiben mit iPhone und Hermes synchron."
         case .annotateScreen: return "Zeichne direkt auf deinen Bildschirm (mit Huion-Stift oder Maus) zum Teilen oder an Bluey senden."
-        case .meetingNotes: return "Öffnet das Call-Notizen-Fenster mit Zeiterfassung, Transkript und Aufgaben."
+        case .meetingNotes: return "Öffnet Notizen ▸ Meetings mit Zeiterfassung, Transkript und Aufgaben."
         case .meetingRecord: return "Startet oder stoppt die Meeting-Aufnahme samt Zeiterfassung aus jeder App."
         case .meetingToT3: return "Öffnet direkt den Dialog, um eine Meeting-Aufgabe an T3 Code zu senden."
+        case .micMute: return "Schaltet das in Mac-Tools gewählte Mikrofon für alle Apps stumm oder wieder an."
+        case .teamsMute: return "Schaltet das Mikrofon im laufenden Teams-Anruf um, ohne Teams nach vorne zu holen."
         }
     }
 
@@ -116,6 +120,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .meetingNotes: return Shortcut(keyCode: kVK_ANSI_M, modifiers: co, key: "M")
         case .meetingRecord: return Shortcut(keyCode: kVK_ANSI_R, modifiers: co, key: "R")
         case .meetingToT3: return Shortcut(keyCode: kVK_ANSI_T, modifiers: co, key: "T")
+        case .micMute: return Shortcut(keyCode: kVK_ANSI_M, modifiers: co | shiftKey, key: "M")
+        case .teamsMute: return Shortcut(keyCode: kVK_ANSI_T, modifiers: co | shiftKey, key: "T")
         }
     }
 }

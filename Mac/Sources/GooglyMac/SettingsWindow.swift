@@ -22,6 +22,7 @@ final class SettingsModel: ObservableObject {
     var servicesChanged: () -> Void = {}
     var openWebApp: () -> Void = {}
     var openNotesFolder: () -> Void = {}
+    var macTools: MacToolsController?
     /// The meeting capture defaults live on the meeting model; the app wires these in.
     var meetingRecordVideo: (get: () -> Bool, set: (Bool) -> Void) = ({ true }, { _ in })
     var meetingAutoScreenshots: (get: () -> Bool, set: (Bool) -> Void) = ({ true }, { _ in })
@@ -138,7 +139,7 @@ final class SettingsWindowController {
 
 /// The settings sections, in sidebar order. Each entry point can open one directly.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, notch, meetings, notes, ai, focus, shortcuts
+    case general, notch, meetings, notes, ai, focus, macTools, shortcuts
 
     var id: String { rawValue }
 
@@ -150,6 +151,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .notes: return "Notizen & Sync"
         case .ai: return "Hermes, KI & MCP"
         case .focus: return "Fokus"
+        case .macTools: return "Mac-Tools"
         case .shortcuts: return "Kurzbefehle & iPhone"
         }
     }
@@ -162,6 +164,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .notes: return "Bluey Hub, Tagesjournal und Notizordner."
         case .ai: return "Hermes, Sprachdienste, KI-Modelle, Schlüssel und der Meetings-MCP-Server."
         case .focus: return "Pomodoro-Rhythmus und Fokus-Checks."
+        case .macTools: return "Mikrofon und Teams per Kurzbefehl stummschalten."
         case .shortcuts: return "Globale Tastenkürzel und die Kopplung mit dem iPhone."
         }
     }
@@ -174,6 +177,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .notes: return "note.text"
         case .ai: return "sparkles"
         case .focus: return "timer"
+        case .macTools: return "mic.slash"
         case .shortcuts: return "command"
         }
     }
@@ -186,6 +190,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .notes: return Color(hex: 0xD9A441)
         case .ai: return Color(hex: 0x8E6CF0)
         case .focus: return Color(hex: 0x3FAE7A)
+        case .macTools: return Color(hex: 0xE07A3F)
         case .shortcuts: return Theme.blue
         }
     }
@@ -238,6 +243,12 @@ struct SettingsView: View {
         case .notes: NotesSyncPane(model: model)
         case .ai: AIPane(model: model)
         case .focus: FocusPane(model: model)
+        case .macTools:
+            if let tools = model.macTools {
+                MacToolsPane(tools: tools, openShortcuts: { model.section = .shortcuts })
+            } else {
+                Form { Text("Mac-Tools sind nur in der Bluey-App verfügbar.").foregroundStyle(.secondary) }
+            }
         case .shortcuts: ShortcutsPane(model: model)
         }
     }

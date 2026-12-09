@@ -365,7 +365,11 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
            let section = SettingsSection(rawValue: args[i + 1]) {
             // Settings with throwaway focus history; nothing here talks to the real Bluey.
             let focus = FocusCompanion(historyFile: folder.appendingPathComponent("focus-history.json"), settings: nil)
-            let controller = SettingsWindowController(model: SettingsModel(focus: focus, hermes: HermesGateway()))
+            let settingsModel = SettingsModel(focus: focus, hermes: HermesGateway())
+            let tools = MacToolsController()
+            tools.start()
+            settingsModel.macTools = tools
+            let controller = SettingsWindowController(model: settingsModel)
             settings = controller
             controller.show(section: section)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {

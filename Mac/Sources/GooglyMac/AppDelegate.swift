@@ -96,6 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.onLook = { [weak self] point in self?.avatarWindow.look(at: point) }
         if settings.showAvatarWindow { avatarWindow.show() }
         overlay.start()
+        macTools.announce = { [weak self] text in self?.notch.announce(text) }
+        macTools.start()
         showDemoBubbleIfAsked()
         checkPermissions()
         if let path = ProcessInfo.processInfo.environment["GOOGLY_DEMO_TRANSCRIBE"], let audio = FileManager.default.contents(atPath: path) {
@@ -688,6 +690,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .meetingNotes: openMeetings()
         case .meetingRecord: toggleMeetingRecording()
         case .meetingToT3: openMeetingToT3()
+        case .micMute: macTools.toggleMic()
+        case .teamsMute: macTools.toggleTeams()
         }
     }
 
@@ -1088,6 +1092,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Notizen- & Nachrichten-Ordner öffnen", #selector(openNotes)))
         menu.addItem(.separator())
 
+        // Mac-Tools: microphone and Teams mute.
+        let mic = shortcutItem(macTools.micMuted == true ? "Mikrofon einschalten (\(macTools.micName))" : "Mikrofon stummschalten (\(macTools.micName))",
+                               #selector(toggleMicMute), .micMute)
+        mic.state = macTools.micMuted == true ? .on : .off
+        menu.addItem(mic)
+        let teamsTitle: String
+        switch macTools.teamsState {
+        case .muted: teamsTitle = "Teams-Mikrofon einschalten"
+        case .unmuted: teamsTitle = "Teams stummschalten"
+        default: teamsTitle = "Teams stummschalten (\(macTools.teamsState.localizedDescription))"
+        }
+        let teams = shortcutItem(teamsTitle, #selector(toggleTeamsMute), .teamsMute)
+        teams.state = macTools.teamsState == .muted ? .on : .off
+        menu.addItem(teams)
+        macTools.refreshTeams()  // async; the next menu shows the fresh state
+        menu.addItem(.separator())
+
         // Control.
         menu.addItem(shortcutItem(settings.hidden ? "Bluey einblenden" : "Bluey ausblenden", #selector(toggleHidden), .hide))
         menu.addItem(shortcutItem("Aktionen stoppen", #selector(stopActions), .stop))
@@ -1148,6 +1169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.restartIfAwake()
         }
         model.openWebApp = { [weak self] in self?.openWebApp() }
+        model.macTools = macTools
         model.openNotesFolder = { [weak self] in self?.openNotes() }
         if #available(macOS 15, *) {
             model.meetingRecordVideo = ({ [weak self] in self?.meetings?.recordVideo ?? true },
@@ -1158,6 +1180,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return model
     }()
     private lazy var settingsWindow = SettingsWindowController(model: settingsModel)
+
+    private lazy var macTools = MacToolsController()
+    @objc private func toggleMicMute() { macTools.toggleMic() }
+    @objc private func toggleTeamsMute() { macTools.toggleTeams() }
 
     @objc func openSettings() { settingsWindow.show() }
     func showSettings(_ section: SettingsSection) { settingsWindow.show(section: section) }
