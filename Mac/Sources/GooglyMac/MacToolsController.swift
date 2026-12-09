@@ -26,9 +26,12 @@ final class MacToolsController: ObservableObject {
 
     private var observer: MicMuteObserver?
 
+    /// Starts on first use (menu, hotkey, settings): querying CoreAudio loads the HAL plug-ins
+    /// (~10 MB), which an idle Bluey doesn't need.
     func start() {
+        guard observer == nil else { return }
+        observer = MicMuteObserver(device: nil) { [weak self] in self?.micChanged() }
         refreshDevices()
-        observer = MicMuteObserver(device: micDevice) { [weak self] in self?.micChanged() }
     }
 
     func stop() {
@@ -60,6 +63,7 @@ final class MacToolsController: ObservableObject {
     }
 
     func toggleMic() {
+        start()
         guard let device = micDevice ?? MicMute.defaultInputDevice() else {
             note = "Kein Mikrofon gefunden."
             announce("Kein Mikrofon gefunden")
@@ -194,6 +198,7 @@ struct MacToolsPane: View {
             }
         }
         .onAppear {
+            tools.start()
             tools.refreshDevices()
             tools.refreshTeams()
         }

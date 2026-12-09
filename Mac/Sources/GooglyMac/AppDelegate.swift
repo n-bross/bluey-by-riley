@@ -97,7 +97,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settings.showAvatarWindow { avatarWindow.show() }
         overlay.start()
         macTools.announce = { [weak self] text in self?.notch.announce(text) }
-        macTools.start()
         showDemoBubbleIfAsked()
         checkPermissions()
         if let path = ProcessInfo.processInfo.environment["GOOGLY_DEMO_TRANSCRIBE"], let audio = FileManager.default.contents(atPath: path) {
@@ -254,10 +253,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         workspaceWindow.pairPhone = { [weak self] in self?.pairingPanel.show() }
         if #available(macOS 15, *) {
             workspaceWindow.openMeetings = { [weak self] in self?.openMeetings() }
-            if let meetings {
-                workspaceWindow.model.meetingsPane = { [weak meetings] header, search in
-                    meetings?.embeddedView(header: header, search: search) ?? AnyView(EmptyView())
-                }
+            // Lazy: the meeting archive loads the first time Notes ▸ Meetings is shown.
+            workspaceWindow.model.meetingsPane = { [weak self] header, search in
+                self?.meetings?.embeddedView(header: header, search: search) ?? AnyView(EmptyView())
             }
         }
         workspaceWindow.model.focusCommand = { [weak self] command, task, minutes in
@@ -1093,6 +1091,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         // Mac-Tools: microphone and Teams mute.
+        macTools.start()
         let mic = shortcutItem(macTools.micMuted == true ? "Mikrofon einschalten (\(macTools.micName))" : "Mikrofon stummschalten (\(macTools.micName))",
                                #selector(toggleMicMute), .micMute)
         mic.state = macTools.micMuted == true ? .on : .off
