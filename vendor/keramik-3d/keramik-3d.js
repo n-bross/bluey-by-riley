@@ -1095,11 +1095,16 @@
   }
 
   var lastReal = performance.now();
-  function frame() {
-    var now = performance.now(), dt = Math.min(0.05, (now - lastReal) / 1000);
+  // The host can cap the frame rate (window.KA_MAX_FPS): the idle head breathes just as smoothly at 30 fps,
+  // and a 120 Hz display would otherwise redraw the WebGL scene four times as often for nothing.
+  var minFrameMs = 1000 / Math.max(1, +window.KA_MAX_FPS || 60);
+  function frame(stamp) {
+    requestAnimationFrame(frame);
+    var now = performance.now();
+    if (now - lastReal < minFrameMs - 2) return;
+    var dt = Math.min(0.05, (now - lastReal) / 1000);
     lastReal = now;
     update(dt); render(dt);
-    requestAnimationFrame(frame);
   }
 
   // ======================================================================================

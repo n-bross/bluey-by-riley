@@ -93,7 +93,15 @@ final class FocusCompanion {
         }
     }
     func shutdown() { pause("Bluey closed"); timer?.invalidate(); cancel() }
-    func heartbeat() { lastPing = now(); connected = true; if !monitoring { publish() } }
+    /// A sign of life (phone ping, or the Mac's own 1 s presence timer in notch mode). Only a change in the
+    /// connection is news: republishing the whole state every second re-encoded the history, re-rendered
+    /// every open view and pushed it to phone and web app for nothing. A running session publishes on its own tick.
+    func heartbeat() {
+        lastPing = now()
+        let wasConnected = connected
+        connected = true
+        if !monitoring, !wasConnected { publish() }
+    }
     func disconnected() { connected = false; pause("Phone disconnected. Reconnect, then resume.") }
     func sync() { publish() }
     var monitoring: Bool { current?.status == .running }

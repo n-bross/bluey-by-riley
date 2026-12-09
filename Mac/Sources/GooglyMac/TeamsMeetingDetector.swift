@@ -19,6 +19,7 @@ final class TeamsMeetingDetector {
                 self.check(meeting)
             }
         }
+        timer?.tolerance = 1
     }
 
     static let supportedBrowserBundles: Set<String> = [

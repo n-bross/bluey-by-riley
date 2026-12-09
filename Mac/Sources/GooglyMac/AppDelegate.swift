@@ -855,15 +855,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The notch bar is for laptop-only moments: it steps aside while the phone is connected or an
     /// external monitor is in use (he's visible there instead).
     private func updateNotchPresence() {
-        let present = settings.notchMode && server.phoneNames.isEmpty && !NotchController.externalDisplayConnected
+        let present = settings.notchMode && settings.showNotchEyes && server.phoneNames.isEmpty
+            && !NotchController.externalDisplayConnected
         notch.setSuppressed(!present)
         overlay.setHome(atTop: present)
     }
 
     @objc private func typeToBluey() {
-        guard settings.notchMode else { return }
         if settings.hidden { toggleHidden() }
-        notch.openForTyping()
+        // Without the notch (mode off or eyes off) typing goes to the chat in the Bluey window.
+        if settings.notchMode, notch.openForTyping() { return }
+        workspaceWindow.show(tab: .chat)
+    }
+
+    /// "Notch-Augen anzeigen" switched: takes effect immediately, no restart.
+    private func applyNotchEyes() {
+        notch.setEyesEnabled(settings.showNotchEyes)
+        updateNotchPresence()
     }
 
     /// Notch mode: he sits in the notch, listens on the Mac, and the Mac keeps focus sessions alive itself.
@@ -894,10 +902,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
         let status = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Googly/status.txt")
-        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
+        // Permissions rarely change; a write every 30 s (only when the text changed) keeps the file current enough.
+        var last = ""
+        let timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
             let text = "accessibility=\(ComputerControl.isTrusted) screenRecording=\(CGPreflightScreenCaptureAccess()) computerControl=\(Settings.shared.computerControl)\n"
+            guard text != last else { return }
+            last = text
             try? text.write(to: status, atomically: true, encoding: .utf8)
-        }.fire()
+        }
+        timer.tolerance = 5
+        timer.fire()
     }
 
     @objc func openMeetings() {
@@ -1019,7 +1033,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         // Talking to him.
-        if settings.notchMode { menu.addItem(shortcutItem("Bluey schreiben …", #selector(typeToBluey), .typeToBluey)) }
+        menu.addItem(shortcutItem("Bluey schreiben …", #selector(typeToBluey), .typeToBluey))
         let listening = phones.isEmpty ? notch.isListening : host.awake
         let wake = shortcutItem(listening ? "Zuhören beenden" : "Zuhören starten", #selector(toggleAwake), .wake)
         wake.isEnabled = !phones.isEmpty || settings.notchMode
@@ -1097,6 +1111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return "Gesendet an \(self.server.phoneNames.joined(separator: ", "))."
         }
         model.applyNotchMode = { [weak self] in self?.applyNotchMode() }
+        model.applyNotchEyes = { [weak self] in self?.applyNotchEyes() }
         model.setAvatarWindow = { [weak self] on in
             guard let self else { return }
             if on, !self.settings.hidden { self.avatarWindow.show() } else { self.avatarWindow.hide() }

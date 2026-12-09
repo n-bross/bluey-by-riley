@@ -10,6 +10,7 @@ final class SettingsModel: ObservableObject {
     let hermes: HermesGateway
 
     var applyNotchMode: () -> Void = {}
+    var applyNotchEyes: () -> Void = {}
     var setAvatarWindow: (Bool) -> Void = { _ in }
     var registerShortcuts: () -> [ShortcutAction] = { [] }
     var pairPhone: () -> Void = {}
@@ -147,6 +148,7 @@ private struct GeneralPane: View {
         Form {
             Section("Darstellung") {
                 Toggle("Bluey in der Notch (auch ohne iPhone)", isOn: model.bind({ s.notchMode }, { s.notchMode = $0; model.applyNotchMode() }))
+                Toggle("Notch-Augen anzeigen", isOn: model.bind({ s.showNotchEyes }, { s.showNotchEyes = $0; model.applyNotchEyes() }))
                 Toggle("Schwebendes Avatarfenster", isOn: model.bind({ s.showAvatarWindow }, { s.showAvatarWindow = $0; model.setAvatarWindow($0) }))
                 Toggle("Augen folgen dem Mauszeiger im Leerlauf", isOn: model.bind({ s.followMouse }, { s.followMouse = $0 }))
                 HStack {

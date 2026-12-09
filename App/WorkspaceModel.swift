@@ -128,6 +128,7 @@ final class WorkspaceModel: ObservableObject {
     init(snapshot: WorkspaceSnapshot = WorkspaceSnapshot()) {
         self.snapshot = snapshot
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
+        timer.tolerance = 0.2  // lets macOS batch wake-ups
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }

@@ -48,6 +48,13 @@ final class Settings {
         set { defaults.set(newValue, forKey: "notchMode"); onChange?() }
     }
 
+    /// Shows his eyes in the notch. Off: no notch overlay at all, and none of its timers or animations run
+    /// (voice, focus and push-to-talk keep working without it).
+    var showNotchEyes: Bool {
+        get { defaults.object(forKey: "showNotchEyes") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "showNotchEyes"); onChange?() }
+    }
+
     /// Keep a daily journal of what you worked on (~/Documents/Bluey Journal).
     var journalEnabled: Bool {
         get { defaults.object(forKey: "journalEnabled") as? Bool ?? true }

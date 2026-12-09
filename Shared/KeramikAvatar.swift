@@ -216,7 +216,7 @@ public struct KeramikAvatarView {
           html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
           #ka3d { position: absolute; inset: 0; }
         </style>
-        <script>window.KA_FILL = \(String(format: "%.2f", fill));</script></head>
+        <script>window.KA_FILL = \(String(format: "%.2f", fill)); window.KA_MAX_FPS = 30;</script></head>
         <body><div id="ka3d"></div></body></html>
         """
     }

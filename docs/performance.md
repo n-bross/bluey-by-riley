@@ -1,0 +1,25 @@
+# Leerlauf-CPU und RAM
+
+Gemessen auf einem MacBook Pro (M-Serie, nur interner Bildschirm, kein iPhone verbunden), Release-Build, App-Bundle wie aus `scripts/build-mac.sh`, Maus ruht. Gemessen wird die CPU-Zeit des Prozesses zwischen Sekunde 20 und 50 nach dem Start (`ps -o cputime`), also ohne den Start selbst.
+
+| Stand | CPU im Leerlauf | RSS |
+|---|---|---|
+| vorher (`origin/main`, 002ebea) | 8,6–12,6 % | 80–86 MB |
+| nachher, Notch-Augen an | 0,8 % | 72 MB |
+| nachher, Notch-Augen aus | 0,5 % | 66 MB |
+
+Messung nachstellen: App bauen, dann `Bluey.app/Contents/MacOS/GooglyMac -showNotchEyes '<false/>'` (Argument-Domäne, ändert die gespeicherten Einstellungen nicht) und die CPU-Zeit mit `ps -o cputime= -p <pid>` im Abstand von 30 s ablesen.
+
+## Gefundene Ursachen und was geändert wurde
+
+1. **Notch-Gesicht als Dauer-Animation.** `KeramikFace` lief in einer `TimelineView(.animation)` mit 30 fps (Canvas mit Weichzeichner pro Auge), nur um alle 4,6 s zu blinzeln. Jetzt ist das Gesicht im Ruhezustand ein Standbild; ein Timer schaltet alle 3–6 s für 0,12 s `model.blink` um. Animiert wird nur noch, solange er spricht. Das war der größte Einzelposten (~6 % CPU).
+2. **Gesichtsdaten jedes Display-Frame in SwiftUI.** `CursorOverlay` meldet 60–120-mal pro Sekunde den Gesichtszustand; `NotchController.face` schrieb jedes Mal vier `@Published`-Werte und löste damit jedes Mal ein komplettes Neuzeichnen der Notch aus. Jetzt werden nur echte Änderungen geschrieben, und gar nichts, solange die Notch nicht sichtbar ist.
+3. **Overlay-DisplayLink immer mit voller Bildrate.** Der Cursor-Overlay lief permanent mit der Display-Frequenz (bis 120 Hz), auch wenn der Zeiger versteckt war. Jetzt: volle Rate nur beim Zeigen, Fliegen, Sprechen oder bei Sprechblasen; im Leerlauf 30 fps, solange sich die Maus bewegt (Augen folgen), sonst 10 fps (`CursorOverlay.setFrameRate`, `CursorEngine.isResting`, `CursorView.isQuiet`).
+4. **Notch-Hover-Timer mit 20 Hz, auch unsichtbar.** Lief immer, auch wenn die Notch wegen iPhone oder externem Monitor ausgeblendet war, und schrieb jedes Mal `inputLevel`. Jetzt läuft er nur, wenn das Panel sichtbar ist (10 Hz eingeklappt, 20 Hz offen), schreibt nur Änderungen, und die Bildschirmgeometrie wird bis zur nächsten Bildschirmänderung zwischengespeichert. Der Fenster-Scan nach anderen Notch-Apps läuft alle 5 statt 2 s.
+5. **Fokus-Heartbeat veröffentlichte jede Sekunde alles.** Im Notch-Modus ruft ein 1-s-Timer `focus.heartbeat()`. Ohne laufende Session wurde dabei jedes Mal der komplette Zustand inklusive Verlauf an iPhone, Web-App und alle offenen SwiftUI-Ansichten gesendet. Jetzt nur noch, wenn sich die Verbindung ändert (Test: `IdlePerformanceTests`).
+6. **3D-Avatar (three.js) mit voller Display-Rate.** Das schwebende Avatarfenster rendert die WebGL-Szene jetzt höchstens mit 30 fps (`window.KA_MAX_FPS`); auf 120-Hz-Displays ist das ein Viertel der GPU-Arbeit, ohne sichtbaren Unterschied.
+7. **Kleinkram.** Statusdatei der Berechtigungen alle 30 s statt alle 3 s (und nur bei Änderung), Toleranzen auf den 1-s- und 3-s-Timern, damit macOS Aufwachvorgänge bündeln kann.
+
+## Notch-Augen ausschalten
+
+*Einstellungen ▸ Notch & Avatar ▸ Notch-Augen anzeigen.* Aus: Das Notch-Panel wird abgebaut (`NotchController.setEyesEnabled(false)`), Hover-, Blinzel- und Feder-Timer laufen nicht, das Gesicht bekommt keine Daten mehr. Wirkt sofort und bleibt über Neustarts gespeichert (`showNotchEyes` in den UserDefaults). Sprechen per Kurzbefehl, Fokus und Pomodoro laufen weiter; „Bluey schreiben“ öffnet dann den Chat im Bluey-Fenster.
