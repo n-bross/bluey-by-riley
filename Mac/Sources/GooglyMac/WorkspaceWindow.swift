@@ -220,7 +220,7 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         let appItem = NSMenuItem(); main.addItem(appItem)
         let app = NSMenu()
         if #available(macOS 15, *) {
-            let meetings = app.addItem(withTitle: "Meeting-Aufnahmen …", action: #selector(AppDelegate.openMeetings), keyEquivalent: "")
+            let meetings = app.addItem(withTitle: "Meetings …", action: #selector(AppDelegate.openMeetings), keyEquivalent: "")
             meetings.target = NSApp.delegate
             app.addItem(.separator())
         }

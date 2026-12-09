@@ -14,9 +14,8 @@ Jeder Einstieg öffnet dieses Fenster, auf Wunsch direkt im passenden Bereich
 | Notizen & Sync | Bluey Hub, Tagesjournal (inkl. Senden an Hermes), Notizordner |
 | Hermes, KI & MCP | Hermes-Verbindung und Freigaben, ActivityWatch, Live Voice / TTS, Standard-KI und Focus-Checks, API-Schlüssel, Meetings-MCP-Server (Befehl kopieren) |
 | Fokus | Pomodoro-Rhythmus, Abläufe, Entwicklermodus |
+| Mac-Tools | Mikrofon- und Teams-Stummschaltung, Gerät, Kurzbefehle, Ton (siehe `docs/mac-tools.md`) |
 | Kurzbefehle & iPhone | iPhone-Position und Kopplung (QR), alle globalen Kurzbefehle |
-
-Mac-Tools (Mikrofon- und Teams-Stummschaltung) kommen als eigener Bereich dazu, siehe `docs/mac-tools.md`.
 
 ## Inventar: wo Einstellungen vorher verstreut waren
 

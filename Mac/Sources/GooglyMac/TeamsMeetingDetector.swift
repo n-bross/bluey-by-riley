@@ -53,7 +53,7 @@ final class TeamsMeetingDetector {
         dismiss()
         let pid = app.processIdentifier
         let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.title = "Bluey · Call-Notizen"
+        panel.title = "Bluey · Meetings"
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.backgroundColor = NSColor(Theme.background)
         panel.level = .floating
@@ -62,7 +62,7 @@ final class TeamsMeetingDetector {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Teams-Meeting erkannt", systemImage: "video")
                     .font(.headline)
-                Text("Möchtest du dieses Meeting für deine Call-Notizen aufzeichnen?")
+                Text("Möchtest du dieses Meeting in Bluey aufzeichnen?")
                     .foregroundStyle(.secondary)
                 HStack {
                     Spacer()

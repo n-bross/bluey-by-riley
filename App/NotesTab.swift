@@ -179,8 +179,19 @@ struct NotesTab: View {
         let notes = notes
         return VStack(spacing: 10) {
             if notes.isEmpty {
+                #if os(macOS)
+                // The editor pane already shows Bluey's empty state; one is enough.
+                Text(ui.search.isEmpty ? "Noch keine Notizen. ⌘N legt eine an." : "Nichts gefunden. Versuch ein anderes Wort.")
+                    .font(.plexSans(12.5))
+                    .foregroundStyle(Theme.soft)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                Spacer()
+                #else
                 BlueyEmptyState(title: ui.search.isEmpty ? "Noch keine Notizen" : "Nichts gefunden",
                                 subtitle: ui.search.isEmpty ? "Mit „Neue Notiz“ oder dem Huion-Stift kannst du loslegen." : "Versuch ein anderes Wort.")
+                #endif
             } else {
                 List {
                     ForEach(notes) { note in
@@ -411,7 +422,7 @@ private struct HuionSidebarBar: View {
                 }
                 .controlSize(.small)
                 if huion.openMeetingWindow != nil {
-                    Button("Call-Notizen…") {
+                    Button("Meetings …") {
                         showPopover = false
                         huion.openMeetingWindow?()
                     }

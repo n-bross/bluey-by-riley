@@ -13,6 +13,8 @@ public enum Palette {
 
     public static let workspaceCanvas: UInt32 = 0x10131D
     public static let workspaceSidebar: UInt32 = 0x171B28
+    /// Cards and inputs on the canvas (meeting transcript rows, tool tiles).
+    public static let workspaceSurface: UInt32 = 0x191E2B
     public static let workspaceRaised: UInt32 = 0x202637
     public static let workspaceEdge: UInt32 = 0x33394A
     public static let workspaceText: UInt32 = 0xF0F2FB

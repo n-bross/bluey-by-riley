@@ -1080,9 +1080,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if #available(macOS 15, *), let meetings {
             let openTitle: String
             if let badge = meetings.activeTimerBadgeText {
-                openTitle = meetings.recording ? "Call-Notizen · Aufnahme (\(badge))" : "Call-Notizen · Timer (\(badge))"
+                openTitle = meetings.recording ? "Meetings · Aufnahme (\(badge))" : "Meetings · Timer (\(badge))"
             } else {
-                openTitle = "Call-Notizen öffnen…"
+                openTitle = "Meetings öffnen…"
             }
             menu.addItem(shortcutItem(openTitle, #selector(openMeetings), .meetingNotes))
             menu.addItem(shortcutItem(meetings.recording ? "Meeting-Aufnahme stoppen" : "Meeting-Aufnahme starten",

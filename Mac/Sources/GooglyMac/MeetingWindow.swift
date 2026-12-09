@@ -178,11 +178,11 @@ final class MeetingWindow: ObservableObject {
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Bluey · Call-Notizen"
+            window.title = "Bluey · Meetings"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.appearance = NSAppearance(named: .darkAqua)
-            window.backgroundColor = NSColor(hex: 0x0D0C14)
+            window.backgroundColor = NSColor(Theme.background)
             window.minSize = NSSize(width: 860, height: 580)
             window.contentViewController = controller
             window.isReleasedWhenClosed = false
@@ -1217,7 +1217,7 @@ final class MeetingWindow: ObservableObject {
             MeetingNotes.exportSessionFiles(session, now: now)
             MeetingNotes.writeTimeLog(allTimeSummaries, now: now)
         } catch {
-            self.error = "Call-Notizen konnten nicht gespeichert werden. \(error.localizedDescription)"
+            self.error = "Das Meeting konnte nicht gespeichert werden. \(error.localizedDescription)"
         }
     }
 
@@ -1271,17 +1271,18 @@ final class MeetingWindow: ObservableObject {
     }
 }
 
-// MARK: - Studio Palette
+// MARK: - Palette
 
+/// The meeting view uses the workspace palette, so it looks the same inside Notes and as a pop-out.
 private enum MeetingStyle {
-    static let canvas = Color(hex: 0x0D0C14)
-    static let sidebar = Color(hex: 0x13111D)
-    static let surface = Color(hex: 0x1B1827)
-    static let surfaceRaised = Color(hex: 0x231F33)
+    static let canvas = Theme.background
+    static let sidebar = Theme.panel
+    static let surface = Theme.surface
+    static let surfaceRaised = Theme.raised
     static let border = Color.white.opacity(0.08)
     static let borderStrong = Color.white.opacity(0.14)
-    static let ink = Color.white.opacity(0.94)
-    static let inkMuted = Color(hex: Palette.inkSoft)
+    static let ink = Theme.text
+    static let inkMuted = Theme.soft
 }
 
 // MARK: - Main Meeting View
@@ -1475,7 +1476,7 @@ private struct MeetingView: View {
             HStack(spacing: 8) {
                 BlueyAvatar(mood: model.recording ? .talking : (model.answering || model.extractingTasks ? .thinking : .listening), animated: model.recording || model.answering)
                     .frame(width: 28, height: 25)
-                Text("Call-Notizen")
+                Text("Meetings")
                     .font(.fredoka(19))
                     .foregroundStyle(.white)
                 Spacer()
