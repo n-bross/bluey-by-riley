@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Charts
 import CoreGraphics
+import ImageIO
 import GooglyShared
 import SwiftUI
 
@@ -159,6 +160,10 @@ final class MeetingWindow: ObservableObject {
     private var failedClips = Set<String>()
     private var lastSpeechDetected = Date()
     private var hasSyncedLibraryOnce = false
+    private struct ArchiveStamp: Equatable { var modified: Date?; var size: Int? }
+    private var archiveCache: [String: (stamp: ArchiveStamp, session: Session)] = [:]
+    private var orphanChecked = Set<UUID>()
+    private var hasLoadedArchive = false
 
     init() {
         let defaults = UserDefaults.standard
@@ -1232,21 +1237,42 @@ final class MeetingWindow: ObservableObject {
         let folders = (try? FileManager.default.contentsOfDirectory(at: MeetingNotes.root, includingPropertiesForKeys: nil)) ?? []
         let liveID = recording || changingCapture ? session?.id : nil
         var recovered = 0
+        var seenFiles = Set<String>()
+        let firstLoad = !hasLoadedArchive
+        hasLoadedArchive = true
         archive = folders.compactMap { folder in
             guard !MeetingNotes.libraryFolderNames.contains(folder.lastPathComponent) else { return nil }
             let file = folder.appendingPathComponent("mac-call.json")
-            guard let data = try? Data(contentsOf: file),
-                  var item = try? JSONDecoder().decode(Session.self, from: data) else { return nil }
+            // Reloads happen after nearly every action: only decode files that changed since the last one.
+            let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            guard let values else { return nil }
+            let stamp = ArchiveStamp(modified: values.contentModificationDate, size: values.fileSize)
+            seenFiles.insert(file.path)
+            var item: Session
+            if let hit = archiveCache[file.path], hit.stamp == stamp {
+                item = hit.session
+            } else {
+                guard let data = try? Data(contentsOf: file),
+                      let decoded = try? JSONDecoder().decode(Session.self, from: data) else { return nil }
+                item = decoded
+                archiveCache[file.path] = (stamp, decoded)
+            }
             // A recording that is still running has open audio files that simply aren't flushed yet.
-            if item.id != liveID {
+            // Orphans only come from a crash before this launch, so each meeting is checked once.
+            if item.id != liveID, !orphanChecked.contains(item.id) {
+                orphanChecked.insert(item.id)
                 let count = item.recoverOrphanClips()
-                if count > 0, let fixed = try? JSONEncoder().encode(item) {
+                // On the first load nothing records yet, so a running timer on a recording is a leftover.
+                let closed = firstLoad && item.closeInterruptedTimer()
+                if count > 0 || closed, let fixed = try? JSONEncoder().encode(item) {
                     try? fixed.write(to: file, options: .atomic)
                     recovered += count
+                    archiveCache[file.path] = nil
                 }
             }
             return item
         }.sorted { $0.started > $1.started }
+        archiveCache = archiveCache.filter { seenFiles.contains($0.key) }
         if recovered > 0 {
             if let current = session, current.id != liveID, let updated = archive.first(where: { $0.id == current.id }) {
                 session = updated
@@ -1256,13 +1282,12 @@ final class MeetingWindow: ObservableObject {
         }
 
         if syncExports {
+            let exported = [MeetingNotes.notesFolder(), MeetingNotes.messagesFolder()].flatMap {
+                ((try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? []).map(\.lastPathComponent)
+            }
             for item in archive {
                 let tagSuffix = "(\(item.shortTag)).md"
-                let hasFlatNotes = (try? FileManager.default.contentsOfDirectory(at: MeetingNotes.notesFolder(), includingPropertiesForKeys: nil))?
-                    .contains { $0.lastPathComponent.hasSuffix(tagSuffix) } ?? false
-                let hasFlatMessages = (try? FileManager.default.contentsOfDirectory(at: MeetingNotes.messagesFolder(), includingPropertiesForKeys: nil))?
-                    .contains { $0.lastPathComponent.hasSuffix(tagSuffix) } ?? false
-                if !hasFlatNotes && !hasFlatMessages {
+                if !exported.contains(where: { $0.hasSuffix(tagSuffix) }) {
                     MeetingNotes.exportSessionFiles(item, now: now)
                 }
             }
@@ -1283,6 +1308,60 @@ private enum MeetingStyle {
     static let borderStrong = Color.white.opacity(0.14)
     static let ink = Theme.text
     static let inkMuted = Theme.soft
+}
+
+// MARK: - Thumbnails
+
+/// Small, downsampled previews loaded off the main thread. The meeting folder lives in ~/Documents, which
+/// iCloud may have offloaded: reading a full screenshot there can wait on a download, and doing that for
+/// every screenshot while drawing the view froze Bluey.
+final class MeetingThumbnailCache: @unchecked Sendable {
+    static let shared = MeetingThumbnailCache()
+    private let cache = NSCache<NSURL, NSImage>()
+
+    private init() { cache.countLimit = 300 }
+
+    func cached(_ url: URL) -> NSImage? { cache.object(forKey: url as NSURL) }
+
+    func load(_ url: URL, maxPixels: Int) async -> NSImage? {
+        if let hit = cached(url) { return hit }
+        let image = await Task.detached(priority: .utility) { () -> NSImage? in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            ]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        }.value
+        if let image { cache.setObject(image, forKey: url as NSURL) }
+        return image
+    }
+}
+
+private struct MeetingThumbnail: View {
+    let url: URL
+    let size: CGSize
+    var fit = false
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(MeetingStyle.surfaceRaised)
+            if let image = image ?? MeetingThumbnailCache.shared.cached(url) {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: fit ? .fit : .fill)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .task(id: url) {
+            image = await MeetingThumbnailCache.shared.load(url, maxPixels: Int(max(size.width, size.height) * 2))
+        }
+    }
 }
 
 // MARK: - Main Meeting View
@@ -2184,20 +2263,17 @@ private struct MeetingView: View {
     }
 
     private func sessionMediaStrip(_ session: MeetingSession) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+        let folder = session.folder
+        let drawingsFolder = session.drawingsFolder
+        return ScrollView(.horizontal, showsIndicators: false) {
+            // Lazy: a long meeting has hundreds of screenshots, and only the visible ones load.
+            LazyHStack(spacing: 10) {
                 ForEach(session.screenshots) { shot in
-                    let url = session.folder.appendingPathComponent(shot.filename)
+                    let url = folder.appendingPathComponent(shot.filename)
                     Button { model.openScreenshot(shot) } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            if let nsImage = NSImage(contentsOf: url) {
-                                Image(nsImage: nsImage)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                                    .frame(width: 112, height: 64)
-                                    .clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                            }
+                            MeetingThumbnail(url: url, size: CGSize(width: 112, height: 64))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
                             HStack(spacing: 4) {
                                 Image(systemName: shot.manual ? "camera.fill" : "rectangle.on.rectangle")
                                     .font(.system(size: 9))
@@ -2231,13 +2307,10 @@ private struct MeetingView: View {
                                 .font(.plexMono(9.5))
                                 .foregroundStyle(MeetingStyle.inkMuted)
                         }
-                        if let png = item.pngFilename,
-                           let img = NSImage(contentsOf: session.drawingsFolder.appendingPathComponent(png)) {
+                        if let png = item.pngFilename {
                             Button { model.openDrawingFile(png) } label: {
-                                Image(nsImage: img)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 118, height: 48)
+                                MeetingThumbnail(url: drawingsFolder.appendingPathComponent(png),
+                                                 size: CGSize(width: 118, height: 48), fit: true)
                                     .clipShape(RoundedRectangle(cornerRadius: 5))
                             }
                             .buttonStyle(.plain)
@@ -2262,6 +2335,8 @@ private struct MeetingView: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(MeetingStyle.border))
                 }
             }
+            // A lazy stack takes all the height it is offered; keep the strip as tall as its cards.
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -3635,28 +3710,43 @@ private struct AudioBackupBar: View {
     var body: some View {
         let clips = session.audioClips
         let pending = clips.filter { $0.transcript == nil }.count
+        // Narrow center column (embedded in Notes at the minimum window width): the short row, so nothing
+        // pushes the column wider than its space.
+        ViewThatFits(in: .horizontal) {
+            row(clips: clips.count, pending: pending, full: true, hint: true)
+            row(clips: clips.count, pending: pending, full: true, hint: false)
+            row(clips: clips.count, pending: pending, full: false, hint: false)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 7)
+        .background(MeetingStyle.surface.opacity(0.4))
+        .overlay(alignment: .bottom) { Divider().overlay(MeetingStyle.border) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(clips: Int, pending: Int, full: Bool, hint: Bool) -> some View {
         HStack(spacing: 8) {
             Image(systemName: recording ? "record.circle" : "externaldrive.fill.badge.checkmark")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(recording ? Theme.red : Theme.green)
                 .symbolEffect(.pulse, options: .repeating, isActive: recording)
             Text(recording
-                 ? "Audio wird laufend gesichert"
-                 : "Audio gesichert: \(clips.count) Abschnitt\(clips.count == 1 ? "" : "e")")
+                 ? (full ? "Audio wird laufend gesichert" : "Wird gesichert")
+                 : (full ? "Audio gesichert: \(clips) Abschnitt\(clips == 1 ? "" : "e")" : "\(clips) gesichert"))
                 .font(.plexSans(11.5).weight(.medium))
                 .foregroundStyle(MeetingStyle.ink)
                 .lineLimit(1)
                 .fixedSize()
                 .help(recording ? "Alle 2 Sekunden auf die Festplatte, auch bei einem Absturz abspielbar" : "")
             if pending > 0 && !recording {
-                Text("\(pending) ohne Transkript")
+                Text(full ? "\(pending) ohne Transkript" : "\(pending) offen")
                     .font(.plexSans(11.5))
                     .foregroundStyle(MeetingStyle.inkMuted)
                     .lineLimit(1)
                     .fixedSize()
             }
             Spacer(minLength: 8)
-            ViewThatFits(in: .horizontal) {
+            if hint {
                 HStack(spacing: 4) {
                     Image(systemName: "play.circle")
                     Text("Abschnitt in der Zeile anhören")
@@ -3664,10 +3754,11 @@ private struct AudioBackupBar: View {
                 .font(.plexSans(11))
                 .foregroundStyle(MeetingStyle.inkMuted)
                 .lineLimit(1)
-                Color.clear.frame(width: 0, height: 0)
+                .fixedSize()
             }
             Button(action: reveal) {
                 Label("Audio-Ordner", systemImage: "folder")
+                    .labelStyle(RowLabelStyle(labeled: full))
                     .font(.plexSans(11.5))
                     .lineLimit(1)
                     .fixedSize()
@@ -3676,10 +3767,5 @@ private struct AudioBackupBar: View {
             .foregroundStyle(Theme.accentLight)
             .help(session.audioFolder.path)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 7)
-        .background(MeetingStyle.surface.opacity(0.4))
-        .overlay(alignment: .bottom) { Divider().overlay(MeetingStyle.border) }
-        .accessibilityElement(children: .combine)
     }
 }

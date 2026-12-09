@@ -422,6 +422,16 @@ struct MeetingSession: Codable, Identifiable {
         }
     }
 
+    /// A recording cut off by a crash or force quit leaves its timer running forever. Ends it at the last
+    /// saved audio. Timer-only meetings (no audio) are left alone: they may be running on purpose.
+    @discardableResult
+    mutating func closeInterruptedTimer() -> Bool {
+        guard isTimerRunning, let lastClip = clips.map(\.started).max() else { return false }
+        pauseTimer(at: lastClip)
+        ended = trackedIntervals.compactMap(\.end).max() ?? lastClip
+        return true
+    }
+
     mutating func toggleTimer(at now: Date = Date()) {
         if isTimerRunning {
             pauseTimer(at: now)
