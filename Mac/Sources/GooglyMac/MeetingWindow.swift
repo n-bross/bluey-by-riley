@@ -1990,6 +1990,7 @@ private struct MeetingView: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 32)
+                .fixedSize()  // the title truncates, never the running time
                 .background(MeetingStyle.surface, in: Capsule())
                 .overlay(Capsule().stroke(model.recording ? Theme.red.opacity(0.45) : (session.isTimerRunning ? Theme.green.opacity(0.4) : MeetingStyle.border)))
             }
@@ -2008,6 +2009,7 @@ private struct MeetingView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
+                .fixedSize()
                 .background(Theme.blue, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -3734,7 +3736,6 @@ private struct AudioBackupBar: View {
             Image(systemName: recording ? "record.circle" : "externaldrive.fill.badge.checkmark")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(recording ? Theme.red : Theme.green)
-                .symbolEffect(.pulse, options: .repeating, isActive: recording)
             Text(recording
                  ? (full ? "Audio wird laufend gesichert" : "Wird gesichert")
                  : (full ? "Audio gesichert: \(clips) Abschnitt\(clips == 1 ? "" : "e")" : "\(clips) gesichert"))
