@@ -17,6 +17,10 @@ Transkription, egal welche Engine gewählt ist.
   bzw. „Audio gesichert: N Abschnitte“; „Audio-Ordner“ öffnet ihn im Finder.
   Jede Transkript-Zeile hat einen Play-Knopf für den zugehörigen Clip.
 
+Stürzt Bluey während einer Aufnahme ab, schließt die App den laufenden Meeting-Timer beim nächsten
+Start am Ende des letzten gesicherten Audio-Abschnitts. So entsteht keine falsche Laufzeit von
+etwa 24 h.
+
 ## TypeWhisper als Engine
 
 Einstellungen → Dienste → Transkription → **TypeWhisper (lokal, 0 €)**.

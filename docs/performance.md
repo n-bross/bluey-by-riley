@@ -38,3 +38,14 @@ Ein `sample` zeigt dieselben Posten wie nach M1 (Cursor-Overlay, Notch-Hover) un
 neuen Teile laufen im Leerlauf nicht: Mac-Tools reagiert nur auf CoreAudio-Ereignisse und startet erst
 beim ersten Gebrauch, den Teams-Status liest es nur auf Anfrage, und das Meeting-Archiv lädt erst,
 wenn Notizen ▸ Meetings geöffnet wird.
+
+## Hänger und CPU-Last in Meetings behoben (2026-12-09)
+
+Die App hing beim Öffnen von Meetings und brach in der Notiz-Funktion für Meetings ab.
+
+1. **Screenshots blockierten den Hauptthread (`eaec292`).** Screenshots wurden in voller Größe auf dem Hauptthread geladen. Die Meeting-Daten liegen in `~/Documents/Bluey Notes/` in iCloud mit optimiertem Speicher; nicht lokal vorhandene Dateien blockierten den Hauptthread, bis iCloud sie geladen hatte. Zusätzlich wurde pro Screenshot der ganze Notizordner aufgelistet. Jetzt werden Vorschaubilder im Hintergrund mit ImageIO verkleinert geladen und zwischengespeichert (`MeetingThumbnailCache`, max. 300 Bilder). Der Meeting-Ordner wird einmal gesucht und gecacht. Das Meeting-Archiv lädt nur geänderte `mac-call.json` neu (Abgleich über Änderungsdatum und Größe), und die Zeitlog-Datei wird nur geschrieben, wenn sich ihr Inhalt geändert hat.
+2. **Weiterlaufender Timer nach Absturz (`eaec292`).** Nach einem Absturz lief der Timer eines Meetings weiter (Anzeige ~24 h). Beim ersten Laden wird ein unterbrochener Timer jetzt beim letzten Audio-Abschnitt geschlossen (`closeInterruptedTimer`).
+3. **Ca. 50 % CPU während der Aufnahme (`9c48b60`).** Das pulsierende Aufnahme-Symbol in der Leiste „Audio wird laufend gesichert“ (`symbolEffect(.pulse)`) ließ SwiftUI die komplette Meeting-Ansicht bei jedem Animationsbild neu layouten. Gemessen in der Vorschau: 18 % CPU mit Puls, 1,8 % ohne. Das Symbol ist während der Aufnahme jetzt statisch rot.
+4. **Layout in schmalen Spalten (`30f9164`, `9c48b60`).** Filter-Chips in Notizen brechen nicht mehr mitten im Wort um und scrollen horizontal. Die Meeting-Tableiste zeigt in schmalen Spalten nur den Namen des gewählten Tabs, die Audio-Sicherungsleiste hat eine Kurzform, und die Laufzeit im Meeting-Kopf wird nicht mehr abgeschnitten (stattdessen kürzt sich der Titel).
+
+Tests: 65 ausgeführt, 1 übersprungen, 0 Fehler.
