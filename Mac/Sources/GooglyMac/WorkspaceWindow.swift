@@ -350,7 +350,11 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
         window.keepsDockIcon = true
         window.openWebApp = { [weak self] in if let url = self?.web.url { NSWorkspace.shared.open(url) } }
         if #available(macOS 15, *) {
-            // Reads the real meeting archive; recording stays possible but nothing is required.
+            // Never the real archive: loading it rewrites interrupted recordings' mac-call.json, which could end a
+            // session the real Bluey is recording. A fixture copy can be passed with BLUEY_NOTES_DIR.
+            if (ProcessInfo.processInfo.environment["BLUEY_NOTES_DIR"] ?? "").isEmpty {
+                setenv("BLUEY_NOTES_DIR", folder.appendingPathComponent("Bluey Notes", isDirectory: true).path, 1)
+            }
             let meetings = MeetingWindow()
             self.meetings = meetings
             window.model.meetingsPane = { [weak meetings] header, search in

@@ -332,7 +332,8 @@ final class MeetingWindow: ObservableObject {
         engineNotice = nil
         status = ""
         notesSaveState = ""
-        beginTranscription()  // chunks recovered after a crash, or saved while the engine was offline
+        // Read-only: opening a meeting never uploads its untranscribed audio to whatever provider is configured
+        // now. Pending chunks wait for the explicit "Transkribieren" action (retry()).
     }
 
     func toggleRecording() async {
@@ -575,6 +576,8 @@ final class MeetingWindow: ObservableObject {
                         save()
                     }
                 } catch {
+                    // A failed chunk says nothing about silence: never let it count towards the auto-stop.
+                    self.lastSpeechDetected = Date()
                     failedClips.insert(clip.id)
                     self.error = "Ein Audioabschnitt konnte nicht transkribiert werden. \(error.localizedDescription)"
                 }
@@ -1263,7 +1266,8 @@ final class MeetingWindow: ObservableObject {
                 orphanChecked.insert(item.id)
                 let count = item.recoverOrphanClips()
                 // On the first load nothing records yet, so a running timer on a recording is a leftover.
-                let closed = firstLoad && item.closeInterruptedTimer()
+                let snapshot = item
+                let closed = firstLoad && item.closeInterruptedTimer(clipEnd: snapshot.audioEnd(of:))
                 if count > 0 || closed, let fixed = try? JSONEncoder().encode(item) {
                     try? fixed.write(to: file, options: .atomic)
                     recovered += count
@@ -1275,8 +1279,7 @@ final class MeetingWindow: ObservableObject {
         archiveCache = archiveCache.filter { seenFiles.contains($0.key) }
         if recovered > 0 {
             if let current = session, current.id != liveID, let updated = archive.first(where: { $0.id == current.id }) {
-                session = updated
-                beginTranscription()
+                session = updated  // recovered chunks are transcribed only on request ("Transkribieren")
             }
             showToast("\(recovered) Audioabschnitt\(recovered == 1 ? "" : "e") nach einem Abbruch wiederhergestellt.")
         }
@@ -1822,8 +1825,9 @@ private struct MeetingView: View {
                 statusStrip
             }
             if let session = model.session, model.recording || !session.clips.isEmpty {
-                AudioBackupBar(session: session, recording: model.recording,
-                               reveal: { model.revealFile(session.audioFolder) })
+                AudioBackupBar(session: session, recording: model.recording, transcribing: model.transcribing,
+                               reveal: { model.revealFile(session.audioFolder) },
+                               transcribe: { Task { await model.retry() } })
             }
 
             if model.session == nil {
@@ -3712,7 +3716,9 @@ final class MeetingClipPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
 private struct AudioBackupBar: View {
     let session: MeetingSession
     let recording: Bool
+    var transcribing = false
     var reveal: () -> Void
+    var transcribe: () -> Void = {}
 
     var body: some View {
         let clips = session.audioClips
@@ -3752,6 +3758,18 @@ private struct AudioBackupBar: View {
                     .fixedSize()
             }
             Spacer(minLength: 8)
+            if pending > 0 && !recording && !transcribing {
+                Button(action: transcribe) {
+                    Label("Transkribieren", systemImage: "text.bubble")
+                        .labelStyle(RowLabelStyle(labeled: full))
+                        .font(.plexSans(11.5))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.accentLight)
+                .help("Offene Abschnitte mit dem aktuell eingestellten Dienst transkribieren")
+            }
             if hint {
                 HStack(spacing: 4) {
                     Image(systemName: "play.circle")

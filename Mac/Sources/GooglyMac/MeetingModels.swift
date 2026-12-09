@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import GooglyShared
 
@@ -422,13 +423,17 @@ struct MeetingSession: Codable, Identifiable {
         }
     }
 
-    /// A recording cut off by a crash or force quit leaves its timer running forever. Ends it at the last
-    /// saved audio. Timer-only meetings (no audio) are left alone: they may be running on purpose.
+    /// A recording cut off by a crash or force quit leaves its timer running forever. Ends it where the last audio
+    /// recorded in the open interval ends (`clipEnd`, e.g. the clip's start plus its readable length). An open
+    /// interval without audio of its own is a manual timer, even on a meeting recorded earlier: it is left alone.
     @discardableResult
-    mutating func closeInterruptedTimer() -> Bool {
-        guard isTimerRunning, let lastClip = clips.map(\.started).max() else { return false }
-        pauseTimer(at: lastClip)
-        ended = trackedIntervals.compactMap(\.end).max() ?? lastClip
+    mutating func closeInterruptedTimer(clipEnd: (MeetingAudio.Clip) -> Date?) -> Bool {
+        guard let open = trackedIntervals.last(where: { $0.end == nil }) else { return false }
+        let captured = clips.filter { $0.started >= open.start }
+        guard !captured.isEmpty else { return false }
+        let end = captured.map { max($0.started, clipEnd($0) ?? $0.started) }.max()!
+        pauseTimer(at: end)
+        ended = trackedIntervals.compactMap(\.end).max() ?? end
         return true
     }
 
@@ -497,4 +502,13 @@ extension MeetingSession {
     var audioClips: [MeetingAudio.Clip] { clips.sorted { $0.started < $1.started } }
 
     func audioURL(for clip: MeetingAudio.Clip) -> URL { audioFolder.appendingPathComponent(clip.filename) }
+
+    /// Where a saved clip's audio ends: its start plus the readable length, else the file's last write.
+    func audioEnd(of clip: MeetingAudio.Clip) -> Date? {
+        let url = audioURL(for: clip)
+        if let file = try? AVAudioFile(forReading: url), file.processingFormat.sampleRate > 0, file.length > 0 {
+            return clip.started.addingTimeInterval(Double(file.length) / file.processingFormat.sampleRate)
+        }
+        return (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
 }

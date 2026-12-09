@@ -4,7 +4,7 @@ import GooglyShared
 
 /// Guards the idle-CPU fixes: nothing may republish or redraw every second / every frame without a change.
 final class IdlePerformanceTests: XCTestCase {
-    @MainActor func testHeartbeatWithoutSessionPublishesOnlyWhenTheConnectionChanges() {
+    @MainActor func testHeartbeatWithoutSessionPublishesOnConnectAndAsBoundedKeepAlive() {
         var time = 100.0
         let app = FocusCompanion(now: { time }, permission: { true }, hasKey: { true }, screenUnlocked: { true },
             capture: { ScreenSnapshot(jpeg: Data(), lines: [], size: .zero) },
@@ -14,7 +14,8 @@ final class IdlePerformanceTests: XCTestCase {
         var published = 0
         app.onChange = { _ in published += 1 }
         for _ in 0..<30 { time += 1; app.heartbeat() }
-        XCTAssertEqual(published, 1, "Only the first heartbeat (disconnected → connected) is news")
+        // The phone drops a snapshot after 5 s, so an idle state is resent every 3 s, not every second.
+        XCTAssertEqual(published, 10, "Connect, then one keep-alive snapshot per 3 s")
         app.disconnected()
         let afterDisconnect = published
         app.heartbeat()

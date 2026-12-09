@@ -80,6 +80,26 @@ final class MeetingWorkflowTests: XCTestCase {
         XCTAssertEqual(session.ended, t0.addingTimeInterval(1500))
     }
 
+    @available(macOS 15, *)
+    func testInterruptedTimerEndsAtTheEndOfTheLastClipAndSparesManualTimers() {
+        let t0 = Date(timeIntervalSince1970: 1_764_150_000)
+        var crashed = MeetingSession(title: "Crash", started: t0)
+        crashed.startTimer(at: t0)
+        crashed.clips = [MeetingAudio.Clip(source: .microphone, filename: "a.m4a", started: t0, transcript: nil),
+                         MeetingAudio.Clip(source: .microphone, filename: "b.m4a", started: t0.addingTimeInterval(60), transcript: nil)]
+        XCTAssertTrue(crashed.closeInterruptedTimer(clipEnd: { $0.started.addingTimeInterval(60) }))
+        XCTAssertEqual(crashed.trackedDuration(), 120, accuracy: 0.1, "The final chunk's audio counts")
+
+        // A manual timer resumed later on an old recording has no clips of its own: left running.
+        var resumed = MeetingSession(title: "Old", started: t0)
+        resumed.startTimer(at: t0)
+        resumed.clips = [MeetingAudio.Clip(source: .microphone, filename: "a.m4a", started: t0, transcript: nil)]
+        resumed.finishTimer(at: t0.addingTimeInterval(60))
+        resumed.startTimer(at: t0.addingTimeInterval(3600))
+        XCTAssertFalse(resumed.closeInterruptedTimer(clipEnd: { $0.started.addingTimeInterval(60) }))
+        XCTAssertTrue(resumed.isTimerRunning)
+    }
+
     func testMeetingTimeStatsComputesTodayWeekAndLast7Days() {
         var cal = Calendar(identifier: .gregorian)
         cal.firstWeekday = 2

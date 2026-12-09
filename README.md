@@ -33,7 +33,7 @@ The same app runs on iPhone, Mac and in the browser. Tabs: **Chat**, **Todos**, 
 
 Shared SwiftUI screens live in `App/` (compiled into both apps), the data model in `Shared/Workspace.swift`, and the web app in `Web/index.html`.
 
-For development next to a running Bluey: `swift run GooglyMac --workspace-preview` opens only the window and the web app (port 4787) with throwaway data.
+For development next to a running Bluey: `swift run GooglyMac --workspace-preview` opens only the window and the web app (port 4787) with throwaway data, including its own meeting archive (pass `BLUEY_NOTES_DIR` to use a copy of real notes).
 
 ## Settings, shortcuts and look
 
