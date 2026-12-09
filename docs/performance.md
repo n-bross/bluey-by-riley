@@ -23,3 +23,18 @@ Messung nachstellen: App bauen, dann `Bluey.app/Contents/MacOS/GooglyMac -showNo
 ## Notch-Augen ausschalten
 
 *Einstellungen ▸ Notch & Avatar ▸ Notch-Augen anzeigen.* Aus: Das Notch-Panel wird abgebaut (`NotchController.setEyesEnabled(false)`), Hover-, Blinzel- und Feder-Timer laufen nicht, das Gesicht bekommt keine Daten mehr. Wirkt sofort und bleibt über Neustarts gespeichert (`showNotchEyes` in den UserDefaults). Sprechen per Kurzbefehl, Fokus und Pomodoro laufen weiter; „Bluey schreiben“ öffnet dann den Chat im Bluey-Fenster.
+
+## Nachmessung nach M3–M7 (2026-12-09)
+
+Release-Build aller Meilensteine, gleiche Methode (t = 20–50 s, kein Eingriff), neben dem laufenden Bluey:
+
+| Build | CPU Augen an | CPU Augen aus | Physical footprint |
+| --- | --- | --- | --- |
+| nach M1 (`06bc0f5`) | 1,0 % | – | – |
+| alle Meilensteine (`40b2d8a`) | 0,9–1,3 % | 0,5 % | 36 MB |
+
+Die Schwankung kommt vom Mauszeiger (das Overlay läuft mit 30 fps, solange sich die Maus bewegt).
+Ein `sample` zeigt dieselben Posten wie nach M1 (Cursor-Overlay, Notch-Hover) und nichts Neues. Die
+neuen Teile laufen im Leerlauf nicht: Mac-Tools reagiert nur auf CoreAudio-Ereignisse und startet erst
+beim ersten Gebrauch, den Teams-Status liest es nur auf Anfrage, und das Meeting-Archiv lädt erst,
+wenn Notizen ▸ Meetings geöffnet wird.
