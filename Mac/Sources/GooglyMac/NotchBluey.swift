@@ -352,12 +352,32 @@ final class NotchController {
             guard let self else { return }
             self.model.voice = state
             self.lastActivity = Date()
+            self.updateIdleTimer()
             switch state {
             case .asleep: self.host.handle(Packet(command: "asleep")) { _ in }
             case .listening, .asking: self.host.handle(Packet(command: "awake")) { _ in }
             default: break
             }
         }
+    }
+
+    /// The 180 s idle check lives with the voice, not the panel, so it still runs with the eyes off or hidden.
+    private var idleTimer: Timer?
+
+    private func updateIdleTimer() {
+        guard voice.state != .asleep else { idleTimer?.invalidate(); idleTimer = nil; return }
+        guard idleTimer == nil else { return }
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkIdle() }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        idleTimer = timer
+    }
+
+    /// Mic off again when he's been idle for a while, so the Mac's mic light doesn't stay on.
+    private func checkIdle() {
+        if voice.state == .listening, Date().timeIntervalSince(lastActivity) > 180 { voice.sleep() }
     }
 
     /// Push to talk: start holding (the talk shortcut, or the mic button) …
@@ -522,8 +542,6 @@ final class NotchController {
         if panel.ignoresMouseEvents != ignores { panel.ignoresMouseEvents = ignores }
         let level = voice.state == .asleep ? 0 : voice.inputLevel
         if abs(model.inputLevel - level) > 0.02 { model.inputLevel = level }
-        // Mic off again when he's been idle for a while, so the Mac's mic light doesn't stay on.
-        if voice.state == .listening, now.timeIntervalSince(lastActivity) > 180 { voice.sleep() }
     }
 
     // MARK: The morph

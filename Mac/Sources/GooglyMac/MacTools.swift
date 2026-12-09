@@ -15,10 +15,9 @@ enum MicMute {
     }
 
     private static let volumeLock = NSLock()
-    /// Stores previous input volume scalars keyed by device UID for devices that lack a settable mute property.
+    /// Stores previous input volume scalars keyed by device UID and element for devices that lack a settable mute control.
     private static var savedVolumes: [String: Float32] = [:]
     private static let mutedVolumeThreshold: Float32 = 0.001
-    private static let muteElements: [AudioObjectPropertyElement] = [kAudioObjectPropertyElementMain, 1]
 
     /// Returns all CoreAudio devices that expose at least one input stream.
     static func inputDevices() -> [Device] {
@@ -73,88 +72,89 @@ enum MicMute {
         return devices.first(where: { $0.id == defaultID })
     }
 
-    /// Reads whether the device's input is currently muted.
-    /// Checks `kAudioDevicePropertyMute` on elements 0 and 1, falling back to input volume scalar <= 0.001.
-    static func isMuted(_ device: Device) -> Bool? {
-        for element in muteElements {
-            var address = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyMute,
-                mScope: kAudioDevicePropertyScopeInput,
-                mElement: element
-            )
-            if AudioObjectHasProperty(device.id, &address) {
-                var muted: UInt32 = 0
-                var size = UInt32(MemoryLayout<UInt32>.size)
-                if AudioObjectGetPropertyData(device.id, &address, 0, nil, &size, &muted) == noErr {
-                    return muted != 0
-                }
-            }
-        }
+    /// Which control mutes this input. A master (element 0) control is preferred; without one, every input channel
+    /// must carry its own writable control, or a stereo mic would only be half muted. Read and write use the same one.
+    enum Control: Equatable {
+        case mute([AudioObjectPropertyElement])
+        case volume([AudioObjectPropertyElement])
+    }
 
-        if let volume = inputVolume(of: device.id) {
-            return volume <= mutedVolumeThreshold
-        }
+    /// Picks the mute control from what the device offers. Pure, so the choice can be tested without hardware.
+    static func chooseControl(channels: Int, settableMute: (AudioObjectPropertyElement) -> Bool,
+                              settableVolume: (AudioObjectPropertyElement) -> Bool) -> Control? {
+        let main = kAudioObjectPropertyElementMain
+        let perChannel = channels > 0 ? (1...channels).map { AudioObjectPropertyElement($0) } : []
+        if settableMute(main) { return .mute([main]) }
+        if !perChannel.isEmpty, perChannel.allSatisfy(settableMute) { return .mute(perChannel) }
+        if settableVolume(main) { return .volume([main]) }
+        if !perChannel.isEmpty, perChannel.allSatisfy(settableVolume) { return .volume(perChannel) }
         return nil
     }
 
-    /// Sets the muted state on the device's input.
-    /// Tries `kAudioDevicePropertyMute` on elements 0 and 1 first; if not settable, falls back to
-    /// `kAudioDevicePropertyVolumeScalar` (saving and restoring the previous volume).
-    @discardableResult
-    static func setMuted(_ muted: Bool, on device: Device) -> Bool {
-        var changed = false
-        for element in muteElements {
-            var address = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyMute,
-                mScope: kAudioDevicePropertyScopeInput,
-                mElement: element
-            )
-            if AudioObjectHasProperty(device.id, &address), isPropertySettable(device.id, address: &address) {
-                var value: UInt32 = muted ? 1 : 0
-                let size = UInt32(MemoryLayout<UInt32>.size)
-                if AudioObjectSetPropertyData(device.id, &address, 0, nil, size, &value) == noErr {
-                    changed = true
-                }
-            }
-        }
-        if changed { return true }
+    static func control(for deviceID: AudioDeviceID) -> Control? {
+        chooseControl(channels: inputChannelCount(deviceID),
+                      settableMute: { isSettable(kAudioDevicePropertyMute, element: $0, on: deviceID) },
+                      settableVolume: { isSettable(kAudioDevicePropertyVolumeScalar, element: $0, on: deviceID) })
+    }
 
-        // Fallback: emulate mute by setting input volume scalar to 0 and restoring it on unmute.
-        let key = storageKey(for: device)
-        if muted {
-            let currentVolume = inputVolume(of: device.id)
-            if setInputVolume(0.0, on: device.id) {
-                if let currentVolume, currentVolume > mutedVolumeThreshold {
-                    volumeLock.lock()
-                    savedVolumes[key] = currentVolume
-                    volumeLock.unlock()
-                }
-                return true
+    /// Reads whether the device's input is currently muted, through the same control `setMuted` writes.
+    /// Muted means every element of that control is muted (or at volume <= 0.001).
+    static func isMuted(_ device: Device) -> Bool? {
+        switch control(for: device.id) {
+        case .mute(let elements):
+            var all = true
+            for element in elements {
+                guard let value = readMute(device.id, element: element) else { return nil }
+                all = all && value
             }
-            return false
-        } else {
-            volumeLock.lock()
-            let saved = savedVolumes.removeValue(forKey: key)
-            volumeLock.unlock()
-
-            if let saved {
-                let restored = min(max(saved, 0.05), 1.0)
-                return setInputVolume(restored, on: device.id)
+            return all
+        case .volume(let elements):
+            var all = true
+            for element in elements {
+                guard let value = readVolume(device.id, element: element) else { return nil }
+                all = all && value <= mutedVolumeThreshold
             }
-            if let currentVolume = inputVolume(of: device.id), currentVolume > mutedVolumeThreshold {
-                // Already unmuted and no previous level was stored; confirm volume is writable.
-                return hasSettableVolumeProperty(device.id)
-            }
-            return setInputVolume(1.0, on: device.id)
+            return all
+        case nil:
+            return nil
         }
     }
 
-    /// Toggles the mute state of the device and returns the resulting muted state, or `nil` on failure.
+    /// Sets the muted state on the device's input via its chosen control. Without a mute control the input volume
+    /// is set to 0 and the previous level per element is saved and restored on unmute.
+    @discardableResult
+    static func setMuted(_ muted: Bool, on device: Device) -> Bool {
+        switch control(for: device.id) {
+        case .mute(let elements):
+            return elements.allSatisfy { writeMute(muted, device.id, element: $0) }
+        case .volume(let elements):
+            let key = storageKey(for: device)
+            return elements.allSatisfy { element in
+                let slot = "\(key)#\(element)"
+                if muted {
+                    let current = readVolume(device.id, element: element)
+                    guard writeVolume(0, device.id, element: element) else { return false }
+                    if let current, current > mutedVolumeThreshold {
+                        volumeLock.lock(); savedVolumes[slot] = current; volumeLock.unlock()
+                    }
+                    return true
+                }
+                volumeLock.lock(); let saved = savedVolumes.removeValue(forKey: slot); volumeLock.unlock()
+                if let saved { return writeVolume(min(max(saved, 0.05), 1.0), device.id, element: element) }
+                if let current = readVolume(device.id, element: element), current > mutedVolumeThreshold { return true }
+                return writeVolume(1.0, device.id, element: element)
+            }
+        case nil:
+            return false
+        }
+    }
+
+    /// Toggles the mute state of the device and returns the confirmed resulting muted state, or `nil` on failure.
     static func toggle(_ device: Device) -> Bool? {
         guard let currentlyMuted = isMuted(device) else { return nil }
         let target = !currentlyMuted
-        guard setMuted(target, on: device) else { return nil }
-        return isMuted(device) ?? target
+        guard setMuted(target, on: device), let result = isMuted(device), result == target else { return nil }
+        return result
     }
 
     // MARK: Internal CoreAudio Helpers
@@ -172,34 +172,6 @@ enum MicMute {
             return nil
         }
         return deviceID
-    }
-
-    static func hasSettableMuteProperty(_ deviceID: AudioDeviceID) -> Bool {
-        for element in muteElements {
-            var address = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyMute,
-                mScope: kAudioDevicePropertyScopeInput,
-                mElement: element
-            )
-            if AudioObjectHasProperty(deviceID, &address), isPropertySettable(deviceID, address: &address) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private static func hasSettableVolumeProperty(_ deviceID: AudioDeviceID) -> Bool {
-        for element in muteElements {
-            var address = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyVolumeScalar,
-                mScope: kAudioDevicePropertyScopeInput,
-                mElement: element
-            )
-            if AudioObjectHasProperty(deviceID, &address), isPropertySettable(deviceID, address: &address) {
-                return true
-            }
-        }
-        return false
     }
 
     private static func hasInputStreams(_ deviceID: AudioDeviceID) -> Bool {
@@ -234,41 +206,55 @@ enum MicMute {
         return cfString as String
     }
 
-    private static func inputVolume(of deviceID: AudioDeviceID) -> Float32? {
-        for element in muteElements {
-            var address = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyVolumeScalar,
-                mScope: kAudioDevicePropertyScopeInput,
-                mElement: element
-            )
-            if AudioObjectHasProperty(deviceID, &address) {
-                var volume: Float32 = 0
-                var size = UInt32(MemoryLayout<Float32>.size)
-                if AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &volume) == noErr {
-                    return volume
-                }
-            }
-        }
-        return nil
+    private static func inputAddress(_ selector: AudioObjectPropertySelector,
+                                     _ element: AudioObjectPropertyElement) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeInput, mElement: element)
     }
 
-    private static func setInputVolume(_ volume: Float32, on deviceID: AudioDeviceID) -> Bool {
-        var changed = false
-        for element in muteElements {
-            var address = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyVolumeScalar,
-                mScope: kAudioDevicePropertyScopeInput,
-                mElement: element
-            )
-            if AudioObjectHasProperty(deviceID, &address), isPropertySettable(deviceID, address: &address) {
-                var value = volume
-                let size = UInt32(MemoryLayout<Float32>.size)
-                if AudioObjectSetPropertyData(deviceID, &address, 0, nil, size, &value) == noErr {
-                    changed = true
-                }
-            }
-        }
-        return changed
+    private static func isSettable(_ selector: AudioObjectPropertySelector, element: AudioObjectPropertyElement,
+                                   on deviceID: AudioDeviceID) -> Bool {
+        var address = inputAddress(selector, element)
+        return AudioObjectHasProperty(deviceID, &address) && isPropertySettable(deviceID, address: &address)
+    }
+
+    /// Number of input channels, summed over all input streams.
+    private static func inputChannelCount(_ deviceID: AudioDeviceID) -> Int {
+        var address = inputAddress(kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, raw) == noErr else { return 0 }
+        let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+        return list.reduce(0) { $0 + Int($1.mNumberChannels) }
+    }
+
+    private static func readMute(_ deviceID: AudioDeviceID, element: AudioObjectPropertyElement) -> Bool? {
+        var address = inputAddress(kAudioDevicePropertyMute, element)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value != 0
+    }
+
+    private static func writeMute(_ muted: Bool, _ deviceID: AudioDeviceID, element: AudioObjectPropertyElement) -> Bool {
+        var address = inputAddress(kAudioDevicePropertyMute, element)
+        var value: UInt32 = muted ? 1 : 0
+        return AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
+    }
+
+    private static func readVolume(_ deviceID: AudioDeviceID, element: AudioObjectPropertyElement) -> Float32? {
+        var address = inputAddress(kAudioDevicePropertyVolumeScalar, element)
+        var value: Float32 = 0
+        var size = UInt32(MemoryLayout<Float32>.size)
+        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value
+    }
+
+    private static func writeVolume(_ volume: Float32, _ deviceID: AudioDeviceID, element: AudioObjectPropertyElement) -> Bool {
+        var address = inputAddress(kAudioDevicePropertyVolumeScalar, element)
+        var value = volume
+        return AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value) == noErr
     }
 
     private static func isPropertySettable(_ objectID: AudioObjectID, address: inout AudioObjectPropertyAddress) -> Bool {
@@ -411,32 +397,22 @@ final class MicMuteObserver {
         guard !isStopped, let deviceID, deviceID != kAudioObjectUnknown else { return }
 
         var newListeners: [ListenerRegistration] = []
-        let elements: [AudioObjectPropertyElement] = [kAudioObjectPropertyElementMain, 1]
-
-        for element in elements {
-            var muteAddress = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyMute,
+        // Listen to exactly the control MicMute reads and writes (master or every channel).
+        let watched: (AudioObjectPropertySelector, [AudioObjectPropertyElement])?
+        switch MicMute.control(for: deviceID) {
+        case .mute(let elements): watched = (kAudioDevicePropertyMute, elements)
+        case .volume(let elements): watched = (kAudioDevicePropertyVolumeScalar, elements)
+        case nil: watched = nil
+        }
+        for element in watched?.1 ?? [] {
+            var address = AudioObjectPropertyAddress(
+                mSelector: watched!.0,
                 mScope: kAudioDevicePropertyScopeInput,
                 mElement: element
             )
-            if AudioObjectHasProperty(deviceID, &muteAddress),
-               let reg = addDeviceListener(deviceID: deviceID, address: muteAddress) {
+            if AudioObjectHasProperty(deviceID, &address),
+               let reg = addDeviceListener(deviceID: deviceID, address: address) {
                 newListeners.append(reg)
-            }
-        }
-
-        // Also listen to input volume scalar when the device lacks a settable mute property.
-        if !MicMute.hasSettableMuteProperty(deviceID) {
-            for element in elements {
-                var volAddress = AudioObjectPropertyAddress(
-                    mSelector: kAudioDevicePropertyVolumeScalar,
-                    mScope: kAudioDevicePropertyScopeInput,
-                    mElement: element
-                )
-                if AudioObjectHasProperty(deviceID, &volAddress),
-                   let reg = addDeviceListener(deviceID: deviceID, address: volAddress) {
-                    newListeners.append(reg)
-                }
             }
         }
 
@@ -643,11 +619,11 @@ enum TeamsMute {
         }
     }
 
-    /// Toggles the Microsoft Teams microphone mute state using a 3-tier fallback strategy:
+    /// Toggles the Microsoft Teams microphone mute state, sending at most one toggle:
     /// 1. Direct `AXPress` on the mute button (no focus change)
-    /// 2. Direct `Cmd+Shift+M` posted to the Teams PID via `CGEvent.postToPid` (no focus change)
-    /// 3. Brief activate Teams → `Cmd+Shift+M` → restore previous frontmost app
-    /// Returns the state read after waiting ~250 ms.
+    /// 2. Only if the press was refused: `Cmd+Shift+M` posted to the Teams PID (no focus change, never global)
+    /// After an accepted action the state is polled for up to ~2 s. If Teams doesn't confirm the change in that time,
+    /// `.unknown` is returned instead of trying another toggle (a second one could undo a slow first one).
     static func toggle() async -> State {
         let initial = await runOnAXQueue { () -> (pid: pid_t?, button: AXUIElement?, state: State) in
             let first = readStateOnAXQueue()
@@ -668,50 +644,28 @@ enum TeamsMute {
         guard let pid = initial.pid else { return .notRunning }
         let beforeState = initial.state
 
-        // Tier 1: Direct AXPress on the discovered mute button (no focus steal).
+        var accepted = false
         if let button = initial.button {
-            let pressSucceeded = await runOnAXQueue { () -> Bool in
+            accepted = await runOnAXQueue { () -> Bool in
                 AXUIElementSetMessagingTimeout(button, axTimeoutSeconds)
                 return AXUIElementPerformAction(button, kAXPressAction as CFString) == .success
             }
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            let afterTier1 = await runOnAXQueue { readStateOnAXQueue().state }
-            if didToggleSucceed(from: beforeState, to: afterTier1, actionSucceeded: pressSucceeded) {
-                return afterTier1
-            }
         }
+        if !accepted {
+            await runOnAXQueue { postCmdShiftM(to: pid) }
+        }
+        return await awaitToggle(from: beforeState)
+    }
 
-        // Tier 2: Targeted Cmd+Shift+M keystroke posted directly to Teams PID (no focus steal).
-        await runOnAXQueue {
-            postCmdShiftM(to: pid)
-        }
-        try? await Task.sleep(nanoseconds: 250_000_000)
-        let afterTier2 = await runOnAXQueue { readStateOnAXQueue().state }
-        if didToggleSucceed(from: beforeState, to: afterTier2, actionSucceeded: false) {
-            return afterTier2
-        }
-
-        // Tier 3: Brief activate Teams -> global Cmd+Shift+M -> restore previous frontmost app.
-        let previousApp = await MainActor.run { NSWorkspace.shared.frontmostApplication }
-        let activated = await MainActor.run { () -> Bool in
-            guard let teamsApp = runningTeamsApplication() else { return false }
-            return teamsApp.activate()
-        }
-        if activated {
-            try? await Task.sleep(nanoseconds: 120_000_000)
-            await runOnAXQueue {
-                postCmdShiftM(to: nil)
-            }
+    /// Polls until Teams shows the toggled state; `.unknown` when it doesn't within the deadline.
+    private static func awaitToggle(from before: State) async -> State {
+        for _ in 0..<13 {
             try? await Task.sleep(nanoseconds: 150_000_000)
-            if let previousApp, previousApp.processIdentifier != pid {
-                await MainActor.run {
-                    _ = previousApp.activate()
-                }
-            }
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            let after = await runOnAXQueue { readStateOnAXQueue().state }
+            if didToggle(from: before, to: after) { return after }
+            if after == .notRunning || after == .noAccess { return after }
         }
-
-        return await runOnAXQueue { readStateOnAXQueue().state }
+        return .unknown
     }
 
     // MARK: Private Accessibility Helpers (axQueue)
@@ -905,20 +859,16 @@ enum TeamsMute {
         return result
     }
 
-    private static func didToggleSucceed(from before: State, to after: State, actionSucceeded: Bool) -> Bool {
+    static func didToggle(from before: State, to after: State) -> Bool {
         switch before {
-        case .muted:
-            return after == .unmuted
-        case .unmuted:
-            return after == .muted
-        case .unknown:
-            return after == .muted || after == .unmuted || actionSucceeded
-        case .notRunning, .noAccess, .noCall:
-            return true
+        case .muted: return after == .unmuted
+        case .unmuted: return after == .muted
+        case .unknown: return after == .muted || after == .unmuted
+        case .notRunning, .noAccess, .noCall: return false
         }
     }
 
-    private static func postCmdShiftM(to pid: pid_t?) {
+    private static func postCmdShiftM(to pid: pid_t) {
         let source = CGEventSource(stateID: .hidSystemState)
         let flags: CGEventFlags = [.maskCommand, .maskShift]
         let keyCode = CGKeyCode(kVK_ANSI_M)
@@ -930,13 +880,8 @@ enum TeamsMute {
         keyDown.flags = flags
         keyUp.flags = flags
 
-        if let pid {
-            keyDown.postToPid(pid)
-            keyUp.postToPid(pid)
-        } else {
-            keyDown.post(tap: .cghidEventTap)
-            keyUp.post(tap: .cghidEventTap)
-        }
+        keyDown.postToPid(pid)
+        keyUp.postToPid(pid)
     }
 
     private static func axAttribute<T>(_ element: AXUIElement, _ name: String) -> T? {

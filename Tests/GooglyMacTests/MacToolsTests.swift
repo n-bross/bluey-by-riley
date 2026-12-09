@@ -83,6 +83,24 @@ final class MacToolsTests: XCTestCase {
         XCTAssertFalse(TeamsMute.isMuteButton(identifier: nil, label: "Kamera ausschalten"))
     }
 
+    func testTeamsToggleNeedsAConfirmedFlip() {
+        XCTAssertTrue(TeamsMute.didToggle(from: .muted, to: .unmuted))
+        XCTAssertFalse(TeamsMute.didToggle(from: .muted, to: .muted), "A slow label is unconfirmed, not a reason to toggle again")
+        XCTAssertFalse(TeamsMute.didToggle(from: .unknown, to: .unknown))
+        XCTAssertTrue(TeamsMute.didToggle(from: .unknown, to: .muted))
+    }
+
+    // MARK: - MicMute.chooseControl
+
+    func testMicMuteControlPrefersMasterAndOtherwiseNeedsEveryChannel() {
+        let main = kAudioObjectPropertyElementMain
+        XCTAssertEqual(MicMute.chooseControl(channels: 2, settableMute: { $0 == main }, settableVolume: { _ in true }), .mute([main]))
+        XCTAssertEqual(MicMute.chooseControl(channels: 2, settableMute: { $0 != main }, settableVolume: { _ in false }), .mute([1, 2]))
+        // Stereo with a mute only on channel 1: never report device-wide mute from half the channels.
+        XCTAssertEqual(MicMute.chooseControl(channels: 2, settableMute: { $0 == 1 }, settableVolume: { $0 != main }), .volume([1, 2]))
+        XCTAssertNil(MicMute.chooseControl(channels: 2, settableMute: { $0 == 1 }, settableVolume: { $0 == 1 }))
+    }
+
     // MARK: - MicMute.match(_:in:defaultID:)
 
     func testMicMuteDeviceMatching() {

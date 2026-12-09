@@ -93,14 +93,14 @@ final class FocusCompanion {
         }
     }
     func shutdown() { pause("Bluey closed"); timer?.invalidate(); cancel() }
-    /// A sign of life (phone ping, or the Mac's own 1 s presence timer in notch mode). Only a change in the
-    /// connection is news: republishing the whole state every second re-encoded the history, re-rendered
-    /// every open view and pushed it to phone and web app for nothing. A running session publishes on its own tick.
+    /// A sign of life (phone ping, or the Mac's own 1 s presence timer in notch mode). Republishing the whole
+    /// state every second re-encoded the history for nothing, but the phone treats a snapshot older than 5 s as a
+    /// lost connection, so an idle or paused state is still resent every few seconds. A running session publishes on its own tick.
     func heartbeat() {
         lastPing = now()
         let wasConnected = connected
         connected = true
-        if !monitoring, !wasConnected { publish() }
+        if !monitoring, !wasConnected || now() - lastPublished >= 3 { publish() }
     }
     func disconnected() { connected = false; pause("Phone disconnected. Reconnect, then resume.") }
     func sync() { publish() }
@@ -407,7 +407,10 @@ final class FocusCompanion {
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         }
     }
+    private var lastPublished = -Double.infinity
+
     private func publish() {
+        lastPublished = now()
         revision += 1
         if showsCountdown { countdown.update(current, rest: rest) }
         onChange?(FocusSync(current: current, history: history, revision: revision, developerMode: developerMode,
