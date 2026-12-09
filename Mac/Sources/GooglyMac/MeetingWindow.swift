@@ -2090,7 +2090,10 @@ private struct MeetingView: View {
                 Button { model.centerTab = tab } label: {
                     HStack(spacing: 6) {
                         Image(systemName: tab.icon).font(.system(size: 12))
-                        Text(tab.rawValue).font(.plexSans(12.5).weight(selected ? .semibold : .medium)).lineLimit(1).fixedSize()
+                        // Narrow column: only the open tab keeps its name, the others show their icon.
+                        if selected || !compact {
+                            Text(tab.rawValue).font(.plexSans(12.5).weight(selected ? .semibold : .medium)).lineLimit(1).fixedSize()
+                        }
                         if embed == nil && !compact {
                             Text(tab.shortcutHint).font(.plexMono(10)).foregroundStyle(selected ? .white.opacity(0.7) : MeetingStyle.inkMuted.opacity(0.65))
                         }
@@ -2102,6 +2105,7 @@ private struct MeetingView: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? MeetingStyle.borderStrong : Color.clear))
                 }
                 .buttonStyle(.plain)
+                .help(tab.rawValue)
             }
             Spacer()
             if model.centerTab == .notes, !model.notesSaveState.isEmpty {
@@ -2112,6 +2116,7 @@ private struct MeetingView: View {
             if model.session?.videoURL != nil {
                 Button { model.openVideo() } label: {
                     Label("Video", systemImage: "play.rectangle")
+                        .labelStyle(RowLabelStyle(labeled: !compact))
                         .font(.plexSans(11.5))
                         .foregroundStyle(Theme.accentLight)
                 }

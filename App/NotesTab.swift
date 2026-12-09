@@ -33,17 +33,21 @@ struct NotesTab: View {
     private var header: some View {
         TabHeader(ui: ui, model: model, tab: .notes, connectionName: info.connectionName, onSettings: info.onSettings) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    FilterChip(title: "Alle", selected: filter == .all) { filter = .all }
-                    if model.meetingsPane != nil {
-                        FilterChip(title: "Meetings", selected: filter == .meetings, icon: "waveform") { filter = .meetings }
+                // Up to four chips in a narrow sidebar: they scroll sideways instead of wrapping.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        FilterChip(title: "Alle", selected: filter == .all) { filter = .all }
+                        if model.meetingsPane != nil {
+                            FilterChip(title: "Meetings", selected: filter == .meetings, icon: "waveform") { filter = .meetings }
+                        }
+                        if model.snapshot.visibleNotes.contains(where: \.hasDrawing) {
+                            FilterChip(title: "Stift", selected: filter == .handwriting, icon: "scribble") { filter = .handwriting }
+                        }
+                        if model.snapshot.visibleNotes.contains(where: \.pinned) {
+                            FilterChip(title: "Angeheftet", selected: filter == .pinned, icon: "pin") { filter = .pinned }
+                        }
                     }
-                    if model.snapshot.visibleNotes.contains(where: \.hasDrawing) {
-                        FilterChip(title: "Stift", selected: filter == .handwriting, icon: "scribble") { filter = .handwriting }
-                    }
-                    if model.snapshot.visibleNotes.contains(where: \.pinned) {
-                        FilterChip(title: "Angeheftet", selected: filter == .pinned, icon: "pin") { filter = .pinned }
-                    }
+                    .padding(.vertical, 2)
                 }
                 if model.huion.isAvailable {
                     huionBar
