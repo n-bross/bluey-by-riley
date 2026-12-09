@@ -88,6 +88,7 @@ enum Theme {
     static let background = Color(hex: Palette.workspaceCanvas)
     static let panel = Color(hex: Palette.workspaceSidebar)
     static let raised = Color(hex: Palette.workspaceRaised)
+    static let surface = Color(hex: Palette.workspaceSurface)
     static let text = Color(hex: Palette.workspaceText)
     static let card = Color.white.opacity(0.06)
     static let cardStrong = Color(hex: Palette.workspaceRaised)

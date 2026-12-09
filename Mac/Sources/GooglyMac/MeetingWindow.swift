@@ -1,6 +1,8 @@
 import AppKit
+import AVFoundation
 import Charts
 import CoreGraphics
+import ImageIO
 import GooglyShared
 import SwiftUI
 
@@ -65,6 +67,8 @@ final class MeetingWindow: ObservableObject {
     var onOpenNote: ((UUID) -> Void)?
     var onNewInkNote: (() -> Void)?
     var onOpenScreenAnnotator: (() -> Void)?
+    /// Opens Settings ▸ Meetings & Transkription.
+    var onOpenSettings: (() -> Void)?
 
     @Published private(set) var session: Session?
     @Published private(set) var archive: [Session] = []
@@ -72,6 +76,8 @@ final class MeetingWindow: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var error: String?
     @Published private(set) var visualWarning: String?
+    /// Transcription engine problem while the audio itself is still being saved (shown, never blocking).
+    @Published private(set) var engineNotice: String?
     @Published var toast: ToastMessage?
     @Published private(set) var recording = false
     @Published private(set) var changingCapture = false
@@ -154,6 +160,10 @@ final class MeetingWindow: ObservableObject {
     private var failedClips = Set<String>()
     private var lastSpeechDetected = Date()
     private var hasSyncedLibraryOnce = false
+    private struct ArchiveStamp: Equatable { var modified: Date?; var size: Int? }
+    private var archiveCache: [String: (stamp: ArchiveStamp, session: Session)] = [:]
+    private var orphanChecked = Set<UUID>()
+    private var hasLoadedArchive = false
 
     init() {
         let defaults = UserDefaults.standard
@@ -173,11 +183,11 @@ final class MeetingWindow: ObservableObject {
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Bluey · Call-Notizen"
+            window.title = "Bluey · Meetings"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.appearance = NSAppearance(named: .darkAqua)
-            window.backgroundColor = NSColor(hex: 0x0D0C14)
+            window.backgroundColor = NSColor(Theme.background)
             window.minSize = NSSize(width: 860, height: 580)
             window.contentViewController = controller
             window.isReleasedWhenClosed = false
@@ -186,6 +196,17 @@ final class MeetingWindow: ObservableObject {
             self.window = window
         }
         ensureEditMenu()
+        prepareForDisplay()
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        if openT3Composer {
+            railTab = .tasks
+            self.openT3Composer()
+        }
+    }
+
+    /// Everything the meeting UI needs fresh when it appears, in its own window or inside Notes.
+    func prepareForDisplay() {
         refreshProjects()
         reloadArchive(syncExports: !hasSyncedLibraryOnce)
         hasSyncedLibraryOnce = true
@@ -195,12 +216,15 @@ final class MeetingWindow: ObservableObject {
         }
         Task { await refreshTargets() }
         startClockIfNeeded()
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        if openT3Composer {
-            railTab = .tasks
-            self.openT3Composer()
-        }
+    }
+
+    /// True while the meetings section is on screen inside the workspace's Notes tab.
+    var embeddedVisible = false
+
+    /// The meetings UI for the Notes tab. `header` replaces the window's own title row,
+    /// `search` comes from the Notes search field, `popOut` opens the separate window.
+    func embeddedView(header: AnyView, search: String) -> AnyView {
+        AnyView(MeetingView(model: self, embed: MeetingEmbed(header: header, search: search, popOut: { [weak self] in self?.show() })))
     }
 
     func refreshTargets(preferWindowID: CGWindowID? = nil) async {
@@ -246,7 +270,7 @@ final class MeetingWindow: ObservableObject {
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                if self.isTrackingTime || self.window?.isVisible == true {
+                if self.isTrackingTime || self.window?.isVisible == true || self.embeddedVisible {
                     self.now = Date()
                 }
             }
@@ -305,8 +329,10 @@ final class MeetingWindow: ObservableObject {
         failedClips.removeAll()
         error = nil
         visualWarning = nil
+        engineNotice = nil
         status = ""
         notesSaveState = ""
+        beginTranscription()  // chunks recovered after a crash, or saved while the engine was offline
     }
 
     func toggleRecording() async {
@@ -374,10 +400,11 @@ final class MeetingWindow: ObservableObject {
 
     func start(preferredWindowID: CGWindowID? = nil) async {
         guard !busy else { return }
-        if let problem = TranscriptionService.readinessError() {
-            error = problem
-            return
+        // The raw audio is always recorded; an engine that isn't ready only delays the transcript.
+        engineNotice = TranscriptionService.readinessError().map {
+            "\($0) Das Audio wird trotzdem vollständig gesichert und kann später transkribiert werden."
         }
+        TranscriptionService.onNotice = { [weak self] notice in self?.engineNotice = notice }
         flushPendingNoteSave()
         changingCapture = true
         error = nil
@@ -1195,27 +1222,72 @@ final class MeetingWindow: ObservableObject {
             MeetingNotes.exportSessionFiles(session, now: now)
             MeetingNotes.writeTimeLog(allTimeSummaries, now: now)
         } catch {
-            self.error = "Call-Notizen konnten nicht gespeichert werden. \(error.localizedDescription)"
+            self.error = "Das Meeting konnte nicht gespeichert werden. \(error.localizedDescription)"
         }
+    }
+
+    /// What the read-only meetings API (and through it the MCP server) sees right now.
+    var apiSnapshot: MeetingAPI.Snapshot {
+        MeetingAPI.Snapshot(live: session, recording: recording, transcribing: transcribing,
+                            error: engineNotice ?? error, archive: archive, now: Date())
     }
 
     func reloadArchive(syncExports: Bool = false) {
         MeetingNotes.ensureLibraryFolders()
         let folders = (try? FileManager.default.contentsOfDirectory(at: MeetingNotes.root, includingPropertiesForKeys: nil)) ?? []
+        let liveID = recording || changingCapture ? session?.id : nil
+        var recovered = 0
+        var seenFiles = Set<String>()
+        let firstLoad = !hasLoadedArchive
+        hasLoadedArchive = true
         archive = folders.compactMap { folder in
             guard !MeetingNotes.libraryFolderNames.contains(folder.lastPathComponent) else { return nil }
-            guard let data = try? Data(contentsOf: folder.appendingPathComponent("mac-call.json")) else { return nil }
-            return try? JSONDecoder().decode(Session.self, from: data)
+            let file = folder.appendingPathComponent("mac-call.json")
+            // Reloads happen after nearly every action: only decode files that changed since the last one.
+            let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            guard let values else { return nil }
+            let stamp = ArchiveStamp(modified: values.contentModificationDate, size: values.fileSize)
+            seenFiles.insert(file.path)
+            var item: Session
+            if let hit = archiveCache[file.path], hit.stamp == stamp {
+                item = hit.session
+            } else {
+                guard let data = try? Data(contentsOf: file),
+                      let decoded = try? JSONDecoder().decode(Session.self, from: data) else { return nil }
+                item = decoded
+                archiveCache[file.path] = (stamp, decoded)
+            }
+            // A recording that is still running has open audio files that simply aren't flushed yet.
+            // Orphans only come from a crash before this launch, so each meeting is checked once.
+            if item.id != liveID, !orphanChecked.contains(item.id) {
+                orphanChecked.insert(item.id)
+                let count = item.recoverOrphanClips()
+                // On the first load nothing records yet, so a running timer on a recording is a leftover.
+                let closed = firstLoad && item.closeInterruptedTimer()
+                if count > 0 || closed, let fixed = try? JSONEncoder().encode(item) {
+                    try? fixed.write(to: file, options: .atomic)
+                    recovered += count
+                    archiveCache[file.path] = nil
+                }
+            }
+            return item
         }.sorted { $0.started > $1.started }
+        archiveCache = archiveCache.filter { seenFiles.contains($0.key) }
+        if recovered > 0 {
+            if let current = session, current.id != liveID, let updated = archive.first(where: { $0.id == current.id }) {
+                session = updated
+                beginTranscription()
+            }
+            showToast("\(recovered) Audioabschnitt\(recovered == 1 ? "" : "e") nach einem Abbruch wiederhergestellt.")
+        }
 
         if syncExports {
+            let exported = [MeetingNotes.notesFolder(), MeetingNotes.messagesFolder()].flatMap {
+                ((try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? []).map(\.lastPathComponent)
+            }
             for item in archive {
                 let tagSuffix = "(\(item.shortTag)).md"
-                let hasFlatNotes = (try? FileManager.default.contentsOfDirectory(at: MeetingNotes.notesFolder(), includingPropertiesForKeys: nil))?
-                    .contains { $0.lastPathComponent.hasSuffix(tagSuffix) } ?? false
-                let hasFlatMessages = (try? FileManager.default.contentsOfDirectory(at: MeetingNotes.messagesFolder(), includingPropertiesForKeys: nil))?
-                    .contains { $0.lastPathComponent.hasSuffix(tagSuffix) } ?? false
-                if !hasFlatNotes && !hasFlatMessages {
+                if !exported.contains(where: { $0.hasSuffix(tagSuffix) }) {
                     MeetingNotes.exportSessionFiles(item, now: now)
                 }
             }
@@ -1224,24 +1296,87 @@ final class MeetingWindow: ObservableObject {
     }
 }
 
-// MARK: - Studio Palette
+// MARK: - Palette
 
+/// The meeting view uses the workspace palette, so it looks the same inside Notes and as a pop-out.
 private enum MeetingStyle {
-    static let canvas = Color(hex: 0x0D0C14)
-    static let sidebar = Color(hex: 0x13111D)
-    static let surface = Color(hex: 0x1B1827)
-    static let surfaceRaised = Color(hex: 0x231F33)
+    static let canvas = Theme.background
+    static let sidebar = Theme.panel
+    static let surface = Theme.surface
+    static let surfaceRaised = Theme.raised
     static let border = Color.white.opacity(0.08)
     static let borderStrong = Color.white.opacity(0.14)
-    static let ink = Color.white.opacity(0.94)
-    static let inkMuted = Color(hex: Palette.inkSoft)
+    static let ink = Theme.text
+    static let inkMuted = Theme.soft
+}
+
+// MARK: - Thumbnails
+
+/// Small, downsampled previews loaded off the main thread. The meeting folder lives in ~/Documents, which
+/// iCloud may have offloaded: reading a full screenshot there can wait on a download, and doing that for
+/// every screenshot while drawing the view froze Bluey.
+final class MeetingThumbnailCache: @unchecked Sendable {
+    static let shared = MeetingThumbnailCache()
+    private let cache = NSCache<NSURL, NSImage>()
+
+    private init() { cache.countLimit = 300 }
+
+    func cached(_ url: URL) -> NSImage? { cache.object(forKey: url as NSURL) }
+
+    func load(_ url: URL, maxPixels: Int) async -> NSImage? {
+        if let hit = cached(url) { return hit }
+        let image = await Task.detached(priority: .utility) { () -> NSImage? in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            ]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        }.value
+        if let image { cache.setObject(image, forKey: url as NSURL) }
+        return image
+    }
+}
+
+private struct MeetingThumbnail: View {
+    let url: URL
+    let size: CGSize
+    var fit = false
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(MeetingStyle.surfaceRaised)
+            if let image = image ?? MeetingThumbnailCache.shared.cached(url) {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: fit ? .fit : .fill)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .task(id: url) {
+            image = await MeetingThumbnailCache.shared.load(url, maxPixels: Int(max(size.width, size.height) * 2))
+        }
+    }
 }
 
 // MARK: - Main Meeting View
 
+/// How the meeting view sits inside the workspace's Notes tab instead of its own window.
+struct MeetingEmbed {
+    var header: AnyView
+    var search: String
+    var popOut: () -> Void
+}
+
 @available(macOS 15, *)
 private struct MeetingView: View {
     @ObservedObject var model: MeetingWindow
+    var embed: MeetingEmbed? = nil
     @State private var sidebarSearch = ""
     @State private var transcriptSearch = ""
     @State private var speakerFilter: SpeakerFilter = .all
@@ -1251,6 +1386,10 @@ private struct MeetingView: View {
     @State private var notesDraft = ""
     @State private var loadedSessionID: UUID?
     @State private var showCaptureSettings = false
+    /// Below this width the task/Bluey rail slides over the transcript instead of taking a column.
+    @State private var width: CGFloat = 1200
+    @State private var railOpenCompact = false
+    private var compact: Bool { width - (model.showSidebar ? (embed == nil ? 248 : 292) : 0) < 820 }
 
     @FocusState private var questionFocused: Bool
     @FocusState private var taskInputFocused: Bool
@@ -1268,7 +1407,7 @@ private struct MeetingView: View {
         if let active = model.session, !list.contains(where: { $0.id == active.id }) {
             list.insert(active, at: 0)
         }
-        let q = sidebarSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = (embed?.search ?? sidebarSearch).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return list }
         return list.filter { item in
             item.displayTitle.localizedCaseInsensitiveContains(q)
@@ -1285,14 +1424,27 @@ private struct MeetingView: View {
                     sidebar
                     Divider().overlay(MeetingStyle.border)
                 }
-                centerPane
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Divider().overlay(MeetingStyle.border)
-                rightRail
-                    .frame(width: 332)
+                ZStack(alignment: .trailing) {
+                    centerPane
+                        .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                    if compact && railOpenCompact {
+                        rightRail
+                            .frame(width: 332)
+                            .overlay(alignment: .leading) { Divider().overlay(MeetingStyle.borderStrong) }
+                            .shadow(color: .black.opacity(0.45), radius: 18, x: -6)
+                            .transition(.move(edge: .trailing))
+                    }
+                }
+                .clipped()
+                if !compact {
+                    Divider().overlay(MeetingStyle.border)
+                    rightRail
+                        .frame(width: 332)
+                }
             }
             .background(MeetingStyle.canvas)
             .preferredColorScheme(.dark)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 
             if let toast = model.toast {
                 toastBanner(toast)
@@ -1302,17 +1454,27 @@ private struct MeetingView: View {
         }
         .animation(.snappy(duration: 0.22), value: model.toast?.id)
         .animation(.snappy(duration: 0.2), value: model.showSidebar)
+        .animation(.snappy(duration: 0.22), value: railOpenCompact)
         .background(shortcutCommands)
-        .onAppear { syncDraftsFromSession() }
+        .onAppear {
+            syncDraftsFromSession()
+            if embed != nil {
+                model.embeddedVisible = true
+                model.prepareForDisplay()
+            }
+        }
+        .onDisappear { if embed != nil { model.embeddedVisible = false } }
         .onChange(of: model.session?.id) { _, _ in syncDraftsFromSession() }
         .onChange(of: model.session?.manualNotes) { _, newValue in
             if let newValue, newValue != notesDraft { notesDraft = newValue }
         }
         .onChange(of: model.focusQuestionToken) { _, _ in
+            railOpenCompact = true
             model.railTab = .assistant
             questionFocused = true
         }
         .onChange(of: model.focusTaskToken) { _, _ in
+            railOpenCompact = true
             model.railTab = .tasks
             taskInputFocused = true
         }
@@ -1342,24 +1504,27 @@ private struct MeetingView: View {
         Group {
             Button("") { Task { await model.toggleRecording() } }
                 .keyboardShortcut("r", modifiers: .command)
-            Button("") { model.startNewTimedMeeting() }
-                .keyboardShortcut("n", modifiers: .command)
             Button("") { model.toggleTimer() }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
-            Button("") { model.centerTab = .transcript }
-                .keyboardShortcut("1", modifiers: .command)
-            Button("") { model.centerTab = .notes }
-                .keyboardShortcut("2", modifiers: .command)
-            Button("") { model.centerTab = .files }
-                .keyboardShortcut("3", modifiers: .command)
+            // Inside Notes, ⌘N/⌘F belong to the Notes header and ⌘1… to the workspace tabs.
+            if embed == nil {
+                Button("") { model.startNewTimedMeeting() }
+                    .keyboardShortcut("n", modifiers: .command)
+                Button("") { model.centerTab = .transcript }
+                    .keyboardShortcut("1", modifiers: .command)
+                Button("") { model.centerTab = .notes }
+                    .keyboardShortcut("2", modifiers: .command)
+                Button("") { model.centerTab = .files }
+                    .keyboardShortcut("3", modifiers: .command)
+                Button("") { model.focusSearchToken += 1 }
+                    .keyboardShortcut("f", modifiers: .command)
+            }
             Button("") { model.focusTaskToken += 1 }
                 .keyboardShortcut("t", modifiers: .command)
             Button("") { model.openT3Composer() }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
             Button("") { model.focusQuestionToken += 1 }
                 .keyboardShortcut("l", modifiers: .command)
-            Button("") { model.focusSearchToken += 1 }
-                .keyboardShortcut("f", modifiers: .command)
             Button("") { model.revealRootFolder() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("") { model.showSidebar.toggle() }
@@ -1375,12 +1540,22 @@ private struct MeetingView: View {
     // MARK: Sidebar
 
     private var sidebar: some View {
+        VStack(spacing: 0) {
+            if let embed { embed.header }
+            sidebarBody.padding(.top, embed == nil ? 0 : 4)
+        }
+        .frame(width: embed == nil ? 248 : 292)
+        .background(embed == nil ? MeetingStyle.sidebar : Theme.panel.opacity(0.35))
+    }
+
+    private var sidebarBody: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Top bar inset for transparent titlebar traffic lights
+            if embed == nil {
             HStack(spacing: 8) {
                 BlueyAvatar(mood: model.recording ? .talking : (model.answering || model.extractingTasks ? .thinking : .listening), animated: model.recording || model.answering)
                     .frame(width: 28, height: 25)
-                Text("Call-Notizen")
+                Text("Meetings")
                     .font(.fredoka(19))
                     .foregroundStyle(.white)
                 Spacer()
@@ -1395,6 +1570,7 @@ private struct MeetingView: View {
                 .help("Shortcuts anzeigen (⌘/)")
             }
             .padding(.top, 26)
+            }
 
             // Primary Capture & Timer Actions
             VStack(spacing: 8) {
@@ -1430,7 +1606,7 @@ private struct MeetingView: View {
                         Text("Neues Meeting (nur Zeit)")
                             .font(.plexSans(12).weight(.medium))
                         Spacer()
-                        ShortcutPill("⌘N")
+                        if embed == nil { ShortcutPill("⌘N") }
                     }
                     .foregroundStyle(MeetingStyle.ink)
                     .padding(.horizontal, 10)
@@ -1484,7 +1660,8 @@ private struct MeetingView: View {
             .buttonStyle(.plain)
             .help("Zeitübersicht & 7-Tage-Statistik öffnen")
 
-            // Search Meetings
+            // Search Meetings (inside Notes, the Notes search field filters this list)
+            if embed == nil {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12))
@@ -1503,12 +1680,13 @@ private struct MeetingView: View {
             .padding(.horizontal, 9)
             .frame(height: 30)
             .background(MeetingStyle.surface, in: RoundedRectangle(cornerRadius: 8))
+            }
 
             // Sessions List
             ScrollView {
                 LazyVStack(spacing: 4) {
                     if filteredArchive.isEmpty {
-                        Text(sidebarSearch.isEmpty ? "Noch keine Meetings gespeichert." : "Keine Treffer.")
+                        Text((embed?.search ?? sidebarSearch).isEmpty ? "Noch keine Meetings gespeichert." : "Keine Treffer.")
                             .font(.plexSans(12))
                             .foregroundStyle(MeetingStyle.inkMuted)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1550,12 +1728,23 @@ private struct MeetingView: View {
                     FolderQuickButton(title: "Nachrichten", icon: "bubble.left.and.bubble.right") { model.revealMessagesFolder() }
                     FolderQuickButton(title: "Zeit", icon: "clock") { model.openTimeLog() }
                 }
+                if let embed {
+                    Button(action: embed.popOut) {
+                        Label("In eigenem Fenster öffnen", systemImage: "macwindow.on.rectangle")
+                            .font(.plexSans(11.5))
+                            .foregroundStyle(MeetingStyle.inkMuted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                            .frame(height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Meetings als separates Fenster öffnen")
+                }
             }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 12)
-        .frame(width: 248)
-        .background(MeetingStyle.sidebar)
     }
 
     private func sidebarSessionRow(_ item: MeetingSession) -> some View {
@@ -1628,8 +1817,13 @@ private struct MeetingView: View {
             captureControls
             Divider().overlay(MeetingStyle.border)
 
-            if !model.status.isEmpty || model.transcribing || model.visualWarning != nil || model.error != nil {
+            if !model.status.isEmpty || model.transcribing || model.visualWarning != nil || model.error != nil
+                || model.engineNotice != nil {
                 statusStrip
+            }
+            if let session = model.session, model.recording || !session.clips.isEmpty {
+                AudioBackupBar(session: session, recording: model.recording,
+                               reveal: { model.revealFile(session.audioFolder) })
             }
 
             if model.session == nil {
@@ -1665,6 +1859,7 @@ private struct MeetingView: View {
                 }
             } else {
                 Button("Aufnahmeoptionen", systemImage: "slider.horizontal.3") { showCaptureSettings.toggle() }
+                    .fixedSize()
                     .disabled(model.changingCapture)
                     .popover(isPresented: $showCaptureSettings) {
                         captureSettings
@@ -1672,10 +1867,14 @@ private struct MeetingView: View {
                 Text(Settings.shared.transcriptionProvider.shortBadge)
                     .font(.plexMono(10))
                     .foregroundStyle(Theme.accentLight)
+                    .lineLimit(1)
+                    .fixedSize()
                     .help("Transkriptionsanbieter")
                 Text(model.recordVideo ? "Mit Bildschirmvideo" : (model.autoScreenshots ? "Mit Folien-Screenshots" : "Nur Audio"))
                     .font(.plexSans(11))
                     .foregroundStyle(MeetingStyle.inkMuted)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
             Spacer(minLength: 0)
         }
@@ -1715,6 +1914,13 @@ private struct MeetingView: View {
             Text("Bluey nimmt Mac-Audio und Mikrofon auf. Die Transkription läuft über den gewählten Anbieter. Informiere die Teilnehmenden vor dem Start.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let open = model.onOpenSettings {
+                Button("Transkription & weitere Einstellungen …") {
+                    showCaptureSettings = false
+                    open()
+                }
+                .buttonStyle(.link)
+            }
         }
         .padding(14)
         .frame(width: 330)
@@ -1747,7 +1953,10 @@ private struct MeetingView: View {
                     Text(session.started.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year().hour().minute().locale(Locale(identifier: "de_DE"))))
                         .font(.plexSans(11))
                         .foregroundStyle(MeetingStyle.inkMuted)
+                        .lineLimit(1)
                 }
+                .frame(minWidth: 120, alignment: .leading)
+                .layoutPriority(1)
             } else {
                 Text("Kein Meeting ausgewählt")
                     .font(.fredoka(20))
@@ -1781,6 +1990,7 @@ private struct MeetingView: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 32)
+                .fixedSize()  // the title truncates, never the running time
                 .background(MeetingStyle.surface, in: Capsule())
                 .overlay(Capsule().stroke(model.recording ? Theme.red.opacity(0.45) : (session.isTimerRunning ? Theme.green.opacity(0.4) : MeetingStyle.border)))
             }
@@ -1790,20 +2000,37 @@ private struct MeetingView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "paperplane.fill")
                         .font(.system(size: 11))
-                    Text("An T3 Code")
-                        .font(.plexSans(12.5).weight(.semibold))
-                    ShortcutPill("⌘⇧T", light: true)
+                    if !compact {
+                        Text("An T3 Code")
+                            .font(.plexSans(12.5).weight(.semibold))
+                        ShortcutPill("⌘⇧T", light: true)
+                    }
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
+                .fixedSize()
                 .background(Theme.blue, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
             .help("Aufgabe oder Meeting-Kontext direkt an T3 Code senden (⌘⇧T)")
+            .accessibilityLabel("An T3 Code senden")
+
+            if compact {
+                Button { railOpenCompact.toggle() } label: {
+                    Image(systemName: "sidebar.right")
+                        .font(.system(size: 14))
+                        .foregroundStyle(railOpenCompact ? Theme.accentLight : MeetingStyle.inkMuted)
+                        .frame(width: 30, height: 30)
+                        .background(railOpenCompact ? MeetingStyle.surfaceRaised : MeetingStyle.surface, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .help(railOpenCompact ? "Aufgaben & Bluey ausblenden" : "Aufgaben & Bluey einblenden")
+                .accessibilityLabel("Aufgaben und Bluey")
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.top, model.showSidebar ? 14 : 30)
+        .padding(.top, model.showSidebar || embed != nil ? 14 : 30)
         .padding(.bottom, 12)
     }
 
@@ -1815,6 +2042,15 @@ private struct MeetingView: View {
                     Text(!model.status.isEmpty ? model.status : "Audio wird im Hintergrund transkribiert …")
                         .font(.plexSans(12))
                         .foregroundStyle(MeetingStyle.inkMuted)
+                }
+            }
+            if let notice = model.engineNotice {
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform.badge.exclamationmark").foregroundStyle(Theme.yellow)
+                    Text(notice)
+                        .font(.plexSans(12))
+                        .foregroundStyle(Theme.yellow)
+                        .textSelection(.enabled)
                 }
             }
             if let warning = model.visualWarning {
@@ -1856,8 +2092,13 @@ private struct MeetingView: View {
                 Button { model.centerTab = tab } label: {
                     HStack(spacing: 6) {
                         Image(systemName: tab.icon).font(.system(size: 12))
-                        Text(tab.rawValue).font(.plexSans(12.5).weight(selected ? .semibold : .medium))
-                        Text(tab.shortcutHint).font(.plexMono(10)).foregroundStyle(selected ? .white.opacity(0.7) : MeetingStyle.inkMuted.opacity(0.65))
+                        // Narrow column: only the open tab keeps its name, the others show their icon.
+                        if selected || !compact {
+                            Text(tab.rawValue).font(.plexSans(12.5).weight(selected ? .semibold : .medium)).lineLimit(1).fixedSize()
+                        }
+                        if embed == nil && !compact {
+                            Text(tab.shortcutHint).font(.plexMono(10)).foregroundStyle(selected ? .white.opacity(0.7) : MeetingStyle.inkMuted.opacity(0.65))
+                        }
                     }
                     .foregroundStyle(selected ? .white : MeetingStyle.inkMuted)
                     .padding(.horizontal, 11)
@@ -1866,6 +2107,7 @@ private struct MeetingView: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? MeetingStyle.borderStrong : Color.clear))
                 }
                 .buttonStyle(.plain)
+                .help(tab.rawValue)
             }
             Spacer()
             if model.centerTab == .notes, !model.notesSaveState.isEmpty {
@@ -1876,6 +2118,7 @@ private struct MeetingView: View {
             if model.session?.videoURL != nil {
                 Button { model.openVideo() } label: {
                     Label("Video", systemImage: "play.rectangle")
+                        .labelStyle(RowLabelStyle(labeled: !compact))
                         .font(.plexSans(11.5))
                         .foregroundStyle(Theme.accentLight)
                 }
@@ -1884,6 +2127,7 @@ private struct MeetingView: View {
             }
             Button { model.revealSessionFolder() } label: {
                 Label("Meeting-Ordner", systemImage: "folder")
+                    .labelStyle(RowLabelStyle(labeled: !compact))
                     .font(.plexSans(11.5))
                     .foregroundStyle(MeetingStyle.inkMuted)
             }
@@ -1998,6 +2242,7 @@ private struct MeetingView: View {
                         ForEach(filteredClips) { clip in
                             TranscriptBubbleRow(
                                 clip: clip,
+                                audioURL: model.session?.audioURL(for: clip),
                                 onAddTask: {
                                     let text = clip.transcript ?? ""
                                     let shortTitle = String(text.prefix(88))
@@ -2025,20 +2270,17 @@ private struct MeetingView: View {
     }
 
     private func sessionMediaStrip(_ session: MeetingSession) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+        let folder = session.folder
+        let drawingsFolder = session.drawingsFolder
+        return ScrollView(.horizontal, showsIndicators: false) {
+            // Lazy: a long meeting has hundreds of screenshots, and only the visible ones load.
+            LazyHStack(spacing: 10) {
                 ForEach(session.screenshots) { shot in
-                    let url = session.folder.appendingPathComponent(shot.filename)
+                    let url = folder.appendingPathComponent(shot.filename)
                     Button { model.openScreenshot(shot) } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            if let nsImage = NSImage(contentsOf: url) {
-                                Image(nsImage: nsImage)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                                    .frame(width: 112, height: 64)
-                                    .clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                            }
+                            MeetingThumbnail(url: url, size: CGSize(width: 112, height: 64))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
                             HStack(spacing: 4) {
                                 Image(systemName: shot.manual ? "camera.fill" : "rectangle.on.rectangle")
                                     .font(.system(size: 9))
@@ -2072,13 +2314,10 @@ private struct MeetingView: View {
                                 .font(.plexMono(9.5))
                                 .foregroundStyle(MeetingStyle.inkMuted)
                         }
-                        if let png = item.pngFilename,
-                           let img = NSImage(contentsOf: session.drawingsFolder.appendingPathComponent(png)) {
+                        if let png = item.pngFilename {
                             Button { model.openDrawingFile(png) } label: {
-                                Image(nsImage: img)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 118, height: 48)
+                                MeetingThumbnail(url: drawingsFolder.appendingPathComponent(png),
+                                                 size: CGSize(width: 118, height: 48), fit: true)
                                     .clipShape(RoundedRectangle(cornerRadius: 5))
                             }
                             .buttonStyle(.plain)
@@ -2103,6 +2342,8 @@ private struct MeetingView: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(MeetingStyle.border))
                 }
             }
+            // A lazy stack takes all the height it is offered; keep the strip as tall as its cards.
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -2817,6 +3058,8 @@ private struct LibraryFolderTile: View {
 @available(macOS 15, *)
 private struct TranscriptBubbleRow: View {
     let clip: MeetingAudio.Clip
+    var audioURL: URL?
+    @ObservedObject private var player = MeetingClipPlayer.shared
     var onAddTask: () -> Void
     var onSendToT3: () -> Void
     var onCopy: () -> Void
@@ -2838,36 +3081,10 @@ private struct TranscriptBubbleRow: View {
                 Text(clip.started.formatted(date: .omitted, time: .standard))
                     .font(.plexMono(10.5))
                     .foregroundStyle(MeetingStyle.inkMuted.opacity(0.8))
-                Spacer()
-                HStack(spacing: 5) {
-                    Button(action: onAddTask) {
-                        Label("Aufgabe", systemImage: "plus")
-                            .font(.plexSans(10.5).weight(.medium))
-                            .foregroundStyle(MeetingStyle.ink)
-                            .padding(.horizontal, 7)
-                            .frame(height: 22)
-                            .background(Color.white.opacity(0.08), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(action: onSendToT3) {
-                        Label("T3 Code", systemImage: "paperplane.fill")
-                            .font(.plexSans(10.5).weight(.medium))
-                            .foregroundStyle(Theme.blue)
-                            .padding(.horizontal, 7)
-                            .frame(height: 22)
-                            .background(Theme.blue.opacity(0.16), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(action: onCopy) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 10))
-                            .foregroundStyle(MeetingStyle.inkMuted)
-                            .frame(width: 22, height: 22)
-                            .background(Color.white.opacity(0.06), in: Circle())
-                    }
-                    .buttonStyle(.plain)
+                Spacer(minLength: 4)
+                ViewThatFits(in: .horizontal) {
+                    actions(labeled: true)
+                    actions(labeled: false)
                 }
                 .opacity(hovering ? 1 : 0.45)
             }
@@ -2889,6 +3106,70 @@ private struct TranscriptBubbleRow: View {
                 .stroke(isUser ? Theme.accent.opacity(0.24) : MeetingStyle.border)
         )
         .onHover { hovering = $0 }
+    }
+
+    /// Play, add task, send to T3 and copy; icons only when the row is narrow.
+    private func actions(labeled: Bool) -> some View {
+                HStack(spacing: 5) {
+                    if let audioURL {
+                        let playing = player.playingURL == audioURL
+                        Button { player.toggle(audioURL) } label: {
+                            Image(systemName: playing ? "pause.fill" : "play.fill")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(playing ? .white : MeetingStyle.ink)
+                                .frame(width: 22, height: 22)
+                                .background(playing ? Theme.accent : Color.white.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(playing ? "Wiedergabe anhalten" : "Diesen Abschnitt anhören")
+                        .accessibilityLabel(playing ? "Wiedergabe anhalten" : "Abschnitt anhören")
+                    }
+                    Button(action: onAddTask) {
+                        Label("Aufgabe", systemImage: "plus")
+                            .labelStyle(RowLabelStyle(labeled: labeled))
+                            .font(.plexSans(10.5).weight(.medium))
+                            .foregroundStyle(MeetingStyle.ink)
+                            .padding(.horizontal, labeled ? 7 : 0)
+                            .frame(minWidth: 22, minHeight: 22, maxHeight: 22)
+                            .background(Color.white.opacity(0.08), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Als Aufgabe übernehmen")
+
+                    Button(action: onSendToT3) {
+                        Label("T3 Code", systemImage: "paperplane.fill")
+                            .labelStyle(RowLabelStyle(labeled: labeled))
+                            .font(.plexSans(10.5).weight(.medium))
+                            .foregroundStyle(Theme.blue)
+                            .padding(.horizontal, labeled ? 7 : 0)
+                            .frame(minWidth: 22, minHeight: 22, maxHeight: 22)
+                            .background(Theme.blue.opacity(0.16), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("An T3 Code senden")
+
+                    Button(action: onCopy) {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 10))
+                            .foregroundStyle(MeetingStyle.inkMuted)
+                            .frame(width: 22, height: 22)
+                            .background(Color.white.opacity(0.06), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Text kopieren")
+                }
+                .fixedSize()
+    }
+}
+
+/// Icon and title, or the icon alone, without truncating the title.
+private struct RowLabelStyle: LabelStyle {
+    var labeled: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            if labeled { configuration.title.lineLimit(1) }
+        }
     }
 }
 
@@ -3393,5 +3674,104 @@ private struct MeetingShortcutsSheet: View {
         .frame(width: 620, height: 420)
         .background(MeetingStyle.canvas)
         .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Audio backup & playback
+
+/// Plays one recorded chunk at a time (nothing starts on its own).
+@MainActor
+final class MeetingClipPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
+    static let shared = MeetingClipPlayer()
+    @Published private(set) var playingURL: URL?
+    private var player: AVAudioPlayer?
+
+    func toggle(_ url: URL) {
+        if playingURL == url { stop(); return }
+        stop()
+        guard let next = try? AVAudioPlayer(contentsOf: url) else { return }
+        next.delegate = self
+        next.play()
+        player = next
+        playingURL = url
+    }
+
+    func stop() {
+        player?.stop()
+        player = nil
+        playingURL = nil
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in self.stop() }
+    }
+}
+
+/// Says plainly that the raw audio is being kept, how much there is, and where it lives.
+@available(macOS 15, *)
+private struct AudioBackupBar: View {
+    let session: MeetingSession
+    let recording: Bool
+    var reveal: () -> Void
+
+    var body: some View {
+        let clips = session.audioClips
+        let pending = clips.filter { $0.transcript == nil }.count
+        // Narrow center column (embedded in Notes at the minimum window width): the short row, so nothing
+        // pushes the column wider than its space.
+        ViewThatFits(in: .horizontal) {
+            row(clips: clips.count, pending: pending, full: true, hint: true)
+            row(clips: clips.count, pending: pending, full: true, hint: false)
+            row(clips: clips.count, pending: pending, full: false, hint: false)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 7)
+        .background(MeetingStyle.surface.opacity(0.4))
+        .overlay(alignment: .bottom) { Divider().overlay(MeetingStyle.border) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(clips: Int, pending: Int, full: Bool, hint: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: recording ? "record.circle" : "externaldrive.fill.badge.checkmark")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(recording ? Theme.red : Theme.green)
+            Text(recording
+                 ? (full ? "Audio wird laufend gesichert" : "Wird gesichert")
+                 : (full ? "Audio gesichert: \(clips) Abschnitt\(clips == 1 ? "" : "e")" : "\(clips) gesichert"))
+                .font(.plexSans(11.5).weight(.medium))
+                .foregroundStyle(MeetingStyle.ink)
+                .lineLimit(1)
+                .fixedSize()
+                .help(recording ? "Alle 2 Sekunden auf die Festplatte, auch bei einem Absturz abspielbar" : "")
+            if pending > 0 && !recording {
+                Text(full ? "\(pending) ohne Transkript" : "\(pending) offen")
+                    .font(.plexSans(11.5))
+                    .foregroundStyle(MeetingStyle.inkMuted)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            Spacer(minLength: 8)
+            if hint {
+                HStack(spacing: 4) {
+                    Image(systemName: "play.circle")
+                    Text("Abschnitt in der Zeile anhören")
+                }
+                .font(.plexSans(11))
+                .foregroundStyle(MeetingStyle.inkMuted)
+                .lineLimit(1)
+                .fixedSize()
+            }
+            Button(action: reveal) {
+                Label("Audio-Ordner", systemImage: "folder")
+                    .labelStyle(RowLabelStyle(labeled: full))
+                    .font(.plexSans(11.5))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accentLight)
+            .help(session.audioFolder.path)
+        }
     }
 }

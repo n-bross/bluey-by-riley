@@ -9,3 +9,5 @@ Secrets.xcconfig
 *.env
 .env*
 hub/screen/node_modules/
+__pycache__/
+*.pyc

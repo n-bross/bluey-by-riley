@@ -48,6 +48,13 @@ final class Settings {
         set { defaults.set(newValue, forKey: "notchMode"); onChange?() }
     }
 
+    /// Shows his eyes in the notch. Off: no notch overlay at all, and none of its timers or animations run
+    /// (voice, focus and push-to-talk keep working without it).
+    var showNotchEyes: Bool {
+        get { defaults.object(forKey: "showNotchEyes") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "showNotchEyes"); onChange?() }
+    }
+
     /// Keep a daily journal of what you worked on (~/Documents/Bluey Journal).
     var journalEnabled: Bool {
         get { defaults.object(forKey: "journalEnabled") as? Bool ?? true }
@@ -162,6 +169,24 @@ final class Settings {
     var transcriptionProvider: TranscriptionProvider {
         get { TranscriptionProvider(rawValue: defaults.string(forKey: "transcriptionProvider") ?? "") ?? .appleLocal }
         set { defaults.set(newValue.rawValue, forKey: "transcriptionProvider"); onChange?() }
+    }
+
+    /// TypeWhisper failed or isn't running: transcribe that chunk with Apple Speech instead (the audio is kept either way).
+    /// Mac-Tools: the microphone the mute hotkey controls ("" = system default input).
+    var macToolsMicName: String {
+        get { defaults.string(forKey: "macToolsMicName") ?? "" }
+        set { defaults.set(newValue, forKey: "macToolsMicName"); onChange?() }
+    }
+
+    /// Mac-Tools: a short sound when the microphone or Teams is muted / unmuted.
+    var macToolsSounds: Bool {
+        get { defaults.object(forKey: "macToolsSounds") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "macToolsSounds"); onChange?() }
+    }
+
+    var transcriptionFallbackToApple: Bool {
+        get { defaults.object(forKey: "transcriptionFallbackToApple") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "transcriptionFallbackToApple"); onChange?() }
     }
 
     /// Preferred transcription locale / ISO language (empty = system/auto, e.g. "de-DE", "en-US").

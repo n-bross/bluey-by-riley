@@ -6,8 +6,12 @@ enum MeetingNotes {
     static let model = "gpt-4o-transcribe-diarize"
     static let fallbackModel = "gpt-transcribe"
 
+    /// `BLUEY_NOTES_DIR` overrides it (workspace preview and screenshots run on a copy).
     static var root: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if let override = ProcessInfo.processInfo.environment["BLUEY_NOTES_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Bluey Notes", isDirectory: true)
     }
 
@@ -48,18 +52,34 @@ enum MeetingNotes {
 
     // MARK: Folders
 
+    /// Resolved session folders, so views can ask for `session.folder` freely: listing the root on every
+    /// access (once per screenshot, on every redraw) froze the meeting view.
+    private static let folderCacheLock = NSLock()
+    nonisolated(unsafe) private static var folderCache: [String: URL] = [:]
+
     /// The session's folder, made the first time it's needed.
     static func folder(session: String, started: Date, in root: URL = MeetingNotes.root) -> URL {
         let fm = FileManager.default
-        ensureLibraryFolders(in: root)
         let tag = String(session.prefix(8)).lowercased()
+        let key = root.path + "|" + tag
+        folderCacheLock.lock()
+        let cached = folderCache[key]
+        folderCacheLock.unlock()
+        if let cached, fm.fileExists(atPath: cached.path) { return cached }
+
+        ensureLibraryFolders(in: root)
+        let url: URL
         if let existing = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil))?
             .first(where: { !libraryFolderNames.contains($0.lastPathComponent) && $0.lastPathComponent.hasSuffix(tag) }) {
-            return existing
+            url = existing
+        } else {
+            let name = DateFormatter.folderName.string(from: started) + " " + tag
+            url = root.appendingPathComponent(name, isDirectory: true)
+            try? fm.createDirectory(at: url.appendingPathComponent("audio"), withIntermediateDirectories: true)
         }
-        let name = DateFormatter.folderName.string(from: started) + " " + tag
-        let url = root.appendingPathComponent(name, isDirectory: true)
-        try? fm.createDirectory(at: url.appendingPathComponent("audio"), withIntermediateDirectories: true)
+        folderCacheLock.lock()
+        folderCache[key] = url
+        folderCacheLock.unlock()
         return url
     }
 
@@ -318,8 +338,21 @@ enum MeetingNotes {
             lines.append("| \(date) | \(title) | \(duration) | \(entry.taskCount) | \(entry.sentToT3Count) |")
         }
         lines.append("")
-        try? lines.joined(separator: "\n").write(to: timeLogFile(in: root), atomically: true, encoding: .utf8)
+        // Only the timestamp changed: skip the write (the folder syncs through iCloud).
+        let body = lines.enumerated().filter { $0.offset != 2 }.map(\.element).joined(separator: "\n")
+        let file = timeLogFile(in: root)
+        timeLogLock.lock()
+        let unchanged = lastTimeLog[file.path] == body
+        timeLogLock.unlock()
+        guard !unchanged else { return }
+        try? lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        timeLogLock.lock()
+        lastTimeLog[file.path] = body
+        timeLogLock.unlock()
     }
+
+    private static let timeLogLock = NSLock()
+    nonisolated(unsafe) private static var lastTimeLog: [String: String] = [:]
 
     // MARK: Transcription
 

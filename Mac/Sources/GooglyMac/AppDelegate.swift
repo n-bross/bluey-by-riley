@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Carbon.HIToolbox
 import Combine
 import GooglyShared
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.workspaceWindow.model.huion.pendingSelectNoteID = noteID
                 self.workspaceWindow.show(tab: .notes)
             }
+            window.onOpenSettings = { [weak self] in self?.showSettings(.meetings) }
             window.onNewInkNote = { [weak self] in
                 guard let self else { return }
                 let id = self.workspaceWindow.model.addNote(drawing: InkDrawing(), source: "huion-live")
@@ -94,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.onLook = { [weak self] point in self?.avatarWindow.look(at: point) }
         if settings.showAvatarWindow { avatarWindow.show() }
         overlay.start()
+        macTools.announce = { [weak self] text in self?.notch.announce(text) }
         showDemoBubbleIfAsked()
         checkPermissions()
         if let path = ProcessInfo.processInfo.environment["GOOGLY_DEMO_TRANSCRIBE"], let audio = FileManager.default.contents(atPath: path) {
@@ -155,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if #available(macOS 15, *) {
             bridge.meetingContext = { [weak self] in self?.meetings?.hermesContextSummary() }
         }
-        notch.model.openSettings = { [weak self] in self?.openSettings() }
+        notch.model.openSettings = { [weak self] in self?.showSettings(.focus) }  // from the notch's Pomodoro controls
         if ProcessInfo.processInfo.environment["GOOGLY_DEMO_SETTINGS"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSettings() }
         }
@@ -240,12 +243,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return FocusSync(current: self.focus.current, history: self.focus.history, revision: 0, developerMode: self.focus.developerMode)
         }
         web.focusCommand = { [weak self] command, args in self?.runFocusCommand(command, args) ?? "" }
+        web.meetings = { [weak self] path, query in
+            guard #available(macOS 15, *), let meetings = self?.meetings else { return nil }
+            return MeetingAPI.respond(path: path, query: query, snapshot: meetings.apiSnapshot)
+        }
         web.start()
         workspaceWindow.phoneName = { [weak self] in self?.server.phoneNames.first }
         workspaceWindow.openWebApp = { [weak self] in self?.openWebApp() }
         workspaceWindow.pairPhone = { [weak self] in self?.pairingPanel.show() }
         if #available(macOS 15, *) {
             workspaceWindow.openMeetings = { [weak self] in self?.openMeetings() }
+            // Lazy: the meeting archive loads the first time Notes ▸ Meetings is shown.
+            workspaceWindow.model.meetingsPane = { [weak self] header, search in
+                self?.meetings?.embeddedView(header: header, search: search) ?? AnyView(EmptyView())
+            }
         }
         workspaceWindow.model.focusCommand = { [weak self] command, task, minutes in
             self?.runFocusCommand(command, ["task": task, "minutes": minutes]) ?? ""
@@ -677,6 +688,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .meetingNotes: openMeetings()
         case .meetingRecord: toggleMeetingRecording()
         case .meetingToT3: openMeetingToT3()
+        case .micMute: macTools.toggleMic()
+        case .teamsMute: macTools.toggleTeams()
         }
     }
 
@@ -855,15 +868,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The notch bar is for laptop-only moments: it steps aside while the phone is connected or an
     /// external monitor is in use (he's visible there instead).
     private func updateNotchPresence() {
-        let present = settings.notchMode && server.phoneNames.isEmpty && !NotchController.externalDisplayConnected
+        let present = settings.notchMode && settings.showNotchEyes && server.phoneNames.isEmpty
+            && !NotchController.externalDisplayConnected
         notch.setSuppressed(!present)
         overlay.setHome(atTop: present)
     }
 
     @objc private func typeToBluey() {
-        guard settings.notchMode else { return }
         if settings.hidden { toggleHidden() }
-        notch.openForTyping()
+        // Without the notch (mode off or eyes off) typing goes to the chat in the Bluey window.
+        if settings.notchMode, notch.openForTyping() { return }
+        workspaceWindow.show(tab: .chat)
+    }
+
+    /// "Notch-Augen anzeigen" switched: takes effect immediately, no restart.
+    private func applyNotchEyes() {
+        notch.setEyesEnabled(settings.showNotchEyes)
+        updateNotchPresence()
     }
 
     /// Notch mode: he sits in the notch, listens on the Mac, and the Mac keeps focus sessions alive itself.
@@ -894,25 +915,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
         let status = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Googly/status.txt")
-        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
+        // Permissions rarely change; a write every 30 s (only when the text changed) keeps the file current enough.
+        var last = ""
+        let timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
             let text = "accessibility=\(ComputerControl.isTrusted) screenRecording=\(CGPreflightScreenCaptureAccess()) computerControl=\(Settings.shared.computerControl)\n"
+            guard text != last else { return }
+            last = text
             try? text.write(to: status, atomically: true, encoding: .utf8)
-        }.fire()
+        }
+        timer.tolerance = 5
+        timer.fire()
     }
 
+    /// Meetings live in Notes ▸ Meetings; the separate window is only a pop-out from there.
     @objc func openMeetings() {
-        if #available(macOS 15, *) { meetings?.show() }
+        guard #available(macOS 15, *), meetings != nil else { return }
+        workspaceWindow.model.pendingShowMeetings = true
+        workspaceWindow.show(tab: .notes)
     }
 
     @objc private func toggleMeetingRecording() {
         if #available(macOS 15, *), let meetings {
-            meetings.show()
+            openMeetings()
             Task { await meetings.toggleRecording() }
         }
     }
 
     @objc private func openMeetingToT3() {
-        if #available(macOS 15, *) { meetings?.show(openT3Composer: true) }
+        if #available(macOS 15, *), let meetings {
+            openMeetings()
+            meetings.railTab = .tasks
+            meetings.openT3Composer()
+        }
     }
     @objc private func openNotes() {
         MeetingNotes.ensureLibraryFolders()
@@ -1019,7 +1053,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         // Talking to him.
-        if settings.notchMode { menu.addItem(shortcutItem("Bluey schreiben …", #selector(typeToBluey), .typeToBluey)) }
+        menu.addItem(shortcutItem("Bluey schreiben …", #selector(typeToBluey), .typeToBluey))
         let listening = phones.isEmpty ? notch.isListening : host.awake
         let wake = shortcutItem(listening ? "Zuhören beenden" : "Zuhören starten", #selector(toggleAwake), .wake)
         wake.isEnabled = !phones.isEmpty || settings.notchMode
@@ -1044,9 +1078,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if #available(macOS 15, *), let meetings {
             let openTitle: String
             if let badge = meetings.activeTimerBadgeText {
-                openTitle = meetings.recording ? "Call-Notizen · Aufnahme (\(badge))" : "Call-Notizen · Timer (\(badge))"
+                openTitle = meetings.recording ? "Meetings · Aufnahme (\(badge))" : "Meetings · Timer (\(badge))"
             } else {
-                openTitle = "Call-Notizen öffnen…"
+                openTitle = "Meetings öffnen…"
             }
             menu.addItem(shortcutItem(openTitle, #selector(openMeetings), .meetingNotes))
             menu.addItem(shortcutItem(meetings.recording ? "Meeting-Aufnahme stoppen" : "Meeting-Aufnahme starten",
@@ -1054,6 +1088,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(shortcutItem("Meeting-Aufgabe an T3 Code…", #selector(openMeetingToT3), .meetingToT3))
         }
         menu.addItem(item("Notizen- & Nachrichten-Ordner öffnen", #selector(openNotes)))
+        menu.addItem(.separator())
+
+        // Mac-Tools: microphone and Teams mute.
+        macTools.start()
+        let mic = shortcutItem(macTools.micMuted == true ? "Mikrofon einschalten (\(macTools.micName))" : "Mikrofon stummschalten (\(macTools.micName))",
+                               #selector(toggleMicMute), .micMute)
+        mic.state = macTools.micMuted == true ? .on : .off
+        menu.addItem(mic)
+        let teamsTitle: String
+        switch macTools.teamsState {
+        case .muted: teamsTitle = "Teams-Mikrofon einschalten"
+        case .unmuted: teamsTitle = "Teams stummschalten"
+        default: teamsTitle = "Teams stummschalten (\(macTools.teamsState.localizedDescription))"
+        }
+        let teams = shortcutItem(teamsTitle, #selector(toggleTeamsMute), .teamsMute)
+        teams.state = macTools.teamsState == .muted ? .on : .off
+        menu.addItem(teams)
+        macTools.refreshTeams()  // async; the next menu shows the fresh state
         menu.addItem(.separator())
 
         // Control.
@@ -1097,6 +1149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return "Gesendet an \(self.server.phoneNames.joined(separator: ", "))."
         }
         model.applyNotchMode = { [weak self] in self?.applyNotchMode() }
+        model.applyNotchEyes = { [weak self] in self?.applyNotchEyes() }
         model.setAvatarWindow = { [weak self] on in
             guard let self else { return }
             if on, !self.settings.hidden { self.avatarWindow.show() } else { self.avatarWindow.hide() }
@@ -1114,11 +1167,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.workspace.refreshModels()
             self?.restartIfAwake()
         }
+        model.openWebApp = { [weak self] in self?.openWebApp() }
+        model.macTools = macTools
+        model.openNotesFolder = { [weak self] in self?.openNotes() }
+        if #available(macOS 15, *) {
+            model.meetingRecordVideo = ({ [weak self] in self?.meetings?.recordVideo ?? true },
+                                        { [weak self] in self?.meetings?.recordVideo = $0 })
+            model.meetingAutoScreenshots = ({ [weak self] in self?.meetings?.autoScreenshots ?? true },
+                                            { [weak self] in self?.meetings?.autoScreenshots = $0 })
+        }
         return model
     }()
     private lazy var settingsWindow = SettingsWindowController(model: settingsModel)
 
+    private lazy var macTools = MacToolsController()
+    @objc private func toggleMicMute() { macTools.toggleMic() }
+    @objc private func toggleTeamsMute() { macTools.toggleTeams() }
+
     @objc func openSettings() { settingsWindow.show() }
+    func showSettings(_ section: SettingsSection) { settingsWindow.show(section: section) }
     @objc private func toggleQuickNotes() { quickNotes.toggle() }
     @objc private func toggleScreenAnnotator() { screenAnnotator.toggle() }
     @objc private func openHuionNotesTab() { workspaceWindow.show(tab: .notes) }

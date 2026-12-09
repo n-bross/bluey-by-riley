@@ -20,6 +20,10 @@ final class WebServer {
     /// Hooks into the rest of the app.
     var focusState: () -> FocusSync? = { nil }
     var focusCommand: (String, [String: Any]) -> String = { _, _ in "" }
+    /// Read-only meetings API (`/api/meetings…`): path + query → status and JSON object. Nil = not handled.
+    var meetings: (String, [String: String]) -> (status: Int, body: [String: Any])? = { _, _ in nil }
+    /// Writes the port it listens on to Application Support/Googly/web-port (for the MCP server).
+    var publishesPort = true
 
     init(store: WorkspaceStore) {
         self.store = store
@@ -48,6 +52,7 @@ final class WebServer {
             listener.start(queue: .main)
             self.listener = listener
             self.port = port
+            if publishesPort { Self.writePortFile(port) }
         } catch {
             NSLog("Bluey web: could not listen on \(port): \(error)")
             if attempts > 0 { start(port: port + 1, attempts: attempts - 1) }
@@ -85,6 +90,18 @@ final class WebServer {
         let token = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }.map { String(format: "%02x", $0) }.joined()
         FileManager.default.createFile(atPath: file.path, contents: Data(token.utf8), attributes: [.posixPermissions: 0o600])
         return token
+    }
+
+    /// Where local tools (the bluey-meetings MCP server) look up the port; the token sits next to it.
+    static var portFile: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Googly/web-port")
+    }
+
+    private static func writePortFile(_ port: UInt16) {
+        try? FileManager.default.createDirectory(at: portFile.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        try? Data("\(port)\n".utf8).write(to: portFile, options: .atomic)
     }
 
     // MARK: HTTP
@@ -252,6 +269,12 @@ final class WebServer {
             json(connection, Self.jsonString(["message": focusCommand(command, body)]))
         case ("GET", "/api/events"):
             openStream(connection)
+        case ("GET", let path) where path == "/api/meetings" || path.hasPrefix("/api/meetings/"):
+            guard let answer = meetings(path, request.query) else {
+                respond(connection, status: 404, text: "Nicht gefunden"); return
+            }
+            let data = (try? JSONSerialization.data(withJSONObject: answer.body, options: [.sortedKeys])) ?? Data("{}".utf8)
+            json(connection, String(data: data, encoding: .utf8), status: answer.status)
         default:
             respond(connection, status: 404, text: "Nicht gefunden")
         }

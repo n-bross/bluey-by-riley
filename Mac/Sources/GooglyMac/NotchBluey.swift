@@ -34,6 +34,10 @@ final class NotchModel: ObservableObject {
     @Published var notchHeight: CGFloat = 32
     /// Width to keep clear in the middle: the notch, or another app's island in it (e.g. Vorssaint).
     @Published var islandWidth: CGFloat = 180
+    /// The panel is on screen. Off: the face's animation clock pauses (no redraws while nobody sees it).
+    @Published var onScreen = false
+    /// Eyes shut for a moment (set by NotchController's blink timer).
+    @Published var blink = false
 
     /// Another app already sits in the notch, so Bluey sits beside it instead of over it.
     var sharesNotch: Bool { islandWidth > notchWidth + 4 }
@@ -83,6 +87,12 @@ final class NotchController {
     let voice = LiveVoice()
     private var panel: NotchPanel?
     private var hover: Timer?
+    /// Voice and the model's actions are wired once; the panel and its timers come and go with the eyes setting.
+    private var wired = false
+    private var started = false
+    private var screenObserver: NSObjectProtocol?
+    /// "Notch-Augen anzeigen": without them there is no panel, no hover timer and no animation at all.
+    private(set) var eyesEnabled = Settings.shared.showNotchEyes
     private var hoverSince: Date?
     private var leftSince: Date?
     private var lastActivity = Date()
@@ -123,34 +133,98 @@ final class NotchController {
     }
 
     private func applyVisibility() {
-        if hidden || suppressed { setExpanded(false); panel?.orderOut(nil) } else { panel?.orderFrontRegardless() }
+        if hidden || suppressed {
+            setExpanded(false)
+            panel?.orderOut(nil)
+            model.onScreen = false
+            stopHoverTimer()
+        } else if let panel {
+            panel.orderFrontRegardless()
+            model.onScreen = true
+            startHoverTimer()
+        }
+    }
+
+    /// Turns the notch eyes on or off live. Off tears the panel down completely (0 timers, 0 redraws).
+    func setEyesEnabled(_ enabled: Bool) {
+        guard eyesEnabled != enabled else { return }
+        eyesEnabled = enabled
+        guard started else { return }
+        if enabled { showPanel() } else { tearDownPanel() }
+    }
+
+    private func showPanel() {
+        makePanel()
+        if screenObserver == nil {
+            screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                    object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.panel != nil else { return }
+                    self.makePanel()
+                }
+            }
+        }
+        applyVisibility()
+    }
+
+    private func tearDownPanel() {
+        stopHoverTimer()
+        springTimer?.invalidate(); springTimer = nil
+        model.expanded = false
+        model.progress = 0
+        velocity = 0
+        model.onScreen = false
+        panel?.orderOut(nil)
+        panel?.contentView = nil
+        panel = nil
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
+    }
+
+    private var blinkTimer: Timer?
+
+    /// Blinks are events, not an animation loop: one short state flip every few seconds while on screen.
+    private func scheduleBlink() {
+        blinkTimer?.invalidate()
+        guard model.onScreen else { blinkTimer = nil; return }
+        let timer = Timer(timeInterval: .random(in: 3.2...6), repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.model.onScreen else { return }
+                self.model.blink = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                    self?.model.blink = false
+                    self?.scheduleBlink()
+                }
+            }
+        }
+        timer.tolerance = 0.4
+        RunLoop.main.add(timer, forMode: .common)
+        blinkTimer = timer
+    }
+
+    /// Hover tracking only runs while the panel is actually on screen: 20 Hz while open, 10 Hz collapsed.
+    private func startHoverTimer() {
+        if blinkTimer == nil { scheduleBlink() }
+        let interval = model.expanded ? 0.05 : 0.1
+        if let hover, hover.isValid, abs(hover.timeInterval - interval) < 0.001 { return }
+        hover?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        timer.tolerance = interval * 0.3
+        RunLoop.main.add(timer, forMode: .common)
+        hover = timer
+    }
+
+    private func stopHoverTimer() {
+        hover?.invalidate(); hover = nil
+        blinkTimer?.invalidate(); blinkTimer = nil
     }
 
     func start() {
-        wireVoice()
-        model.send = { [weak self] text in self?.ask(text) }
-        model.toggleTalk = { [weak self] in self?.toggleTalk() }
-        model.sleepVoice = { [weak self] in self?.voice.sleep() }
-        model.close = { [weak self] in self?.setExpanded(false) }
-        model.setPomodoro = { [weak self] settings in
-            guard let self else { return }
-            self.model.pomodoro = settings
-            self.focus.setPomodoro(settings)
-        }
-        model.focusAction = { [weak self] action in self?.focusAction(action) }
-        model.respondHermes = { [weak self] run, prompt, choice in
-            Task { _ = await self?.hermes.respond(runID: run, promptID: prompt, choice: choice) }
-        }
-        makePanel()
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                               object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.makePanel() }
-        }
-        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        hover = timer
+        started = true
+        wireOnce()
+        if eyesEnabled { showPanel() }
         if ProcessInfo.processInfo.environment["GOOGLY_DEMO_POMODORO"] != nil {
             // Demo: a break in progress with the timer settings open.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -165,16 +239,44 @@ final class NotchController {
         }
     }
 
+    private func wireOnce() {
+        guard !wired else { return }
+        wired = true
+        wireVoice()
+        model.send = { [weak self] text in self?.ask(text) }
+        model.toggleTalk = { [weak self] in self?.toggleTalk() }
+        model.sleepVoice = { [weak self] in self?.voice.sleep() }
+        model.close = { [weak self] in self?.setExpanded(false) }
+        model.setPomodoro = { [weak self] settings in
+            guard let self else { return }
+            self.model.pomodoro = settings
+            self.focus.setPomodoro(settings)
+        }
+        model.focusAction = { [weak self] action in self?.focusAction(action) }
+        model.respondHermes = { [weak self] run, prompt, choice in
+            Task { _ = await self?.hermes.respond(runID: run, promptID: prompt, choice: choice) }
+        }
+    }
+
     func stop() {
-        hover?.invalidate(); hover = nil
-        panel?.orderOut(nil); panel = nil
+        started = false
+        tearDownPanel()
         voice.sleep()
     }
 
+    /// True when the notch panel exists and can show something (eyes on and the controller started).
+    var hasPanel: Bool { panel != nil }
+
     // MARK: Feeding him
 
+    /// Called every display frame by the cursor engine. Only real changes reach SwiftUI (each @Published write
+    /// re-renders the whole notch), and nothing at all while the panel isn't on screen.
     func face(_ face: FaceState) {
-        model.gazeX = face.gazeX; model.gazeY = face.gazeY; model.talk = face.talk; model.mood = face.mood
+        guard model.onScreen else { return }
+        if abs(model.gazeX - face.gazeX) > 0.01 { model.gazeX = face.gazeX }
+        if abs(model.gazeY - face.gazeY) > 0.01 { model.gazeY = face.gazeY }
+        if abs(model.talk - face.talk) > 0.02 || (face.talk == 0 && model.talk != 0) { model.talk = face.talk }
+        if model.mood != face.mood { model.mood = face.mood }
     }
 
     func update(focus session: FocusSession?, sync: FocusSync? = nil) {
@@ -188,13 +290,15 @@ final class NotchController {
     /// A Pomodoro moment: show it in the notch and drop it open for a few seconds.
     func announce(_ text: String) {
         model.caption = text
-        guard !suppressed else { return }  // the phone or the monitor shows it
+        guard !suppressed, panel != nil else { return }  // the phone, the monitor (or nothing, eyes off) shows it
         if hidden {
             // Timers matter even while he's hidden: show it, then tuck away again.
             panel?.orderFrontRegardless()
+            model.onScreen = true
+            startHoverTimer()
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
                 guard let self, self.hidden else { return }
-                self.setExpanded(false); self.panel?.orderOut(nil)
+                self.setExpanded(false); self.applyVisibility()
             }
         }
         setExpanded(true)
@@ -302,7 +406,16 @@ final class NotchController {
 
     // MARK: The panel
 
+    /// Cached between screen changes: asking AppKit for the notch areas on every hover tick showed up in profiles.
+    private var cachedGeometry: (screen: NSScreen, notch: CGRect)?
+
     private func screenGeometry() -> (screen: NSScreen, notch: CGRect)? {
+        if let cachedGeometry { return cachedGeometry }
+        cachedGeometry = measureGeometry()
+        return cachedGeometry
+    }
+
+    private func measureGeometry() -> (screen: NSScreen, notch: CGRect)? {
         guard let screen = NSScreen.screens.first else { return nil }
         let f = screen.frame
         if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea, screen.safeAreaInsets.top > 0 {
@@ -317,6 +430,7 @@ final class NotchController {
     }
 
     private func makePanel() {
+        cachedGeometry = nil
         guard let (_, notch) = screenGeometry() else { return }
         model.notchWidth = notch.width
         model.islandWidth = max(model.islandWidth, notch.width)
@@ -338,7 +452,6 @@ final class NotchController {
         hosting.frame = CGRect(origin: .zero, size: size)
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
-        panel.orderFrontRegardless()
         self.panel = panel
     }
 
@@ -346,7 +459,8 @@ final class NotchController {
 
     /// Other apps' windows sitting in the notch (an island like Vorssaint's), as one width centred on it.
     private func scanIsland(notch: CGRect, screen: NSScreen) {
-        guard Date().timeIntervalSince(lastIslandScan) > 2 else { return }
+        // The window list is expensive; other apps' islands rarely change size.
+        guard Date().timeIntervalSince(lastIslandScan) > 5 else { return }
         lastIslandScan = Date()
         let me = ProcessInfo.processInfo.processIdentifier
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -365,7 +479,7 @@ final class NotchController {
         if abs(width - model.islandWidth) > 1 { model.islandWidth = width }
     }
 
-    /// Hover tracking (20 Hz): opens when the mouse rests on him, closes a moment after it leaves.
+    /// Hover tracking (10–20 Hz, only while visible): opens when the mouse rests on him, closes a moment after it leaves.
     private func tick() {
         guard let panel, panel.isVisible, let (screen, notch) = screenGeometry() else { return }
         scanIsland(notch: notch, screen: screen)
@@ -404,8 +518,10 @@ final class NotchController {
             if !model.expanded { setExpanded(true); model.heard = "What's on my calendar today?"; model.caption = "Two things: stand-up at 10 and a dentist at 4. Plenty of room to focus in between." }
             leftSince = nil
         }
-        panel.ignoresMouseEvents = !(model.expanded || inside)
-        model.inputLevel = voice.inputLevel
+        let ignores = !(model.expanded || inside)
+        if panel.ignoresMouseEvents != ignores { panel.ignoresMouseEvents = ignores }
+        let level = voice.state == .asleep ? 0 : voice.inputLevel
+        if abs(model.inputLevel - level) > 0.02 { model.inputLevel = level }
         // Mic off again when he's been idle for a while, so the Mac's mic light doesn't stay on.
         if voice.state == .listening, now.timeIntervalSince(lastActivity) > 180 { voice.sleep() }
     }
@@ -454,31 +570,37 @@ final class NotchController {
         guard model.expanded != open else { return }
         model.expanded = open
         animateProgress()
+        if hover != nil { startHoverTimer() }
         if open { refreshHermes() } else {
             panel?.resignKey()
             // Opened on purpose while he's hidden or elsewhere: tuck away again once the close animation ran.
             if hidden || suppressed {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
                     guard let self, !self.model.expanded, self.hidden || self.suppressed else { return }
-                    self.panel?.orderOut(nil)
+                    self.applyVisibility()
                 }
             }
         }
     }
 
     /// Opens the panel and puts the cursor in the text field (menu item / hotkey).
-    func openForTyping() {
-        panel?.orderFrontRegardless()  // also while the bar is stepped aside for the phone or monitor
+    @discardableResult
+    func openForTyping() -> Bool {
+        guard let panel else { return false }  // eyes off: the caller opens the chat instead
+        panel.orderFrontRegardless()  // also while the bar is stepped aside for the phone or monitor
+        model.onScreen = true
+        startHoverTimer()
         setExpanded(true)
         leftSince = Date().addingTimeInterval(8)
         NSApp.activate(ignoringOtherApps: true)
-        panel?.makeKeyAndOrderFront(nil)
+        panel.makeKeyAndOrderFront(nil)
         // After the panel is key and the field exists (it appears with the open animation).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             self?.panel?.makeKey()
             self?.model.focusRequest += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.writeStatus() }
         }
+        return true
     }
 
     /// ~/Library/Application Support/Googly/notch-status.json: whether his field has the keyboard (for checks).
@@ -525,11 +647,23 @@ struct KeramikFace: View {
     var gazeY: Double
     var talk: Double
     var mood: Mood
+    /// Frames per second for the talk bounce; 0 draws a still face.
+    var fps: Double = 30
+    /// Eyes shut (a blink driven from outside, so the idle face needs no animation clock at all).
+    var blink = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let blink = t.truncatingRemainder(dividingBy: 4.6) < 0.12
+        if fps > 0 {
+            TimelineView(.animation(minimumInterval: 1 / fps)) { context in
+                face(t: context.date.timeIntervalSinceReferenceDate,
+                     blink: blink || context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4.6) < 0.12)
+            }
+        } else {
+            face(t: 0, blink: blink)
+        }
+    }
+
+    private func face(t: Double, blink: Bool) -> some View {
             Canvas { ctx, size in
                 let w = size.width, h = size.height
                 let bounce = 1 + talk * 0.05 * (0.5 + 0.5 * sin(t * 16))
@@ -560,7 +694,6 @@ struct KeramikFace: View {
                     ctx.stroke(smile, with: .color(.white), style: StrokeStyle(lineWidth: max(0.8, w * 0.03), lineCap: .round))
                 }
             }
-        }
     }
 }
 
@@ -609,7 +742,10 @@ struct NotchView: View {
 
     /// His face, fully inside the left wing.
     private var face: some View {
-        KeramikFace(gazeX: model.gazeX, gazeY: model.gazeY, talk: model.talk, mood: model.mood)
+        // Tiny and collapsed: 12 fps is plenty for a blink; while talking it needs more for the bounce.
+        // Still while idle (blinks come from the model); animated only while he talks.
+        KeramikFace(gazeX: model.gazeX, gazeY: model.gazeY, talk: model.talk, mood: model.mood,
+                    fps: model.onScreen && model.talk > 0.02 ? 30 : 0, blink: model.blink)
             .frame(width: 28, height: model.notchHeight - 8)
             .overlay(alignment: .bottomTrailing) {
                 if let badge = model.faceBadge {
@@ -650,7 +786,8 @@ struct NotchView: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 14) {
-                KeramikFace(gazeX: model.gazeX, gazeY: model.gazeY, talk: model.talk, mood: model.mood)
+                KeramikFace(gazeX: model.gazeX, gazeY: model.gazeY, talk: model.talk, mood: model.mood,
+                            fps: model.onScreen && model.talk > 0.02 ? 30 : 0, blink: model.blink)
                     .frame(width: 70, height: 60)
                 VStack(alignment: .leading, spacing: 4) {
                     if !model.heard.isEmpty {

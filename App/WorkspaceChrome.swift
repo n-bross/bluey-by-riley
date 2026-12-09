@@ -199,8 +199,9 @@ struct FilterChip: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)) }
-                Text(title).font(.plexSans(15))
+                Text(title).font(.plexSans(15)).lineLimit(1)
             }
+            .fixedSize()
             .foregroundStyle(selected ? .white : .white.opacity(0.75))
             .padding(.horizontal, 18)
             .frame(height: 42)

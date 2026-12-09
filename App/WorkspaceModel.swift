@@ -120,6 +120,11 @@ final class WorkspaceModel: ObservableObject {
     @Published var hermesApprovals: [WorkspaceHermesApproval] = []
     var answerHermesApproval: ((WorkspaceHermesApproval, String) async throws -> Void)?
     var openHermesScreen: ((UUID?) -> Void)?
+    /// Mac: the meetings section of Notes (recording, live transcript, summary, audio). Gets the
+    /// Notes header to show on top and the Notes search text. Nil where meetings aren't available.
+    var meetingsPane: ((_ header: AnyView, _ search: String) -> AnyView)?
+    /// Set to open Notes on the meetings section (consumed by the Notes tab).
+    @Published var pendingShowMeetings = false
     var loadHermesModels: (() async throws -> HermesModelCatalog)?
     /// The phone advances finished pomodoro phases itself so it works offline; the Mac store does it there.
     var advancesPomodoro = false
@@ -128,6 +133,7 @@ final class WorkspaceModel: ObservableObject {
     init(snapshot: WorkspaceSnapshot = WorkspaceSnapshot()) {
         self.snapshot = snapshot
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
+        timer.tolerance = 0.2  // lets macOS batch wake-ups
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }

@@ -75,7 +75,7 @@ struct BlueyControlView: View {
                     control(section.title, icon: section.icon) { openSection(section) }
                 }
                 control("Hermes Live", icon: "display", openLive)
-                if let openMeetings { control("Meeting-Aufnahmen", icon: "record.circle", openMeetings) }
+                if let openMeetings { control("Meetings", icon: "waveform", openMeetings) }
                 control("Einstellungen", icon: "gearshape", openSettings)
             }
 

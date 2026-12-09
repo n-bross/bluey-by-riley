@@ -38,6 +38,8 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
     var openWebApp: () -> Void = {}
     var pairPhone: () -> Void = {}
     var openMeetings: (() -> Void)? = nil
+    /// For screenshots (`screencapture -l`).
+    var windowNumber: Int { window?.windowNumber ?? 0 }
 
     init(store: WorkspaceStore) {
         backend = LocalWorkspaceBackend(store: store)
@@ -218,7 +220,7 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         let appItem = NSMenuItem(); main.addItem(appItem)
         let app = NSMenu()
         if #available(macOS 15, *) {
-            let meetings = app.addItem(withTitle: "Meeting-Aufnahmen …", action: #selector(AppDelegate.openMeetings), keyEquivalent: "")
+            let meetings = app.addItem(withTitle: "Meetings …", action: #selector(AppDelegate.openMeetings), keyEquivalent: "")
             meetings.target = NSApp.delegate
             app.addItem(.separator())
         }
@@ -331,6 +333,8 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
     private var store: WorkspaceStore!
     private var web: WebServer!
     private var window: WorkspaceWindow!
+    private var meetings: AnyObject?
+    private var settings: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Fonts.registerBundled()
@@ -340,13 +344,46 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
         store = WorkspaceStore(folder: folder)
         store.start()
         web = WebServer(store: store)
+        web.publishesPort = false  // the real Bluey owns web-port
         web.start(port: 4787)
         window = WorkspaceWindow(store: store)
         window.keepsDockIcon = true
         window.openWebApp = { [weak self] in if let url = self?.web.url { NSWorkspace.shared.open(url) } }
-        window.show()
+        if #available(macOS 15, *) {
+            // Reads the real meeting archive; recording stays possible but nothing is required.
+            let meetings = MeetingWindow()
+            self.meetings = meetings
+            window.model.meetingsPane = { [weak meetings] header, search in
+                meetings?.embeddedView(header: header, search: search) ?? AnyView(EmptyView())
+            }
+            window.openMeetings = { [weak self] in
+                self?.window.model.pendingShowMeetings = true
+                self?.window.show(tab: .notes)
+            }
+        }
+        if let i = args.firstIndex(of: "--settings"), args.indices.contains(i + 1),
+           let section = SettingsSection(rawValue: args[i + 1]) {
+            // Settings with throwaway focus history; nothing here talks to the real Bluey.
+            let focus = FocusCompanion(historyFile: folder.appendingPathComponent("focus-history.json"), settings: nil)
+            let settingsModel = SettingsModel(focus: focus, hermes: HermesGateway())
+            let tools = MacToolsController()
+            tools.start()
+            settingsModel.macTools = tools
+            let controller = SettingsWindowController(model: settingsModel)
+            settings = controller
+            controller.show(section: section)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                print("Window: \(controller.windowNumber)")
+                fflush(stdout)
+            }
+            return
+        }
+        let tab = args.firstIndex(of: "--tab").flatMap { args.indices.contains($0 + 1) ? WorkspaceTab(rawValue: args[$0 + 1]) : nil }
+        if args.contains("--meetings") { window.model.pendingShowMeetings = true }
+        window.show(tab: args.contains("--meetings") ? .notes : tab)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             print("Web app: \(self.web.url.absoluteString)")
+            print("Window: \(self.window.windowNumber)")
             fflush(stdout)
         }
     }

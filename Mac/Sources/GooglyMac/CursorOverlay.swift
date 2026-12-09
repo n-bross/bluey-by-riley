@@ -158,6 +158,15 @@ final class CursorEngine {
 
     func setMode(_ newMode: CursorMode) { mode = newMode }
 
+    /// Tucked away with nothing to animate: no flight, invisible, nobody talking. The overlay can then
+    /// drop its frame rate, since only the eyes (following your mouse) still change.
+    func isResting(_ now: Double) -> Bool {
+        mode == .following && (flight?.progress(now) ?? 1) >= 1 && opacity < 0.01 && now >= talkUntil && !awake
+    }
+
+    /// Seconds since your mouse last moved.
+    func mouseIdle(_ now: Double) -> Double { now - lastMouseMove }
+
     var isHome: Bool {
         if case .pinned = mode { return false }
         return true
@@ -493,6 +502,12 @@ final class CursorView: NSView {
 
     /// The thing he's pointing at (overlay coordinates), so his bubble sits above it instead of covering it.
     var speechTarget: CGRect?
+
+    /// Nothing on screen is moving: pointer tucked away, no bubbles, no speech.
+    func isQuiet(_ now: Double) -> Bool {
+        engine.isResting(now) && activeBubbles.isEmpty && (caption ?? "").isEmpty && speech.opacity == 0
+            && engine.talkLevel() < 0.01
+    }
 
     /// What he's saying, shown in his speech bubble.
     var caption: String? {
@@ -1068,6 +1083,8 @@ final class CursorOverlay: NSObject {
     private var window: NSWindow?
     private var displayLink: CADisplayLink?
     private var lastTime: CFTimeInterval = 0
+    /// The frame rate currently asked of the display link (0 = not set yet).
+    private var requestedFPS: Float = 0
 
     /// Called every frame with the face the phone should show.
     var onFace: ((FaceState) -> Void)?
@@ -1110,6 +1127,17 @@ final class CursorOverlay: NSObject {
         let link = view.displayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         displayLink = link
+        setFrameRate(30)
+    }
+
+    /// Full display rate only while something moves. Idle he just watches your mouse (30 fps is smooth for
+    /// eyes), and once the mouse rests too, 10 fps keeps moods and the phone's face current for almost nothing.
+    private func setFrameRate(_ fps: Float) {
+        guard fps != requestedFPS, let displayLink else { return }
+        requestedFPS = fps
+        displayLink.preferredFrameRateRange = fps >= 60
+            ? CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
+            : CAFrameRateRange(minimum: max(1, fps / 2), maximum: fps, preferred: fps)
     }
 
     func talkTest(seconds: Double = 3) {
@@ -1142,6 +1170,11 @@ final class CursorOverlay: NSObject {
         let m = NSEvent.mouseLocation
         let f = window.frame
         view.step(dt: dt, now: now, mouse: CGPoint(x: m.x - f.minX, y: f.maxY - m.y))
+        if view.isQuiet(now) {
+            setFrameRate(view.engine.mouseIdle(now) < 1.5 ? 30 : 10)
+        } else {
+            setFrameRate(120)
+        }
         onFace?(view.engine.face(in: view.bounds.size, now: now))
         let look = view.engine.lookPoint
         onLook?(CGPoint(x: f.minX + look.x, y: f.maxY - look.y))
