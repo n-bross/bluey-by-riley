@@ -20,6 +20,15 @@ final class SettingsModel: ObservableObject {
     var activityRunning: () -> Bool = { false }
     var startActivityWatch: () -> Void = {}
     var servicesChanged: () -> Void = {}
+    var openWebApp: () -> Void = {}
+    var openNotesFolder: () -> Void = {}
+    /// The meeting capture defaults live on the meeting model; the app wires these in.
+    var meetingRecordVideo: (get: () -> Bool, set: (Bool) -> Void) = ({ true }, { _ in })
+    var meetingAutoScreenshots: (get: () -> Bool, set: (Bool) -> Void) = ({ true }, { _ in })
+
+    @Published var section: SettingsSection = SettingsSection.demo ?? .general
+    @Published var typeWhisperNote = ""
+    @Published var mcpNote = ""
 
     @Published var recording: ShortcutAction?
     @Published var refused: Set<ShortcutAction> = []
@@ -97,16 +106,25 @@ final class SettingsWindowController {
 
     init(model: SettingsModel) { self.model = model }
 
-    @MainActor func show() {
+    var windowNumber: Int { window?.windowNumber ?? 0 }
+
+    /// Every settings entry point lands here, optionally on a specific section.
+    @MainActor func show(section: SettingsSection? = nil) {
+        if let section { model.section = section }
         if window == nil {
             let hosting = NSHostingController(rootView: SettingsView(model: model))
             let window = NSWindow(contentViewController: hosting)
             window.title = "Bluey · Einstellungen"
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
             window.appearance = NSAppearance(named: .darkAqua)
-            window.styleMask = [.titled, .closable, .miniaturizable]
-            window.setContentSize(NSSize(width: 700, height: 640))
+            window.backgroundColor = NSColor(Theme.background)
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            window.setContentSize(NSSize(width: 880, height: 660))
+            window.contentMinSize = NSSize(width: 760, height: 520)
             window.isReleasedWhenClosed = false
-            window.center()
+            window.setFrameAutosaveName("BlueySettings")
+            if !window.setFrameUsingName("BlueySettings") { window.center() }
             self.window = window
         }
         model.objectWillChange.send()
@@ -118,25 +136,143 @@ final class SettingsWindowController {
 // MARK: - Views
 
 
+/// The settings sections, in sidebar order. Each entry point can open one directly.
+enum SettingsSection: String, CaseIterable, Identifiable {
+    case general, notch, meetings, notes, ai, focus, shortcuts
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "Allgemein"
+        case .notch: return "Notch & Avatar"
+        case .meetings: return "Meetings & Transkription"
+        case .notes: return "Notizen & Sync"
+        case .ai: return "Hermes, KI & MCP"
+        case .focus: return "Fokus"
+        case .shortcuts: return "Kurzbefehle & iPhone"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .general: return "Mauszeiger, Computersteuerung und Persönlichkeit."
+        case .notch: return "Wie Bluey in der Notch und auf dem Bildschirm erscheint."
+        case .meetings: return "Aufnahme, Audio-Sicherung und welche Engine transkribiert."
+        case .notes: return "Bluey Hub, Tagesjournal und Notizordner."
+        case .ai: return "Hermes, Sprachdienste, KI-Modelle, Schlüssel und der Meetings-MCP-Server."
+        case .focus: return "Pomodoro-Rhythmus und Fokus-Checks."
+        case .shortcuts: return "Globale Tastenkürzel und die Kopplung mit dem iPhone."
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .general: return "gearshape"
+        case .notch: return "macbook"
+        case .meetings: return "waveform"
+        case .notes: return "note.text"
+        case .ai: return "sparkles"
+        case .focus: return "timer"
+        case .shortcuts: return "command"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .general: return Color(hex: 0x7C8499)
+        case .notch: return Theme.accent
+        case .meetings: return Theme.red
+        case .notes: return Color(hex: 0xD9A441)
+        case .ai: return Color(hex: 0x8E6CF0)
+        case .focus: return Color(hex: 0x3FAE7A)
+        case .shortcuts: return Theme.blue
+        }
+    }
+
+    /// GOOGLY_DEMO_SETTINGS=<rawValue> opens a section directly (for screenshots).
+    static var demo: SettingsSection? {
+        ProcessInfo.processInfo.environment["GOOGLY_DEMO_SETTINGS"].flatMap(SettingsSection.init(rawValue:))
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
-    /// GOOGLY_DEMO_SETTINGS=<0…4> opens a tab directly (for screenshots).
-    @State private var tab = Int(ProcessInfo.processInfo.environment["GOOGLY_DEMO_SETTINGS"] ?? "") ?? 0
 
     var body: some View {
-        TabView(selection: $tab) {
-            GeneralPane(model: model).tabItem { Label("Allgemein", systemImage: "gearshape") }.tag(0)
-            ShortcutsPane(model: model).tabItem { Label("Kurzbefehle", systemImage: "command") }.tag(1)
-            FocusPane(model: model).tabItem { Label("Fokus", systemImage: "timer") }.tag(2)
-            JournalPane(model: model).tabItem { Label("Journal", systemImage: "book.closed") }.tag(3)
-            HermesPane(model: model).tabItem { Label("Hermes", systemImage: "sparkles") }.tag(4)
-            ServicesPane(model: model).tabItem { Label("Services", systemImage: "cpu") }.tag(5)
+        HStack(spacing: 0) {
+            sidebar
+            Divider().overlay(Theme.line)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(model.section.title)
+                        .font(.fredoka(24))
+                        .foregroundStyle(Theme.text)
+                    Text(model.section.summary)
+                        .font(.plexSans(12.5))
+                        .foregroundStyle(Theme.soft)
+                }
+                .padding(.horizontal, 28)
+                .padding(.top, 34)
+                .padding(.bottom, 6)
+                pane
+                    .formStyle(.grouped)
+                    .scrollContentBackground(.hidden)
+                    .id(model.section)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.background)
         }
-        .frame(width: 700, height: 640)
-        .background(Theme.background)
+        .frame(minWidth: 760, minHeight: 520)
+        .ignoresSafeArea(edges: .top)
         .preferredColorScheme(.dark)
         .tint(Theme.accentLight)
         .onDisappear { model.stopRecording(register: model.recording != nil) }
+    }
+
+    @ViewBuilder private var pane: some View {
+        switch model.section {
+        case .general: GeneralPane(model: model)
+        case .notch: NotchPane(model: model)
+        case .meetings: MeetingsPane(model: model)
+        case .notes: NotesSyncPane(model: model)
+        case .ai: AIPane(model: model)
+        case .focus: FocusPane(model: model)
+        case .shortcuts: ShortcutsPane(model: model)
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(SettingsSection.allCases) { section in
+                let selected = model.section == section
+                Button { model.section = section } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: section.icon)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(section.tint, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        Text(section.title)
+                            .font(.plexSans(13).weight(selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? Theme.text : Theme.text.opacity(0.82))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 32)
+                    .background(selected ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 46)  // clears the traffic lights
+        .frame(width: 236)
+        .background(Theme.panel)
     }
 }
 
@@ -146,21 +282,6 @@ private struct GeneralPane: View {
 
     var body: some View {
         Form {
-            Section("Darstellung") {
-                Toggle("Bluey in der Notch (auch ohne iPhone)", isOn: model.bind({ s.notchMode }, { s.notchMode = $0; model.applyNotchMode() }))
-                Toggle("Notch-Augen anzeigen", isOn: model.bind({ s.showNotchEyes }, { s.showNotchEyes = $0; model.applyNotchEyes() }))
-                Toggle("Schwebendes Avatarfenster", isOn: model.bind({ s.showAvatarWindow }, { s.showAvatarWindow = $0; model.setAvatarWindow($0) }))
-                Toggle("Augen folgen dem Mauszeiger im Leerlauf", isOn: model.bind({ s.followMouse }, { s.followMouse = $0 }))
-                HStack {
-                    Text("Position des iPhones")
-                    Spacer()
-                    Picker("", selection: model.bind({ Int((s.phonePosition * 100).rounded()) }, { s.phonePosition = Double($0) / 100 })) {
-                        Text("Links").tag(20); Text("Mitte").tag(50); Text("Rechts").tag(80)
-                    }
-                    .pickerStyle(.segmented).frame(width: 220).labelsHidden()
-                }
-                Button("iPhone koppeln (QR) …", action: model.pairPhone)
-            }
             Section("Mauszeiger") {
                 Picker("Stil", selection: model.bind({ s.pointerStyle }, { s.pointerStyle = $0 })) {
                     ForEach(PointerStyle.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -187,8 +308,39 @@ private struct GeneralPane: View {
                     }
                 }
             }
+            Section("Persönlichkeit & Web-App") {
+                Button("Persönlichkeit bearbeiten …", action: model.editPersonality)
+                Button("Web-App im Browser öffnen", action: model.openWebApp)
+            }
         }
-        .formStyle(.grouped)
+    }
+}
+
+private struct NotchPane: View {
+    @ObservedObject var model: SettingsModel
+    private var s: Settings { model.settings }
+    @AppStorage(AvatarStyle.defaultsKey) private var avatar = AvatarStyle.keramik3D
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Bluey in der Notch (auch ohne iPhone)", isOn: model.bind({ s.notchMode }, { s.notchMode = $0; model.applyNotchMode() }))
+                Toggle(isOn: model.bind({ s.showNotchEyes }, { s.showNotchEyes = $0; model.applyNotchEyes() })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Notch-Augen anzeigen")
+                        Text("Aus entfernt das Overlay ganz und stoppt seine Timer. Bluey bleibt über Menü und Kurzbefehle erreichbar.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } header: { Text("Notch") }
+            Section("Avatar") {
+                Picker("Avatar", selection: $avatar) {
+                    ForEach(AvatarStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Toggle("Schwebendes Avatarfenster", isOn: model.bind({ s.showAvatarWindow }, { s.showAvatarWindow = $0; model.setAvatarWindow($0) }))
+                Toggle("Augen folgen dem Mauszeiger im Leerlauf", isOn: model.bind({ s.followMouse }, { s.followMouse = $0 }))
+            }
+        }
     }
 }
 
@@ -197,6 +349,17 @@ private struct ShortcutsPane: View {
 
     var body: some View {
         Form {
+            Section("iPhone") {
+                HStack {
+                    Text("Position des iPhones")
+                    Spacer()
+                    Picker("", selection: model.bind({ Int((model.settings.phonePosition * 100).rounded()) }, { model.settings.phonePosition = Double($0) / 100 })) {
+                        Text("Links").tag(20); Text("Mitte").tag(50); Text("Rechts").tag(80)
+                    }
+                    .pickerStyle(.segmented).frame(width: 220).labelsHidden()
+                }
+                Button("iPhone koppeln (QR) …", action: model.pairPhone)
+            }
             Section {
                 ForEach(ShortcutAction.allCases) { action in
                     HStack(alignment: .center) {
@@ -218,6 +381,8 @@ private struct ShortcutsPane: View {
                         .tint(model.recording == action ? Theme.accentLight : nil)
                     }
                 }
+            } header: {
+                Text("Globale Kurzbefehle")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if !model.shortcutNote.isEmpty { Text(model.shortcutNote).foregroundStyle(.secondary) }
@@ -228,7 +393,6 @@ private struct ShortcutsPane: View {
                 .font(.caption)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -278,7 +442,6 @@ private struct FocusPane: View {
                 Toggle("Entwicklermodus (vierfaches Tempo, Prüfung alle 10 s)", isOn: model.bind({ model.focus.developerMode }, { model.focus.setDeveloperMode($0) }))
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -354,12 +517,12 @@ private struct MinuteRow: View {
 }
 
 /// What Bluey writes down about your day, and what goes to Hermes.
-private struct JournalPane: View {
+private struct JournalSections: View {
     @ObservedObject var model: SettingsModel
     private var s: Settings { model.settings }
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 HStack(spacing: 12) {
                     Image(systemName: "book.closed").font(.title2).foregroundStyle(Theme.accentLight)
@@ -397,23 +560,41 @@ private struct JournalPane: View {
                     if !model.journalNote.isEmpty { Text(model.journalNote).font(.caption).foregroundStyle(.secondary) }
                 }
             } header: {
-                Text("Hermes")
+                Text("Journal an Hermes")
             } footer: {
                 Text("Hermes erhält pro Tag eine eigene Session, um Fragen zu deiner Arbeit beantworten zu können. Hat der Mac einen Tag verpasst, sendet Bluey das Journal beim nächsten Start. Dazu gehören Fenstertitel. Sie bleiben zwischen Bluey, deinen Journaldateien und Hermes.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
-private struct HermesPane: View {
+private struct HubSection: View {
+    @ObservedObject var model: SettingsModel
+    var body: some View {
+        Section {
+            TextField("https://shipyard-1.your-tailnet.ts.net:8790", text: model.bind({ HubSettings.url }, { HubSettings.url = $0 }))
+            SecureField("Schlüssel (mit Tailscale optional)", text: model.bind({ HubSettings.key }, { HubSettings.key = $0 }))
+            HStack {
+                Button("Test") { Task { model.hubNote = "Verbindung wird geprüft …"; model.hubNote = await HubNotesAPI.health() } }
+                Button("An iPhone senden") { model.hubNote = model.sendHubToPhone() }
+                Spacer()
+            }
+            if !model.hubNote.isEmpty { Text(model.hubNote).font(.caption).foregroundStyle(.secondary) }
+        } header: { Text("Bluey Hub") } footer: {
+            Text("Der Bluey Hub läuft auf demselben Server wie Hermes. So sind Notizen, Todos und Chats auch ohne Mac erreichbar. Über Tailscale reicht dein Login. Das iPhone erhält die Adresse beim Verbinden.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct HermesSections: View {
     @ObservedObject var model: SettingsModel
     @State private var url = HermesGateway.config()?.url.absoluteString ?? "http://127.0.0.1:8642"
     @State private var key = ""
 
     var body: some View {
-        Form {
+        Group {
             Section("Verbindung") {
                 HStack {
                     Circle().fill(model.hermes.available ? Color(hex: Keramik.green) : Color(hex: Keramik.amber)).frame(width: 8, height: 8)
@@ -443,19 +624,6 @@ private struct HermesPane: View {
                 Text("Hermes wendet zuerst seine eigenen Freigaberegeln an. Diese Einstellung gilt, wenn danach noch eine Entscheidung erforderlich ist.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section {
-                TextField("https://shipyard-1.your-tailnet.ts.net:8790", text: model.bind({ HubSettings.url }, { HubSettings.url = $0 }))
-                SecureField("Schlüssel (mit Tailscale optional)", text: model.bind({ HubSettings.key }, { HubSettings.key = $0 }))
-                HStack {
-                    Button("Test") { Task { model.hubNote = "Verbindung wird geprüft …"; model.hubNote = await HubNotesAPI.health() } }
-                    Button("An iPhone senden") { model.hubNote = model.sendHubToPhone() }
-                    Spacer()
-                }
-                if !model.hubNote.isEmpty { Text(model.hubNote).font(.caption).foregroundStyle(.secondary) }
-            } header: { Text("Bluey Hub") } footer: {
-                Text("Der Bluey Hub läuft auf demselben Server wie Hermes. So sind Notizen, Todos und Chats auch ohne Mac erreichbar. Über Tailscale reicht dein Login. Das iPhone erhält die Adresse beim Verbinden.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             Section("ActivityWatch") {
                 HStack {
                     Circle().fill(model.activityRunning() ? Color(hex: Keramik.green) : Color(hex: Keramik.amber)).frame(width: 8, height: 8)
@@ -465,11 +633,64 @@ private struct HermesPane: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 }
 
-private struct ServicesPane: View {
+private struct TranscriptionSection: View {
+    @ObservedObject var model: SettingsModel
+    private var s: Settings { model.settings }
+    var body: some View {
+        Section {
+            Picker("Transkriptions-Service", selection: model.bind({ s.transcriptionProvider }, { s.transcriptionProvider = $0; model.servicesChanged() })) {
+                ForEach(TranscriptionProvider.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Sprache", selection: model.bind({ s.transcriptionLanguage }, { s.transcriptionLanguage = $0 })) {
+                Text("Automatisch / System").tag("")
+                Text("Deutsch (de-DE)").tag("de-DE")
+                Text("Englisch (en-US)").tag("en-US")
+            }
+            Toggle("Stille-Filter (leere Clips überspringen)", isOn: model.bind({ s.transcriptionSilenceFilter }, { s.transcriptionSilenceFilter = $0 }))
+            Picker("Meeting-Abschnittslänge", selection: model.bind({ s.meetingChunkSeconds }, { s.meetingChunkSeconds = $0 })) {
+                Text("18 Sekunden").tag(18)
+                Text("30 Sekunden (empfohlen)").tag(30)
+                Text("60 Sekunden").tag(60)
+                Text("90 Sekunden").tag(90)
+            }
+            Picker("Auto-Stopp bei Stille", selection: model.bind({ s.meetingAutoStopSilentMinutes }, { s.meetingAutoStopSilentMinutes = $0 })) {
+                Text("Aus").tag(0)
+                Text("Nach 10 Minuten").tag(10)
+                Text("Nach 15 Minuten").tag(15)
+                Text("Nach 30 Minuten").tag(30)
+            }
+
+            switch s.transcriptionProvider {
+            case .typewhisper:
+                Toggle("Bei Fehler auf Apple Speech zurückfallen", isOn: model.bind({ s.transcriptionFallbackToApple }, { s.transcriptionFallbackToApple = $0 }))
+                Text("Nutzt die laufende TypeWhisper-App über den Befehl „typewhisper“ (lokal, 0 €).")
+                    .font(.caption).foregroundStyle(.secondary)
+            case .appleLocal:
+                Text("Läuft komplett offline auf deinem Mac (0 € API-Kosten).")
+                    .font(.caption).foregroundStyle(.secondary)
+            case .localMLX:
+                TextField("Lokale STT-URL", text: model.bind({ s.localSTTURL }, { s.localSTTURL = $0 }))
+                TextField("Modell", text: model.bind({ s.localSTTModel }, { s.localSTTModel = $0 }))
+                Text("OpenAI-kompatibler lokaler Endpunkt, z. B. mlx_audio.server oder whisper.cpp server (0 €).")
+                    .font(.caption).foregroundStyle(.secondary)
+            case .groq:
+                TextField("Groq Modell", text: model.bind({ s.groqSTTModel }, { s.groqSTTModel = $0 }))
+            case .custom:
+                TextField("STT-Endpunkt URL", text: model.bind({ s.customSTTURL }, { s.customSTTURL = $0 }))
+                TextField("STT-Modell", text: model.bind({ s.customSTTModel }, { s.customSTTModel = $0 }))
+            case .openai:
+                TextField("OpenAI STT-Modell", text: model.bind({ s.openAISTTModel }, { s.openAISTTModel = $0 }))
+            }
+        } header: {
+            Text("Meeting-Transkription & Spracherkennung")
+        }
+    }
+}
+
+private struct ServicesSections: View {
     @ObservedObject var model: SettingsModel
     private var s: Settings { model.settings }
 
@@ -480,7 +701,7 @@ private struct ServicesPane: View {
     @State private var customSTTKey = ""
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Picker("Live Voice & Anrufe", selection: model.bind({ s.voiceProvider }, { s.voiceProvider = $0; model.servicesChanged() })) {
                     ForEach(VoiceProvider.allCases) { Text($0.title).tag($0) }
@@ -507,54 +728,6 @@ private struct ServicesPane: View {
                 }
             } header: {
                 Text("Live Voice (Notch & iPhone)")
-            }
-
-            Section {
-                Picker("Transkriptions-Service", selection: model.bind({ s.transcriptionProvider }, { s.transcriptionProvider = $0; model.servicesChanged() })) {
-                    ForEach(TranscriptionProvider.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Sprache", selection: model.bind({ s.transcriptionLanguage }, { s.transcriptionLanguage = $0 })) {
-                    Text("Automatisch / System").tag("")
-                    Text("Deutsch (de-DE)").tag("de-DE")
-                    Text("Englisch (en-US)").tag("en-US")
-                }
-                Toggle("Stille-Filter (leere Clips überspringen)", isOn: model.bind({ s.transcriptionSilenceFilter }, { s.transcriptionSilenceFilter = $0 }))
-                Picker("Meeting-Abschnittslänge", selection: model.bind({ s.meetingChunkSeconds }, { s.meetingChunkSeconds = $0 })) {
-                    Text("18 Sekunden").tag(18)
-                    Text("30 Sekunden (empfohlen)").tag(30)
-                    Text("60 Sekunden").tag(60)
-                    Text("90 Sekunden").tag(90)
-                }
-                Picker("Auto-Stopp bei Stille", selection: model.bind({ s.meetingAutoStopSilentMinutes }, { s.meetingAutoStopSilentMinutes = $0 })) {
-                    Text("Aus").tag(0)
-                    Text("Nach 10 Minuten").tag(10)
-                    Text("Nach 15 Minuten").tag(15)
-                    Text("Nach 30 Minuten").tag(30)
-                }
-
-                switch s.transcriptionProvider {
-                case .typewhisper:
-                    Toggle("Bei Fehler auf Apple Speech zurückfallen", isOn: model.bind({ s.transcriptionFallbackToApple }, { s.transcriptionFallbackToApple = $0 }))
-                    Text("Nutzt die laufende TypeWhisper-App über den Befehl „typewhisper“ (lokal, 0 €).")
-                        .font(.caption).foregroundStyle(.secondary)
-                case .appleLocal:
-                    Text("Läuft komplett offline auf deinem Mac (0 € API-Kosten).")
-                        .font(.caption).foregroundStyle(.secondary)
-                case .localMLX:
-                    TextField("Lokale STT-URL", text: model.bind({ s.localSTTURL }, { s.localSTTURL = $0 }))
-                    TextField("Modell", text: model.bind({ s.localSTTModel }, { s.localSTTModel = $0 }))
-                    Text("OpenAI-kompatibler lokaler Endpunkt, z. B. mlx_audio.server oder whisper.cpp server (0 €).")
-                        .font(.caption).foregroundStyle(.secondary)
-                case .groq:
-                    TextField("Groq Modell", text: model.bind({ s.groqSTTModel }, { s.groqSTTModel = $0 }))
-                case .custom:
-                    TextField("STT-Endpunkt URL", text: model.bind({ s.customSTTURL }, { s.customSTTURL = $0 }))
-                    TextField("STT-Modell", text: model.bind({ s.customSTTModel }, { s.customSTTModel = $0 }))
-                case .openai:
-                    TextField("OpenAI STT-Modell", text: model.bind({ s.openAISTTModel }, { s.openAISTTModel = $0 }))
-                }
-            } header: {
-                Text("Meeting-Transkription & Spracherkennung")
             }
 
             Section {
@@ -612,11 +785,7 @@ private struct ServicesPane: View {
                 Text("API-Schlüssel")
             }
 
-            Section("Persönlichkeit") {
-                Button("Persönlichkeit bearbeiten …", action: model.editPersonality)
-            }
         }
-        .formStyle(.grouped)
     }
 
     private func keyRow(title: String, key: Keychain.Key, placeholder: String, text: Binding<String>) -> some View {
@@ -647,3 +816,124 @@ private struct ServicesPane: View {
         }
     }
 }
+
+private struct MeetingsPane: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Bildschirmvideo aufnehmen", isOn: model.bind(model.meetingRecordVideo.get, model.meetingRecordVideo.set))
+                Toggle("Folien-Screenshots speichern", isOn: model.bind(model.meetingAutoScreenshots.get, model.meetingAutoScreenshots.set))
+            } header: { Text("Aufnahme") } footer: {
+                Text("Die Bildquelle wählst du beim Start in Notizen ▸ Meetings unter „Aufnahmeoptionen“.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            TranscriptionSection(model: model)
+            if model.settings.transcriptionProvider == .typewhisper {
+                Section("TypeWhisper") {
+                    HStack {
+                        Circle().fill(TypeWhisper.isInstalled ? (TypeWhisper.isAppRunning ? Theme.green : Theme.yellow) : Theme.red)
+                            .frame(width: 8, height: 8)
+                        Text(!TypeWhisper.isInstalled ? "Nicht installiert (Befehl „typewhisper“ fehlt)"
+                             : (TypeWhisper.isAppRunning ? "App läuft" : "App läuft nicht – Bluey startet sie bei Bedarf"))
+                        Spacer()
+                        Button("Prüfen") {
+                            Task {
+                                model.typeWhisperNote = "Wird geprüft …"
+                                let status = await TypeWhisper.status()
+                                model.typeWhisperNote = status.detail
+                            }
+                        }
+                    }
+                    if !model.typeWhisperNote.isEmpty {
+                        Text(model.typeWhisperNote).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                }
+            }
+            Section {
+                LabeledContent("Ablage", value: "~/Documents/Bluey Notes/<Meeting>/audio")
+                Button("Bluey Notes Ordner öffnen", action: model.openNotesFolder)
+            } header: { Text("Audio-Sicherung") } footer: {
+                Text("Jede Aufnahme sichert Mikrofon und Mac-Audio getrennt, unabhängig von der Engine. Die Dateien werden alle 2 Sekunden fortgeschrieben und bleiben auch nach einem Absturz abspielbar. In jeder Transkript-Zeile spielt ▶ den Abschnitt ab.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct NotesSyncPane: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Form {
+            HubSection(model: model)
+            JournalSections(model: model)
+            Section("Ordner") {
+                Button("Bluey Notes Ordner öffnen", action: model.openNotesFolder)
+            }
+        }
+    }
+}
+
+private struct AIPane: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Form {
+            HermesSections(model: model)
+            ServicesSections(model: model)
+            MCPSection(model: model)
+        }
+    }
+}
+
+/// The read-only meetings MCP server: copies the bundled script to a stable place and hands out the command.
+private struct MCPSection: View {
+    @ObservedObject var model: SettingsModel
+
+    static var installedScript: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Googly/mcp/bluey_meetings_mcp.py")
+    }
+
+    var body: some View {
+        Section {
+            LabeledContent("Tools", value: "get_live_transcript, get_meeting_status, list_meetings, read_meeting")
+            HStack {
+                Button("Für Claude Code kopieren") { copy(claude: true) }
+                Button("JSON-Eintrag kopieren") { copy(claude: false) }
+                Spacer()
+            }
+            if !model.mcpNote.isEmpty {
+                Text(model.mcpNote).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+        } header: { Text("Meetings-MCP-Server") } footer: {
+            Text("Nur lesend. Liest das Live-Transkript über Blueys lokale API und gespeicherte Meetings auch, wenn Bluey nicht läuft. Einrichtung für Hermes und T3 Code: docs/mcp-meetings.md.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func copy(claude: Bool) {
+        guard let bundled = Bundle.main.url(forResource: "bluey_meetings_mcp", withExtension: "py", subdirectory: "mcp") else {
+            model.mcpNote = "Das Skript liegt nicht im App-Bundle. Baue Bluey mit scripts/build-mac.sh."
+            return
+        }
+        let target = Self.installedScript
+        do {
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: target)
+            try FileManager.default.copyItem(at: bundled, to: target)
+        } catch {
+            model.mcpNote = "Konnte das Skript nicht ablegen: \(error.localizedDescription)"
+            return
+        }
+        let text = claude
+            ? "claude mcp add bluey-meetings -- python3 \"\(target.path)\""
+            : "{\n  \"mcpServers\": {\n    \"bluey-meetings\": { \"command\": \"python3\", \"args\": [\"\(target.path)\"] }\n  }\n}"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        model.mcpNote = "Kopiert. Skript: \(target.path)"
+    }
+}
+

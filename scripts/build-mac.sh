@@ -19,6 +19,8 @@ cp vendor/hermes/LICENSE "$APP/Contents/Resources/Hermes-LICENSE.txt"
 cp vendor/keramik-avatar/keramik-avatar.js vendor/keramik-3d/three.min.js vendor/keramik-3d/keramik-3d.js "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/web"
 cp Web/index.html "$APP/Contents/Resources/web/"
+mkdir -p "$APP/Contents/Resources/mcp"
+cp mcp/bluey_meetings_mcp.py "$APP/Contents/Resources/mcp/"
 
 # Sign with your Apple Development certificate when there is one, so macOS remembers the
 # Screen Recording and Microphone permissions across rebuilds. Otherwise sign ad hoc.

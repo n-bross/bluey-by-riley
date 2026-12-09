@@ -334,6 +334,7 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
     private var web: WebServer!
     private var window: WorkspaceWindow!
     private var meetings: AnyObject?
+    private var settings: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Fonts.registerBundled()
@@ -359,6 +360,19 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
                 self?.window.model.pendingShowMeetings = true
                 self?.window.show(tab: .notes)
             }
+        }
+        if let i = args.firstIndex(of: "--settings"), args.indices.contains(i + 1),
+           let section = SettingsSection(rawValue: args[i + 1]) {
+            // Settings with throwaway focus history; nothing here talks to the real Bluey.
+            let focus = FocusCompanion(historyFile: folder.appendingPathComponent("focus-history.json"), settings: nil)
+            let controller = SettingsWindowController(model: SettingsModel(focus: focus, hermes: HermesGateway()))
+            settings = controller
+            controller.show(section: section)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                print("Window: \(controller.windowNumber)")
+                fflush(stdout)
+            }
+            return
         }
         let tab = args.firstIndex(of: "--tab").flatMap { args.indices.contains($0 + 1) ? WorkspaceTab(rawValue: args[$0 + 1]) : nil }
         if args.contains("--meetings") { window.model.pendingShowMeetings = true }

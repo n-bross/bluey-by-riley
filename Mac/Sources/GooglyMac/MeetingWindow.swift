@@ -66,6 +66,8 @@ final class MeetingWindow: ObservableObject {
     var onOpenNote: ((UUID) -> Void)?
     var onNewInkNote: (() -> Void)?
     var onOpenScreenAnnotator: (() -> Void)?
+    /// Opens Settings ▸ Meetings & Transkription.
+    var onOpenSettings: (() -> Void)?
 
     @Published private(set) var session: Session?
     @Published private(set) var archive: [Session] = []
@@ -1832,6 +1834,13 @@ private struct MeetingView: View {
             Text("Bluey nimmt Mac-Audio und Mikrofon auf. Die Transkription läuft über den gewählten Anbieter. Informiere die Teilnehmenden vor dem Start.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let open = model.onOpenSettings {
+                Button("Transkription & weitere Einstellungen …") {
+                    showCaptureSettings = false
+                    open()
+                }
+                .buttonStyle(.link)
+            }
         }
         .padding(14)
         .frame(width: 330)

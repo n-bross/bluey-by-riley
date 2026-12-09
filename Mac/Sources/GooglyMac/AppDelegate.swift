@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.workspaceWindow.model.huion.pendingSelectNoteID = noteID
                 self.workspaceWindow.show(tab: .notes)
             }
+            window.onOpenSettings = { [weak self] in self?.showSettings(.meetings) }
             window.onNewInkNote = { [weak self] in
                 guard let self else { return }
                 let id = self.workspaceWindow.model.addNote(drawing: InkDrawing(), source: "huion-live")
@@ -156,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if #available(macOS 15, *) {
             bridge.meetingContext = { [weak self] in self?.meetings?.hermesContextSummary() }
         }
-        notch.model.openSettings = { [weak self] in self?.openSettings() }
+        notch.model.openSettings = { [weak self] in self?.showSettings(.focus) }  // from the notch's Pomodoro controls
         if ProcessInfo.processInfo.environment["GOOGLY_DEMO_SETTINGS"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSettings() }
         }
@@ -1146,11 +1147,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.workspace.refreshModels()
             self?.restartIfAwake()
         }
+        model.openWebApp = { [weak self] in self?.openWebApp() }
+        model.openNotesFolder = { [weak self] in self?.openNotes() }
+        if #available(macOS 15, *) {
+            model.meetingRecordVideo = ({ [weak self] in self?.meetings?.recordVideo ?? true },
+                                        { [weak self] in self?.meetings?.recordVideo = $0 })
+            model.meetingAutoScreenshots = ({ [weak self] in self?.meetings?.autoScreenshots ?? true },
+                                            { [weak self] in self?.meetings?.autoScreenshots = $0 })
+        }
         return model
     }()
     private lazy var settingsWindow = SettingsWindowController(model: settingsModel)
 
     @objc func openSettings() { settingsWindow.show() }
+    func showSettings(_ section: SettingsSection) { settingsWindow.show(section: section) }
     @objc private func toggleQuickNotes() { quickNotes.toggle() }
     @objc private func toggleScreenAnnotator() { screenAnnotator.toggle() }
     @objc private func openHuionNotesTab() { workspaceWindow.show(tab: .notes) }
