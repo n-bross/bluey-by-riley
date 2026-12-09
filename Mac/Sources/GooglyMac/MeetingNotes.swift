@@ -6,8 +6,12 @@ enum MeetingNotes {
     static let model = "gpt-4o-transcribe-diarize"
     static let fallbackModel = "gpt-transcribe"
 
+    /// `BLUEY_NOTES_DIR` overrides it (workspace preview and screenshots run on a copy).
     static var root: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if let override = ProcessInfo.processInfo.environment["BLUEY_NOTES_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Bluey Notes", isDirectory: true)
     }
 

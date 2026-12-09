@@ -50,7 +50,7 @@ struct WorkspaceRootView<Face: View, Settings: View>: View {
     @ObservedObject var model: WorkspaceModel
     @Binding var tab: WorkspaceTab
     var connectionName: String?
-    /// Optional Mac-only action to jump directly to the Call-Notizen window.
+    /// Optional Mac-only action to jump to Notes ▸ Meetings.
     var openMeetings: (() -> Void)? = nil
     /// The face tab in the Mac sidebar.
     @ViewBuilder var face: () -> Face
@@ -158,8 +158,8 @@ struct WorkspaceRootView<Face: View, Settings: View>: View {
                         .frame(width: 32, height: 30)
                         .foregroundStyle(Theme.soft)
                 }
-                .help("Call-Notizen (⌃⌥M)")
-                .accessibilityLabel("Call-Notizen")
+                .help("Meetings in Notizen (⌃⌥M)")
+                .accessibilityLabel("Meetings")
             }
             Button(action: openSettings) {
                 Image(systemName: "gearshape").frame(width: 32, height: 30)

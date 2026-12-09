@@ -189,6 +189,17 @@ final class MeetingWindow: ObservableObject {
             self.window = window
         }
         ensureEditMenu()
+        prepareForDisplay()
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        if openT3Composer {
+            railTab = .tasks
+            self.openT3Composer()
+        }
+    }
+
+    /// Everything the meeting UI needs fresh when it appears, in its own window or inside Notes.
+    func prepareForDisplay() {
         refreshProjects()
         reloadArchive(syncExports: !hasSyncedLibraryOnce)
         hasSyncedLibraryOnce = true
@@ -198,12 +209,15 @@ final class MeetingWindow: ObservableObject {
         }
         Task { await refreshTargets() }
         startClockIfNeeded()
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        if openT3Composer {
-            railTab = .tasks
-            self.openT3Composer()
-        }
+    }
+
+    /// True while the meetings section is on screen inside the workspace's Notes tab.
+    var embeddedVisible = false
+
+    /// The meetings UI for the Notes tab. `header` replaces the window's own title row,
+    /// `search` comes from the Notes search field, `popOut` opens the separate window.
+    func embeddedView(header: AnyView, search: String) -> AnyView {
+        AnyView(MeetingView(model: self, embed: MeetingEmbed(header: header, search: search, popOut: { [weak self] in self?.show() })))
     }
 
     func refreshTargets(preferWindowID: CGWindowID? = nil) async {
@@ -249,7 +263,7 @@ final class MeetingWindow: ObservableObject {
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                if self.isTrackingTime || self.window?.isVisible == true {
+                if self.isTrackingTime || self.window?.isVisible == true || self.embeddedVisible {
                     self.now = Date()
                 }
             }
@@ -1270,9 +1284,17 @@ private enum MeetingStyle {
 
 // MARK: - Main Meeting View
 
+/// How the meeting view sits inside the workspace's Notes tab instead of its own window.
+struct MeetingEmbed {
+    var header: AnyView
+    var search: String
+    var popOut: () -> Void
+}
+
 @available(macOS 15, *)
 private struct MeetingView: View {
     @ObservedObject var model: MeetingWindow
+    var embed: MeetingEmbed? = nil
     @State private var sidebarSearch = ""
     @State private var transcriptSearch = ""
     @State private var speakerFilter: SpeakerFilter = .all
@@ -1282,6 +1304,10 @@ private struct MeetingView: View {
     @State private var notesDraft = ""
     @State private var loadedSessionID: UUID?
     @State private var showCaptureSettings = false
+    /// Below this width the task/Bluey rail slides over the transcript instead of taking a column.
+    @State private var width: CGFloat = 1200
+    @State private var railOpenCompact = false
+    private var compact: Bool { width - (model.showSidebar ? (embed == nil ? 248 : 292) : 0) < 820 }
 
     @FocusState private var questionFocused: Bool
     @FocusState private var taskInputFocused: Bool
@@ -1299,7 +1325,7 @@ private struct MeetingView: View {
         if let active = model.session, !list.contains(where: { $0.id == active.id }) {
             list.insert(active, at: 0)
         }
-        let q = sidebarSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = (embed?.search ?? sidebarSearch).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return list }
         return list.filter { item in
             item.displayTitle.localizedCaseInsensitiveContains(q)
@@ -1316,14 +1342,27 @@ private struct MeetingView: View {
                     sidebar
                     Divider().overlay(MeetingStyle.border)
                 }
-                centerPane
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Divider().overlay(MeetingStyle.border)
-                rightRail
-                    .frame(width: 332)
+                ZStack(alignment: .trailing) {
+                    centerPane
+                        .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                    if compact && railOpenCompact {
+                        rightRail
+                            .frame(width: 332)
+                            .overlay(alignment: .leading) { Divider().overlay(MeetingStyle.borderStrong) }
+                            .shadow(color: .black.opacity(0.45), radius: 18, x: -6)
+                            .transition(.move(edge: .trailing))
+                    }
+                }
+                .clipped()
+                if !compact {
+                    Divider().overlay(MeetingStyle.border)
+                    rightRail
+                        .frame(width: 332)
+                }
             }
             .background(MeetingStyle.canvas)
             .preferredColorScheme(.dark)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 
             if let toast = model.toast {
                 toastBanner(toast)
@@ -1333,17 +1372,27 @@ private struct MeetingView: View {
         }
         .animation(.snappy(duration: 0.22), value: model.toast?.id)
         .animation(.snappy(duration: 0.2), value: model.showSidebar)
+        .animation(.snappy(duration: 0.22), value: railOpenCompact)
         .background(shortcutCommands)
-        .onAppear { syncDraftsFromSession() }
+        .onAppear {
+            syncDraftsFromSession()
+            if embed != nil {
+                model.embeddedVisible = true
+                model.prepareForDisplay()
+            }
+        }
+        .onDisappear { if embed != nil { model.embeddedVisible = false } }
         .onChange(of: model.session?.id) { _, _ in syncDraftsFromSession() }
         .onChange(of: model.session?.manualNotes) { _, newValue in
             if let newValue, newValue != notesDraft { notesDraft = newValue }
         }
         .onChange(of: model.focusQuestionToken) { _, _ in
+            railOpenCompact = true
             model.railTab = .assistant
             questionFocused = true
         }
         .onChange(of: model.focusTaskToken) { _, _ in
+            railOpenCompact = true
             model.railTab = .tasks
             taskInputFocused = true
         }
@@ -1373,24 +1422,27 @@ private struct MeetingView: View {
         Group {
             Button("") { Task { await model.toggleRecording() } }
                 .keyboardShortcut("r", modifiers: .command)
-            Button("") { model.startNewTimedMeeting() }
-                .keyboardShortcut("n", modifiers: .command)
             Button("") { model.toggleTimer() }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
-            Button("") { model.centerTab = .transcript }
-                .keyboardShortcut("1", modifiers: .command)
-            Button("") { model.centerTab = .notes }
-                .keyboardShortcut("2", modifiers: .command)
-            Button("") { model.centerTab = .files }
-                .keyboardShortcut("3", modifiers: .command)
+            // Inside Notes, ⌘N/⌘F belong to the Notes header and ⌘1… to the workspace tabs.
+            if embed == nil {
+                Button("") { model.startNewTimedMeeting() }
+                    .keyboardShortcut("n", modifiers: .command)
+                Button("") { model.centerTab = .transcript }
+                    .keyboardShortcut("1", modifiers: .command)
+                Button("") { model.centerTab = .notes }
+                    .keyboardShortcut("2", modifiers: .command)
+                Button("") { model.centerTab = .files }
+                    .keyboardShortcut("3", modifiers: .command)
+                Button("") { model.focusSearchToken += 1 }
+                    .keyboardShortcut("f", modifiers: .command)
+            }
             Button("") { model.focusTaskToken += 1 }
                 .keyboardShortcut("t", modifiers: .command)
             Button("") { model.openT3Composer() }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
             Button("") { model.focusQuestionToken += 1 }
                 .keyboardShortcut("l", modifiers: .command)
-            Button("") { model.focusSearchToken += 1 }
-                .keyboardShortcut("f", modifiers: .command)
             Button("") { model.revealRootFolder() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("") { model.showSidebar.toggle() }
@@ -1406,8 +1458,18 @@ private struct MeetingView: View {
     // MARK: Sidebar
 
     private var sidebar: some View {
+        VStack(spacing: 0) {
+            if let embed { embed.header }
+            sidebarBody.padding(.top, embed == nil ? 0 : 4)
+        }
+        .frame(width: embed == nil ? 248 : 292)
+        .background(embed == nil ? MeetingStyle.sidebar : Theme.panel.opacity(0.35))
+    }
+
+    private var sidebarBody: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Top bar inset for transparent titlebar traffic lights
+            if embed == nil {
             HStack(spacing: 8) {
                 BlueyAvatar(mood: model.recording ? .talking : (model.answering || model.extractingTasks ? .thinking : .listening), animated: model.recording || model.answering)
                     .frame(width: 28, height: 25)
@@ -1426,6 +1488,7 @@ private struct MeetingView: View {
                 .help("Shortcuts anzeigen (⌘/)")
             }
             .padding(.top, 26)
+            }
 
             // Primary Capture & Timer Actions
             VStack(spacing: 8) {
@@ -1461,7 +1524,7 @@ private struct MeetingView: View {
                         Text("Neues Meeting (nur Zeit)")
                             .font(.plexSans(12).weight(.medium))
                         Spacer()
-                        ShortcutPill("⌘N")
+                        if embed == nil { ShortcutPill("⌘N") }
                     }
                     .foregroundStyle(MeetingStyle.ink)
                     .padding(.horizontal, 10)
@@ -1515,7 +1578,8 @@ private struct MeetingView: View {
             .buttonStyle(.plain)
             .help("Zeitübersicht & 7-Tage-Statistik öffnen")
 
-            // Search Meetings
+            // Search Meetings (inside Notes, the Notes search field filters this list)
+            if embed == nil {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12))
@@ -1534,12 +1598,13 @@ private struct MeetingView: View {
             .padding(.horizontal, 9)
             .frame(height: 30)
             .background(MeetingStyle.surface, in: RoundedRectangle(cornerRadius: 8))
+            }
 
             // Sessions List
             ScrollView {
                 LazyVStack(spacing: 4) {
                     if filteredArchive.isEmpty {
-                        Text(sidebarSearch.isEmpty ? "Noch keine Meetings gespeichert." : "Keine Treffer.")
+                        Text((embed?.search ?? sidebarSearch).isEmpty ? "Noch keine Meetings gespeichert." : "Keine Treffer.")
                             .font(.plexSans(12))
                             .foregroundStyle(MeetingStyle.inkMuted)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1581,12 +1646,23 @@ private struct MeetingView: View {
                     FolderQuickButton(title: "Nachrichten", icon: "bubble.left.and.bubble.right") { model.revealMessagesFolder() }
                     FolderQuickButton(title: "Zeit", icon: "clock") { model.openTimeLog() }
                 }
+                if let embed {
+                    Button(action: embed.popOut) {
+                        Label("In eigenem Fenster öffnen", systemImage: "macwindow.on.rectangle")
+                            .font(.plexSans(11.5))
+                            .foregroundStyle(MeetingStyle.inkMuted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                            .frame(height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Meetings als separates Fenster öffnen")
+                }
             }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 12)
-        .frame(width: 248)
-        .background(MeetingStyle.sidebar)
     }
 
     private func sidebarSessionRow(_ item: MeetingSession) -> some View {
@@ -1701,6 +1777,7 @@ private struct MeetingView: View {
                 }
             } else {
                 Button("Aufnahmeoptionen", systemImage: "slider.horizontal.3") { showCaptureSettings.toggle() }
+                    .fixedSize()
                     .disabled(model.changingCapture)
                     .popover(isPresented: $showCaptureSettings) {
                         captureSettings
@@ -1708,10 +1785,14 @@ private struct MeetingView: View {
                 Text(Settings.shared.transcriptionProvider.shortBadge)
                     .font(.plexMono(10))
                     .foregroundStyle(Theme.accentLight)
+                    .lineLimit(1)
+                    .fixedSize()
                     .help("Transkriptionsanbieter")
                 Text(model.recordVideo ? "Mit Bildschirmvideo" : (model.autoScreenshots ? "Mit Folien-Screenshots" : "Nur Audio"))
                     .font(.plexSans(11))
                     .foregroundStyle(MeetingStyle.inkMuted)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
             Spacer(minLength: 0)
         }
@@ -1783,7 +1864,10 @@ private struct MeetingView: View {
                     Text(session.started.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year().hour().minute().locale(Locale(identifier: "de_DE"))))
                         .font(.plexSans(11))
                         .foregroundStyle(MeetingStyle.inkMuted)
+                        .lineLimit(1)
                 }
+                .frame(minWidth: 120, alignment: .leading)
+                .layoutPriority(1)
             } else {
                 Text("Kein Meeting ausgewählt")
                     .font(.fredoka(20))
@@ -1826,9 +1910,11 @@ private struct MeetingView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "paperplane.fill")
                         .font(.system(size: 11))
-                    Text("An T3 Code")
-                        .font(.plexSans(12.5).weight(.semibold))
-                    ShortcutPill("⌘⇧T", light: true)
+                    if !compact {
+                        Text("An T3 Code")
+                            .font(.plexSans(12.5).weight(.semibold))
+                        ShortcutPill("⌘⇧T", light: true)
+                    }
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
@@ -1837,9 +1923,23 @@ private struct MeetingView: View {
             }
             .buttonStyle(.plain)
             .help("Aufgabe oder Meeting-Kontext direkt an T3 Code senden (⌘⇧T)")
+            .accessibilityLabel("An T3 Code senden")
+
+            if compact {
+                Button { railOpenCompact.toggle() } label: {
+                    Image(systemName: "sidebar.right")
+                        .font(.system(size: 14))
+                        .foregroundStyle(railOpenCompact ? Theme.accentLight : MeetingStyle.inkMuted)
+                        .frame(width: 30, height: 30)
+                        .background(railOpenCompact ? MeetingStyle.surfaceRaised : MeetingStyle.surface, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .help(railOpenCompact ? "Aufgaben & Bluey ausblenden" : "Aufgaben & Bluey einblenden")
+                .accessibilityLabel("Aufgaben und Bluey")
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.top, model.showSidebar ? 14 : 30)
+        .padding(.top, model.showSidebar || embed != nil ? 14 : 30)
         .padding(.bottom, 12)
     }
 
@@ -1901,8 +2001,10 @@ private struct MeetingView: View {
                 Button { model.centerTab = tab } label: {
                     HStack(spacing: 6) {
                         Image(systemName: tab.icon).font(.system(size: 12))
-                        Text(tab.rawValue).font(.plexSans(12.5).weight(selected ? .semibold : .medium))
-                        Text(tab.shortcutHint).font(.plexMono(10)).foregroundStyle(selected ? .white.opacity(0.7) : MeetingStyle.inkMuted.opacity(0.65))
+                        Text(tab.rawValue).font(.plexSans(12.5).weight(selected ? .semibold : .medium)).lineLimit(1).fixedSize()
+                        if embed == nil && !compact {
+                            Text(tab.shortcutHint).font(.plexMono(10)).foregroundStyle(selected ? .white.opacity(0.7) : MeetingStyle.inkMuted.opacity(0.65))
+                        }
                     }
                     .foregroundStyle(selected ? .white : MeetingStyle.inkMuted)
                     .padding(.horizontal, 11)
@@ -1929,6 +2031,7 @@ private struct MeetingView: View {
             }
             Button { model.revealSessionFolder() } label: {
                 Label("Meeting-Ordner", systemImage: "folder")
+                    .labelStyle(RowLabelStyle(labeled: !compact))
                     .font(.plexSans(11.5))
                     .foregroundStyle(MeetingStyle.inkMuted)
             }
@@ -2886,49 +2989,10 @@ private struct TranscriptBubbleRow: View {
                 Text(clip.started.formatted(date: .omitted, time: .standard))
                     .font(.plexMono(10.5))
                     .foregroundStyle(MeetingStyle.inkMuted.opacity(0.8))
-                Spacer()
-                HStack(spacing: 5) {
-                    if let audioURL {
-                        let playing = player.playingURL == audioURL
-                        Button { player.toggle(audioURL) } label: {
-                            Image(systemName: playing ? "pause.fill" : "play.fill")
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(playing ? .white : MeetingStyle.ink)
-                                .frame(width: 22, height: 22)
-                                .background(playing ? Theme.accent : Color.white.opacity(0.08), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(playing ? "Wiedergabe anhalten" : "Diesen Abschnitt anhören")
-                        .accessibilityLabel(playing ? "Wiedergabe anhalten" : "Abschnitt anhören")
-                    }
-                    Button(action: onAddTask) {
-                        Label("Aufgabe", systemImage: "plus")
-                            .font(.plexSans(10.5).weight(.medium))
-                            .foregroundStyle(MeetingStyle.ink)
-                            .padding(.horizontal, 7)
-                            .frame(height: 22)
-                            .background(Color.white.opacity(0.08), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(action: onSendToT3) {
-                        Label("T3 Code", systemImage: "paperplane.fill")
-                            .font(.plexSans(10.5).weight(.medium))
-                            .foregroundStyle(Theme.blue)
-                            .padding(.horizontal, 7)
-                            .frame(height: 22)
-                            .background(Theme.blue.opacity(0.16), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(action: onCopy) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 10))
-                            .foregroundStyle(MeetingStyle.inkMuted)
-                            .frame(width: 22, height: 22)
-                            .background(Color.white.opacity(0.06), in: Circle())
-                    }
-                    .buttonStyle(.plain)
+                Spacer(minLength: 4)
+                ViewThatFits(in: .horizontal) {
+                    actions(labeled: true)
+                    actions(labeled: false)
                 }
                 .opacity(hovering ? 1 : 0.45)
             }
@@ -2950,6 +3014,70 @@ private struct TranscriptBubbleRow: View {
                 .stroke(isUser ? Theme.accent.opacity(0.24) : MeetingStyle.border)
         )
         .onHover { hovering = $0 }
+    }
+
+    /// Play, add task, send to T3 and copy; icons only when the row is narrow.
+    private func actions(labeled: Bool) -> some View {
+                HStack(spacing: 5) {
+                    if let audioURL {
+                        let playing = player.playingURL == audioURL
+                        Button { player.toggle(audioURL) } label: {
+                            Image(systemName: playing ? "pause.fill" : "play.fill")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(playing ? .white : MeetingStyle.ink)
+                                .frame(width: 22, height: 22)
+                                .background(playing ? Theme.accent : Color.white.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(playing ? "Wiedergabe anhalten" : "Diesen Abschnitt anhören")
+                        .accessibilityLabel(playing ? "Wiedergabe anhalten" : "Abschnitt anhören")
+                    }
+                    Button(action: onAddTask) {
+                        Label("Aufgabe", systemImage: "plus")
+                            .labelStyle(RowLabelStyle(labeled: labeled))
+                            .font(.plexSans(10.5).weight(.medium))
+                            .foregroundStyle(MeetingStyle.ink)
+                            .padding(.horizontal, labeled ? 7 : 0)
+                            .frame(minWidth: 22, minHeight: 22, maxHeight: 22)
+                            .background(Color.white.opacity(0.08), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Als Aufgabe übernehmen")
+
+                    Button(action: onSendToT3) {
+                        Label("T3 Code", systemImage: "paperplane.fill")
+                            .labelStyle(RowLabelStyle(labeled: labeled))
+                            .font(.plexSans(10.5).weight(.medium))
+                            .foregroundStyle(Theme.blue)
+                            .padding(.horizontal, labeled ? 7 : 0)
+                            .frame(minWidth: 22, minHeight: 22, maxHeight: 22)
+                            .background(Theme.blue.opacity(0.16), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("An T3 Code senden")
+
+                    Button(action: onCopy) {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 10))
+                            .foregroundStyle(MeetingStyle.inkMuted)
+                            .frame(width: 22, height: 22)
+                            .background(Color.white.opacity(0.06), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Text kopieren")
+                }
+                .fixedSize()
+    }
+}
+
+/// Icon and title, or the icon alone, without truncating the title.
+private struct RowLabelStyle: LabelStyle {
+    var labeled: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            if labeled { configuration.title.lineLimit(1) }
+        }
     }
 }
 
@@ -3503,22 +3631,36 @@ private struct AudioBackupBar: View {
                 .foregroundStyle(recording ? Theme.red : Theme.green)
                 .symbolEffect(.pulse, options: .repeating, isActive: recording)
             Text(recording
-                 ? "Audio wird laufend gesichert (alle 2 s auf die Festplatte, auch bei Absturz)"
+                 ? "Audio wird laufend gesichert"
                  : "Audio gesichert: \(clips.count) Abschnitt\(clips.count == 1 ? "" : "e")")
                 .font(.plexSans(11.5).weight(.medium))
                 .foregroundStyle(MeetingStyle.ink)
+                .lineLimit(1)
+                .fixedSize()
+                .help(recording ? "Alle 2 Sekunden auf die Festplatte, auch bei einem Absturz abspielbar" : "")
             if pending > 0 && !recording {
-                Text("· \(pending) noch ohne Transkript")
+                Text("\(pending) ohne Transkript")
                     .font(.plexSans(11.5))
                     .foregroundStyle(MeetingStyle.inkMuted)
+                    .lineLimit(1)
+                    .fixedSize()
             }
-            Spacer()
-            Text("▶ pro Abschnitt zum Anhören")
+            Spacer(minLength: 8)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    Image(systemName: "play.circle")
+                    Text("Abschnitt in der Zeile anhören")
+                }
                 .font(.plexSans(11))
                 .foregroundStyle(MeetingStyle.inkMuted)
+                .lineLimit(1)
+                Color.clear.frame(width: 0, height: 0)
+            }
             Button(action: reveal) {
                 Label("Audio-Ordner", systemImage: "folder")
                     .font(.plexSans(11.5))
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.accentLight)

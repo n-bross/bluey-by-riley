@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Carbon.HIToolbox
 import Combine
 import GooglyShared
@@ -250,6 +251,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         workspaceWindow.pairPhone = { [weak self] in self?.pairingPanel.show() }
         if #available(macOS 15, *) {
             workspaceWindow.openMeetings = { [weak self] in self?.openMeetings() }
+            if let meetings {
+                workspaceWindow.model.meetingsPane = { [weak meetings] header, search in
+                    meetings?.embeddedView(header: header, search: search) ?? AnyView(EmptyView())
+                }
+            }
         }
         workspaceWindow.model.focusCommand = { [weak self] command, task, minutes in
             self?.runFocusCommand(command, ["task": task, "minutes": minutes]) ?? ""
@@ -918,19 +924,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer.fire()
     }
 
+    /// Meetings live in Notes ▸ Meetings; the separate window is only a pop-out from there.
     @objc func openMeetings() {
-        if #available(macOS 15, *) { meetings?.show() }
+        guard #available(macOS 15, *), meetings != nil else { return }
+        workspaceWindow.model.pendingShowMeetings = true
+        workspaceWindow.show(tab: .notes)
     }
 
     @objc private func toggleMeetingRecording() {
         if #available(macOS 15, *), let meetings {
-            meetings.show()
+            openMeetings()
             Task { await meetings.toggleRecording() }
         }
     }
 
     @objc private func openMeetingToT3() {
-        if #available(macOS 15, *) { meetings?.show(openT3Composer: true) }
+        if #available(macOS 15, *), let meetings {
+            openMeetings()
+            meetings.railTab = .tasks
+            meetings.openT3Composer()
+        }
     }
     @objc private func openNotes() {
         MeetingNotes.ensureLibraryFolders()

@@ -16,13 +16,13 @@ struct NotesTab: View {
     @State private var showHuionPopover = false
     @State private var pinInput = ""
 
-    private enum NoteFilter: String { case all, handwriting, pinned }
+    private enum NoteFilter: String { case all, meetings, handwriting, pinned }
 
     private var notes: [NoteItem] {
         model.snapshot.visibleNotes.filter { note in
             let filterOK: Bool
             switch filter {
-            case .all: filterOK = true
+            case .all, .meetings: filterOK = true
             case .handwriting: filterOK = note.hasDrawing
             case .pinned: filterOK = note.pinned
             }
@@ -35,6 +35,9 @@ struct NotesTab: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     FilterChip(title: "Alle", selected: filter == .all) { filter = .all }
+                    if model.meetingsPane != nil {
+                        FilterChip(title: "Meetings", selected: filter == .meetings, icon: "waveform") { filter = .meetings }
+                    }
                     if model.snapshot.visibleNotes.contains(where: \.hasDrawing) {
                         FilterChip(title: "Stift", selected: filter == .handwriting, icon: "scribble") { filter = .handwriting }
                     }
@@ -100,6 +103,37 @@ struct NotesTab: View {
         }
         .onChange(of: ui.composeCount) { _, _ in newNote() }
         #else
+        Group {
+            if filter == .meetings, let meetingsPane = model.meetingsPane {
+                meetingsPane(AnyView(header), ui.search)
+            } else {
+                notesSplit
+            }
+        }
+        .onChange(of: ui.composeCount) { _, _ in newNote() }
+        .onAppear {
+            consumePendingNoteSelection()
+            consumeShowMeetings()
+        }
+        .onChange(of: model.huion.pendingSelectNoteID) { _, _ in consumePendingNoteSelection() }
+        .onChange(of: model.pendingShowMeetings) { _, _ in consumeShowMeetings() }
+        // Apple-Notes magic: touching the Huion pen when no note is open automatically starts a fresh ink note!
+        .onChange(of: model.huion.liveSampleSeq) { _, _ in
+            if selected == nil, filter != .meetings, model.huion.liveSample?.touching == true {
+                newInkNote()
+            }
+        }
+        #endif
+    }
+
+    private func consumeShowMeetings() {
+        guard model.pendingShowMeetings else { return }
+        model.pendingShowMeetings = false
+        if model.meetingsPane != nil { filter = .meetings }
+    }
+
+    #if os(macOS)
+    private var notesSplit: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 header
@@ -138,17 +172,8 @@ struct NotesTab: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onChange(of: ui.composeCount) { _, _ in newNote() }
-        .onAppear { consumePendingNoteSelection() }
-        .onChange(of: model.huion.pendingSelectNoteID) { _, _ in consumePendingNoteSelection() }
-        // Apple-Notes magic: touching the Huion pen when no note is open automatically starts a fresh ink note!
-        .onChange(of: model.huion.liveSampleSeq) { _, _ in
-            if selected == nil, model.huion.liveSample?.touching == true {
-                newInkNote()
-            }
-        }
-        #endif
     }
+    #endif
 
     private var list: some View {
         let notes = notes

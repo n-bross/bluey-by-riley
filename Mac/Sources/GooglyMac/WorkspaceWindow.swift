@@ -38,6 +38,8 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
     var openWebApp: () -> Void = {}
     var pairPhone: () -> Void = {}
     var openMeetings: (() -> Void)? = nil
+    /// For screenshots (`screencapture -l`).
+    var windowNumber: Int { window?.windowNumber ?? 0 }
 
     init(store: WorkspaceStore) {
         backend = LocalWorkspaceBackend(store: store)
@@ -331,6 +333,7 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
     private var store: WorkspaceStore!
     private var web: WebServer!
     private var window: WorkspaceWindow!
+    private var meetings: AnyObject?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Fonts.registerBundled()
@@ -345,9 +348,24 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
         window = WorkspaceWindow(store: store)
         window.keepsDockIcon = true
         window.openWebApp = { [weak self] in if let url = self?.web.url { NSWorkspace.shared.open(url) } }
-        window.show()
+        if #available(macOS 15, *) {
+            // Reads the real meeting archive; recording stays possible but nothing is required.
+            let meetings = MeetingWindow()
+            self.meetings = meetings
+            window.model.meetingsPane = { [weak meetings] header, search in
+                meetings?.embeddedView(header: header, search: search) ?? AnyView(EmptyView())
+            }
+            window.openMeetings = { [weak self] in
+                self?.window.model.pendingShowMeetings = true
+                self?.window.show(tab: .notes)
+            }
+        }
+        let tab = args.firstIndex(of: "--tab").flatMap { args.indices.contains($0 + 1) ? WorkspaceTab(rawValue: args[$0 + 1]) : nil }
+        if args.contains("--meetings") { window.model.pendingShowMeetings = true }
+        window.show(tab: args.contains("--meetings") ? .notes : tab)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             print("Web app: \(self.web.url.absoluteString)")
+            print("Window: \(self.window.windowNumber)")
             fflush(stdout)
         }
     }
