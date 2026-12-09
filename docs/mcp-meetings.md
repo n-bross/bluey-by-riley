@@ -22,7 +22,7 @@ Der Server spricht JSON-RPC 2.0 (zeilengetrenntes JSON über `stdin`/`stdout`, P
 
 | Variable | Standard | Beschreibung |
 | --- | --- | --- |
-| `BLUEY_URL` | `http://127.0.0.1:<web-port>` | Überschreibt die Basis-URL der Bluey-API. |
+| `BLUEY_URL` | `http://127.0.0.1:<web-port>` | Überschreibt die Basis-URL der Bluey-API. Das Token aus der `web-token`-Datei geht nur an Loopback; eine entfernte URL braucht `BLUEY_TOKEN` und HTTPS. Weiterleitungen werden nicht verfolgt. |
 | `BLUEY_TOKEN` | Inhalt von `~/Library/Application Support/Googly/web-token` | Überschreibt das Bearer-Token. |
 | `BLUEY_NOTES_DIR` | `~/Documents/Bluey Notes` | Überschreibt den Ordner für den Datei-Fallback. |
 

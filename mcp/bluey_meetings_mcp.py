@@ -307,11 +307,22 @@ def resolve_base_url() -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def resolve_token() -> Optional[str]:
-    """Read Bluey auth token from BLUEY_TOKEN or web-token file. Never log this value."""
+def _is_loopback_host(hostname: Optional[str]) -> bool:
+    return hostname in ("127.0.0.1", "localhost", "::1")
+
+
+def resolve_token(base_url: Optional[str] = None) -> Optional[str]:
+    """Read Bluey auth token from BLUEY_TOKEN or web-token file. Never log this value.
+
+    The on-disk token only ever goes to a loopback Bluey. A remote base URL
+    needs an explicit BLUEY_TOKEN (and HTTPS, enforced by the client).
+    """
     if "BLUEY_TOKEN" in os.environ:
         token = os.environ["BLUEY_TOKEN"].strip()
         return token or None
+
+    if base_url is not None and not _is_loopback_host(urllib.parse.urlparse(base_url).hostname):
+        return None
 
     token_file = _googly_support_dir() / "web-token"
     try:
@@ -329,6 +340,13 @@ def resolve_notes_dir() -> Path:
     return Path.home() / "Documents" / "Bluey Notes"
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects so the bearer token never follows them to another origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        return None
+
+
 class BlueyHTTPClient:
     """Minimal read-only HTTP client for Bluey's local API."""
 
@@ -341,17 +359,19 @@ class BlueyHTTPClient:
         self._explicit_base_url = base_url
         self._explicit_token = token
         self.timeout = timeout
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), _NoRedirectHandler()
+        )
 
     def _current_base_url(self) -> str:
         if self._explicit_base_url is not None:
             return self._explicit_base_url.rstrip("/")
         return resolve_base_url()
 
-    def _current_token(self) -> Optional[str]:
+    def _current_token(self, base_url: str) -> Optional[str]:
         if self._explicit_token is not None:
             return self._explicit_token.strip() or None
-        return resolve_token()
+        return resolve_token(base_url)
 
     def get_json(
         self,
@@ -376,7 +396,11 @@ class BlueyHTTPClient:
             "Accept": "application/json",
             "Host": host_header,
         }
-        token = self._current_token()
+        token = self._current_token(base_url)
+        if token and not _is_loopback_host(parsed.hostname) and parsed.scheme != "https":
+            raise BlueyUnreachableError(
+                "Entfernte BLUEY_URL ohne HTTPS: Token wird nicht unverschlüsselt gesendet."
+            )
         if token:
             headers["Authorization"] = f"Bearer {token}"
 

@@ -724,5 +724,62 @@ class TestMCPStdioProtocol(unittest.TestCase):
         self.assertEqual(resp["result"]["protocolVersion"], "2025-06-18")
 
 
+class TestTokenNeverLeaves(unittest.TestCase):
+    """The bearer token must not follow redirects or go to a remote host."""
+
+    def _serve(self, handler_cls: Any) -> Tuple[http.server.ThreadingHTTPServer, int]:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server, server.server_address[1]
+
+    def test_redirect_destination_never_receives_token(self) -> None:
+        seen: List[Optional[str]] = []
+
+        class Target(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args: Any) -> None:
+                pass
+
+            def do_GET(self) -> None:  # noqa: N802
+                seen.append(self.headers.get("Authorization"))
+                body = b"{}"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        _, target_port = self._serve(Target)
+
+        class Redirector(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args: Any) -> None:
+                pass
+
+            def do_GET(self) -> None:  # noqa: N802
+                self.send_response(302)
+                self.send_header("Location", f"http://localhost:{target_port}/steal")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        _, redirect_port = self._serve(Redirector)
+        client = mcp.BlueyHTTPClient(base_url=f"http://127.0.0.1:{redirect_port}", token="tok-123")
+        with self.assertRaises(mcp.BlueyAPIError):
+            client.get_json("/api/meetings")
+        self.assertEqual(seen, [])
+
+    def test_disk_token_not_used_for_remote_url(self) -> None:
+        old = os.environ.pop("BLUEY_TOKEN", None)
+        try:
+            self.assertIsNone(mcp.resolve_token("https://bluey.example.com"))
+        finally:
+            if old is not None:
+                os.environ["BLUEY_TOKEN"] = old
+
+    def test_token_refused_over_plain_http_to_remote(self) -> None:
+        client = mcp.BlueyHTTPClient(base_url="http://bluey.example.com", token="tok-123")
+        with self.assertRaises(mcp.BlueyUnreachableError):
+            client.get_json("/api/meetings")
+
+
 if __name__ == "__main__":
     unittest.main()
