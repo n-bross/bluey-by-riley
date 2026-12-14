@@ -80,6 +80,9 @@ final class MeetingWindow: ObservableObject {
     @Published private(set) var engineNotice: String?
     @Published var toast: ToastMessage?
     @Published private(set) var recording = false
+    /// Recording keeps running but the meeting is on hold after long silence; new sound asks whether to go on.
+    @Published private(set) var silencePaused = false
+    private var askingToResume = false
     @Published private(set) var changingCapture = false
     @Published private(set) var transcribing = false
     @Published private(set) var answering = false
@@ -461,6 +464,8 @@ final class MeetingWindow: ObservableObject {
             centerTab = .transcript
             failedClips.removeAll()
             lastSpeechDetected = Date()
+            silencePaused = false
+            askingToResume = false
             self.recorder = recorder
             recording = true
             onRecordingStateChanged?(true, activeSession.started)
@@ -503,6 +508,8 @@ final class MeetingWindow: ObservableObject {
     func stop(failure: String? = nil) async {
         guard recording, let recorder else { return }
         recording = false
+        silencePaused = false
+        askingToResume = false
         onRecordingStateChanged?(false, nil)
         changingCapture = true
         captureTimer?.cancel()
@@ -546,10 +553,61 @@ final class MeetingWindow: ObservableObject {
     private func addClips(from recorder: MeetingAudio, stopping: Bool = false) async {
         let result = await recorder.flush(stopping: stopping)
         if !result.errors.isEmpty { error = result.errors.joined(separator: "\n") }
-        guard !result.clips.isEmpty else { return }
-        session?.clips.append(contentsOf: result.clips)
+        var clips = result.clips
+        if silencePaused && !stopping && !askingToResume {
+            // On hold: drop silent chunks locally and wake up as soon as one carries sound.
+            let folder = session?.audioFolder
+            clips = clips.filter { clip in
+                guard let folder else { return true }
+                let url = folder.appendingPathComponent(clip.filename)
+                guard let levels = AudioSilenceDetector.analyze(fileURL: url), levels.isSilent else { return true }
+                try? FileManager.default.removeItem(at: url)
+                return false
+            }
+            if !clips.isEmpty {
+                askingToResume = true
+                Task { await self.askToResumeAfterSilence() }
+            }
+        }
+        guard !clips.isEmpty else { return }
+        session?.clips.append(contentsOf: clips)
         save()
         beginTranscription()
+    }
+
+    private func pauseForSilence(minutes: Int) {
+        guard recording, !silencePaused else { return }
+        silencePaused = true
+        session?.pauseTimer()
+        save()
+        showToast("Pause nach \(minutes) Min. Stille. Ich frage, sobald wieder jemand spricht.")
+    }
+
+    func resumeAfterSilence() {
+        guard recording, silencePaused else { return }
+        silencePaused = false
+        askingToResume = false
+        lastSpeechDetected = Date()
+        session?.startTimer()
+        save()
+        showToast("Aufnahme läuft weiter")
+        beginTranscription()
+    }
+
+    private func askToResumeAfterSilence() async {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Es wird wieder gesprochen"
+        alert.informativeText = "Die Aufnahme war wegen Stille pausiert. Soll sie weitergehen?"
+        alert.addButton(withTitle: "Weiter aufnehmen")
+        alert.addButton(withTitle: "Aufnahme beenden")
+        let answer = alert.runModal()
+        guard recording, silencePaused else { return }
+        if answer == .alertFirstButtonReturn {
+            resumeAfterSilence()
+        } else {
+            await stop()
+        }
     }
 
     func retry() async {
@@ -561,7 +619,8 @@ final class MeetingWindow: ObservableObject {
     }
 
     private func beginTranscription() {
-        guard !transcribing, let session,
+        // While on hold nothing is transcribed; the clips wait until the user decides to go on.
+        guard !transcribing, !silencePaused, let session,
               session.clips.contains(where: { $0.transcript == nil && !failedClips.contains($0.id) }) else { return }
         transcribing = true
         transcription = Task {
@@ -588,7 +647,7 @@ final class MeetingWindow: ObservableObject {
             let silentLimitMin = Settings.shared.meetingAutoStopSilentMinutes
             if self.recording, silentLimitMin > 0,
                Date().timeIntervalSince(self.lastSpeechDetected) >= Double(silentLimitMin * 60) {
-                await self.stop(failure: "Aufnahme automatisch gestoppt nach \(silentLimitMin) Min. Stille.")
+                self.pauseForSilence(minutes: silentLimitMin)
             }
         }
     }
@@ -1821,7 +1880,7 @@ private struct MeetingView: View {
             Divider().overlay(MeetingStyle.border)
 
             if !model.status.isEmpty || model.transcribing || model.visualWarning != nil || model.error != nil
-                || model.engineNotice != nil {
+                || model.engineNotice != nil || model.silencePaused {
                 statusStrip
             }
             if let session = model.session, model.recording || !session.clips.isEmpty {
@@ -2046,6 +2105,16 @@ private struct MeetingView: View {
                     Text(!model.status.isEmpty ? model.status : "Audio wird im Hintergrund transkribiert …")
                         .font(.plexSans(12))
                         .foregroundStyle(MeetingStyle.inkMuted)
+                }
+            }
+            if model.silencePaused {
+                HStack(spacing: 8) {
+                    Image(systemName: "pause.circle.fill").foregroundStyle(Theme.yellow)
+                    Text("Pausiert wegen Stille. Sobald wieder jemand spricht, frage ich, ob es weitergeht.")
+                        .font(.plexSans(12))
+                        .foregroundStyle(Theme.yellow)
+                    Button("Jetzt weiter") { model.resumeAfterSilence() }
+                        .controlSize(.small)
                 }
             }
             if let notice = model.engineNotice {
