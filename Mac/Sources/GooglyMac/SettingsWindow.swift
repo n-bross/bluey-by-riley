@@ -667,7 +667,7 @@ private struct TranscriptionSection: View {
                 Text("60 Sekunden").tag(60)
                 Text("90 Sekunden").tag(90)
             }
-            Picker("Auto-Stopp bei Stille", selection: model.bind({ s.meetingAutoStopSilentMinutes }, { s.meetingAutoStopSilentMinutes = $0 })) {
+            Picker("Pause bei Stille", selection: model.bind({ s.meetingAutoStopSilentMinutes }, { s.meetingAutoStopSilentMinutes = $0 })) {
                 Text("Aus").tag(0)
                 Text("Nach 10 Minuten").tag(10)
                 Text("Nach 15 Minuten").tag(15)
