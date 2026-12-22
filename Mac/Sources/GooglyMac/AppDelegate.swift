@@ -15,7 +15,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let pairingPanel = PairingPanel()
     private let avatarWindow = AvatarWindow()
     private let quickNotes = QuickNotesWindow()
-    private let controlWindow = BlueyControlWindow()
     private let huion = HuionBridge()
     private lazy var screenAnnotator = ScreenAnnotator(huion: huion)
     private var huionCancellables: Set<AnyCancellable> = []
@@ -158,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if #available(macOS 15, *) {
             bridge.meetingContext = { [weak self] in self?.meetings?.hermesContextSummary() }
         }
-        notch.model.openSettings = { [weak self] in self?.showSettings(.focus) }  // from the notch's Pomodoro controls
+        notch.model.openSettings = { [weak self] in self?.showSettings(.focus) }  // the notch's timer button
         if ProcessInfo.processInfo.environment["GOOGLY_DEMO_SETTINGS"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSettings() }
         }
@@ -236,8 +235,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.server.broadcast(Packet(command: "chatDelta", text: WorkspaceCoding.string(delta)))
         })
         workspace.onPomodoroChange = { [weak self] old, new in self?.pomodoroChanged(from: old, to: new) }
+        focus.onRhythmChange = { [weak self] rhythm in self?.copyRhythmToWorkspace(rhythm) }
         workspace.enableHermes(bridge.hermes)
         workspace.start()
+        copyRhythmToWorkspace(focus.pomodoro)
         web.focusState = { [weak self] in
             guard let self else { return nil }
             return FocusSync(current: self.focus.current, history: self.focus.history, revision: 0, developerMode: self.focus.developerMode)
@@ -262,6 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.runFocusCommand(command, ["task": task, "minutes": minutes]) ?? ""
         }
         workspaceWindow.openSettingsWindow = { [weak self] in self?.openSettings() }
+        workspaceWindow.openPomodoroSettings = { [weak self] in self?.showSettings(.focus) }
         workspaceWindow.model.answerHermesApproval = { [gateway = bridge.hermes] approval, answer in
             let result = await gateway.respond(runID: approval.runID, promptID: approval.prompt.id, choice: answer)
             guard ["Allowed.", "Denied.", "Answer sent to Hermes."].contains(result) else {
@@ -504,6 +506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Bluey cheers when a pomodoro phase ends and, if asked, watches the screen during focus phases.
     private func pomodoroChanged(from old: PomodoroState?, to new: PomodoroState?) {
         guard let new else { return }
+        copyWorkspaceLengthsToRhythm(new.settings)
         let finishedNaturally = old.map { o in
             o.isRunning && o.phase != new.phase &&
                 abs(new.updatedAt.timeIntervalSince(o.startedAt!.addingTimeInterval(o.pausedRemaining ?? o.duration))) < 0.01
@@ -528,40 +531,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func openWorkspace() { workspaceWindow.show() }
+    // One Pomodoro rhythm everywhere: Settings ▸ Fokus, the Pomodoro tab (Mac, iPhone, web),
+    // the notch and Bluey's focus breaks all use the same lengths. These two keep them in step.
 
-    func application(_ application: NSApplication, open urls: [URL]) {
-        if urls.contains(where: { $0.scheme == "bluey-control" && $0.host == "open" }) {
-            openControlWindow()
+    private func copyRhythmToWorkspace(_ r: PomodoroRhythm) {
+        var state = workspace.snapshot.pomodoro ?? PomodoroState()
+        let s = state.settings
+        guard s.focusMinutes != r.focusMinutes || s.shortBreakMinutes != r.shortBreakMinutes
+                || s.longBreakMinutes != r.longBreakMinutes || s.roundsPerLongBreak != r.roundsBeforeLongBreak else { return }
+        state.settings.focusMinutes = r.focusMinutes
+        state.settings.shortBreakMinutes = r.shortBreakMinutes
+        state.settings.longBreakMinutes = r.longBreakMinutes
+        state.settings.roundsPerLongBreak = r.roundsBeforeLongBreak
+        state.updatedAt = max(Date(), state.updatedAt.addingTimeInterval(0.001))
+        var partial = WorkspaceSnapshot()
+        partial.pomodoro = state
+        workspace.apply(partial)
+    }
+
+    private func copyWorkspaceLengthsToRhythm(_ s: PomodoroSettings) {
+        var r = focus.pomodoro
+        guard s.focusMinutes != r.focusMinutes || s.shortBreakMinutes != r.shortBreakMinutes
+                || s.longBreakMinutes != r.longBreakMinutes || s.roundsPerLongBreak != r.roundsBeforeLongBreak else { return }
+        r.focusMinutes = s.focusMinutes
+        r.shortBreakMinutes = s.shortBreakMinutes
+        r.longBreakMinutes = s.longBreakMinutes
+        r.roundsBeforeLongBreak = s.roundsPerLongBreak
+        focus.setPomodoro(r)
+    }
+
+    /// "Bluey schaut mit" belongs to the Pomodoro tab's state; Settings ▸ Fokus shows it too.
+    private var pomodoroWatchesScreen: Bool {
+        get { workspace.snapshot.pomodoro?.settings.watchScreen ?? false }
+        set {
+            var state = workspace.snapshot.pomodoro ?? PomodoroState()
+            guard state.settings.watchScreen != newValue else { return }
+            state.settings.watchScreen = newValue
+            state.updatedAt = max(Date(), state.updatedAt.addingTimeInterval(0.001))
+            var partial = WorkspaceSnapshot()
+            partial.pomodoro = state
+            workspace.apply(partial)
         }
     }
 
-    @objc func openControlWindow() {
-        let openMeetings: (() -> Void)?
-        if #available(macOS 15, *) {
-            openMeetings = { [weak self] in self?.openMeetings() }
-        } else {
-            openMeetings = nil
-        }
-        controlWindow.show {
-            BlueyControlView(
-                animator: workspaceWindow.animator,
-                openSection: { [weak self] in self?.workspaceWindow.show(tab: $0) },
-                toggleListening: { [weak self] in self?.toggleAwake() },
-                isListening: { [weak self] in
-                    guard let self else { return false }
-                    return self.server.phoneNames.isEmpty ? self.notch.isListening : self.host.awake
-                },
-                openLive: { [weak self] in
-                    guard let self else { return }
-                    self.workspaceWindow.show(tab: .chat)
-                    let model = self.workspaceWindow.model
-                    model.openHermesScreen?(model.selectedWorkspaceThread)
-                },
-                openMeetings: openMeetings,
-                stopActions: { [weak self] in self?.stopActions() },
-                openSettings: { [weak self] in self?.openSettings() }
-            )
+    @objc private func openWorkspace() { workspaceWindow.show() }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        // Old links to the removed control window open the Bluey window, which has everything it had.
+        if urls.contains(where: { $0.scheme == "bluey-control" && $0.host == "open" }) {
+            workspaceWindow.show()
         }
     }
 
@@ -786,84 +804,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.broadcast(Packet(command: host.awake ? "sleep" : "wake"))
     }
 
+    /// Pomodoro in the menu shows where you are and offers a break. Its settings live only in
+    /// Settings ▸ Fokus, so there's one place to change them.
     private func pomodoroMenu() -> NSMenuItem {
         let menu = NSMenu()
         let p = focus.pomodoro
-        let summary = NSMenuItem(title: p.summary, action: nil, keyEquivalent: "")
+        let summary = NSMenuItem(title: p.enabled ? "\(Int(p.focusMinutes)) min Fokus · \(Int(p.shortBreakMinutes)) min Pause" : "Pomodoro ist aus", action: nil, keyEquivalent: "")
         summary.isEnabled = false
         menu.addItem(summary)
         if p.enabled {
-            let rounds = NSMenuItem(title: "Rounds done this cycle: \(focus.completedRounds) of \(p.roundsBeforeLongBreak)", action: nil, keyEquivalent: "")
+            let rounds = NSMenuItem(title: "\(focus.completedRounds) von \(p.roundsBeforeLongBreak) Runden in diesem Zyklus geschafft", action: nil, keyEquivalent: "")
             rounds.isEnabled = false
             menu.addItem(rounds)
         }
-        menu.addItem(.separator())
-        let on = item("Pomodoro Breaks", #selector(togglePomodoro))
-        on.state = p.enabled ? .on : .off
-        menu.addItem(on)
-        for (index, preset) in PomodoroRhythm.presets.enumerated() {
-            let m = item(preset.name, #selector(setPomodoroPreset(_:)))
-            m.tag = index
-            m.state = p.enabled && p.sameRhythm(preset.settings) ? .on : .off
-            menu.addItem(m)
+        if focus.rest == nil, p.enabled {
+            menu.addItem(.separator())
+            menu.addItem(item("Jetzt Pause machen", #selector(takeBreak)))
         }
-        menu.addItem(item("Custom Times…", #selector(customPomodoro)))
         menu.addItem(.separator())
-        let breaks = item("Start Breaks Automatically", #selector(toggleAutoBreaks))
-        breaks.state = p.autoStartBreaks ? .on : .off
-        menu.addItem(breaks)
-        let next = item("Start Next Round Automatically", #selector(toggleAutoNext))
-        next.state = p.autoStartFocus ? .on : .off
-        menu.addItem(next)
-        if focus.rest == nil, p.enabled { menu.addItem(item("Take a Break Now", #selector(takeBreak))) }
-        let root = NSMenuItem(title: "Pomodoro", action: nil, keyEquivalent: "")
-        root.submenu = menu
-        return root
+        menu.addItem(item("Pomodoro-Einstellungen …", #selector(openFocusSettings)))
+        return submenu("Pomodoro", menu)
     }
 
-    @objc private func togglePomodoro() { var p = focus.pomodoro; p.enabled.toggle(); focus.setPomodoro(p) }
-    @objc private func toggleAutoBreaks() { var p = focus.pomodoro; p.autoStartBreaks.toggle(); focus.setPomodoro(p) }
-    @objc private func toggleAutoNext() { var p = focus.pomodoro; p.autoStartFocus.toggle(); focus.setPomodoro(p) }
     @objc private func takeBreak() { host.showReply(focus.takeBreak()) }
     @objc private func skipBreak() { host.showReply(focus.skipBreak()) }
-    @objc private func setPomodoroPreset(_ item: NSMenuItem) {
-        guard PomodoroRhythm.presets.indices.contains(item.tag) else { return }
-        var p = PomodoroRhythm.presets[item.tag].settings
-        p.autoStartBreaks = focus.pomodoro.autoStartBreaks
-        p.autoStartFocus = focus.pomodoro.autoStartFocus
-        focus.setPomodoro(p)
-    }
-
-    @objc private func customPomodoro() {
-        NSApp.activate(ignoringOtherApps: true)
-        let p = focus.pomodoro
-        let alert = NSAlert()
-        alert.messageText = "Pomodoro Timer"
-        alert.informativeText = "Minutes for focus, short break and long break, and how many rounds come before the long break."
-        let labels = ["Focus (min)", "Break (min)", "Long break (min)", "Rounds before long break"]
-        let values = [p.focusMinutes, p.shortBreakMinutes, p.longBreakMinutes, Double(p.roundsBeforeLongBreak)]
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 120))
-        var fields: [NSTextField] = []
-        for (i, label) in labels.enumerated() {
-            let y = CGFloat(90 - i * 30)
-            let l = NSTextField(labelWithString: label)
-            l.frame = NSRect(x: 0, y: y + 2, width: 200, height: 20)
-            let f = NSTextField(string: String(Int(values[i])))
-            f.frame = NSRect(x: 210, y: y, width: 80, height: 24)
-            box.addSubview(l); box.addSubview(f); fields.append(f)
-        }
-        alert.accessoryView = box
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        var s = p
-        s.enabled = true
-        s.focusMinutes = Double(fields[0].stringValue) ?? p.focusMinutes
-        s.shortBreakMinutes = Double(fields[1].stringValue) ?? p.shortBreakMinutes
-        s.longBreakMinutes = Double(fields[2].stringValue) ?? p.longBreakMinutes
-        s.roundsBeforeLongBreak = Int(fields[3].stringValue) ?? p.roundsBeforeLongBreak
-        host.showReply(focus.setPomodoro(s))
-    }
+    @objc private func openFocusSettings() { showSettings(.focus) }
 
     /// The notch bar is for laptop-only moments: it steps aside while the phone is connected or an
     /// external monitor is in use (he's visible there instead).
@@ -1031,7 +996,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         open.keyEquivalentModifierMask = [.control, .option]
         open.target = self
         menu.addItem(open)
-        menu.addItem(item("Bluey-Steuerung öffnen …", #selector(openControlWindow)))
         let webItem = NSMenuItem(title: "Web-App öffnen (\(web.url.host ?? "127.0.0.1"):\(web.port))", action: #selector(openWebApp), keyEquivalent: "")
         webItem.target = self
         menu.addItem(webItem)
@@ -1087,7 +1051,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                       #selector(toggleMeetingRecording), .meetingRecord))
             menu.addItem(shortcutItem("Meeting-Aufgabe an T3 Code…", #selector(openMeetingToT3), .meetingToT3))
         }
-        menu.addItem(item("Notizen- & Nachrichten-Ordner öffnen", #selector(openNotes)))
         menu.addItem(.separator())
 
         // Mac-Tools: microphone and Teams mute.
@@ -1111,6 +1074,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Control.
         menu.addItem(shortcutItem(settings.hidden ? "Bluey einblenden" : "Bluey ausblenden", #selector(toggleHidden), .hide))
         menu.addItem(shortcutItem("Aktionen stoppen", #selector(stopActions), .stop))
+        // Developer tool: only shown while ⌥ is held when the menu opens.
+        if NSEvent.modifierFlags.contains(.option) {
+            menu.addItem(.separator())
+            menu.addItem(avatarTestMenu())
+        }
+        menu.addItem(.separator())
+        let prefs = NSMenuItem(title: "Einstellungen …", action: #selector(openSettings), keyEquivalent: ",")
+        prefs.target = self
+        menu.addItem(prefs)
+        menu.addItem(NSMenuItem(title: "Bluey beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    private func avatarTestMenu() -> NSMenuItem {
         let testMenu = NSMenu()
         for mood in KeramikTest.moods {
             let m = NSMenuItem(title: mood.title, action: #selector(testAvatarMood(_:)), keyEquivalent: "")
@@ -1122,12 +1098,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let r = NSMenuItem(title: reaction.title, action: #selector(testAvatarReaction(_:)), keyEquivalent: "")
             r.target = self; r.representedObject = reaction.id; testMenu.addItem(r)
         }
-        menu.addItem(submenu("Avatar testen", testMenu))
-        menu.addItem(.separator())
-        let prefs = NSMenuItem(title: "Einstellungen …", action: #selector(openSettings), keyEquivalent: ",")
-        prefs.target = self
-        menu.addItem(prefs)
-        menu.addItem(NSMenuItem(title: "Bluey beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        return submenu("Avatar testen", testMenu)
     }
 
     /// A menu item that shows the action's current global shortcut.
@@ -1167,15 +1138,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.workspace.refreshModels()
             self?.restartIfAwake()
         }
-        model.openWebApp = { [weak self] in self?.openWebApp() }
         model.macTools = macTools
         model.openNotesFolder = { [weak self] in self?.openNotes() }
-        if #available(macOS 15, *) {
-            model.meetingRecordVideo = ({ [weak self] in self?.meetings?.recordVideo ?? true },
-                                        { [weak self] in self?.meetings?.recordVideo = $0 })
-            model.meetingAutoScreenshots = ({ [weak self] in self?.meetings?.autoScreenshots ?? true },
-                                            { [weak self] in self?.meetings?.autoScreenshots = $0 })
-        }
+        model.pomodoroWatchesScreen = ({ [weak self] in self?.pomodoroWatchesScreen ?? false },
+                                       { [weak self] in self?.pomodoroWatchesScreen = $0 })
         return model
     }()
     private lazy var settingsWindow = SettingsWindowController(model: settingsModel)
@@ -1189,18 +1155,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleQuickNotes() { quickNotes.toggle() }
     @objc private func toggleScreenAnnotator() { screenAnnotator.toggle() }
     @objc private func openHuionNotesTab() { workspaceWindow.show(tab: .notes) }
-    @objc private func syncHuionOffline() { huion.syncOfflinePages(pin: nil) }
-    @objc private func toggleHuionBLE() { if huion.bleState.isConnected { huion.disconnectBLE() } else { huion.connectBLE() } }
-    @objc private func startHuionBLELivePen() { huion.startBLELivePen() }
-    @objc private func toggleStandaloneVideoTimer() {
-        standaloneVideoTimerStartedAt = (standaloneVideoTimerStartedAt == nil) ? Date() : nil
-        syncRecordingClock()
-    }
-    @objc private func openHuionArchive() {
-        try? FileManager.default.createDirectory(at: HuionArchive.folder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(HuionArchive.folder)
-    }
-
     private func huionMenu() -> NSMenuItem {
         let menu = NSMenu()
         let stateItem = NSMenuItem(title: huion.statusHeadline, action: nil, keyEquivalent: "")
@@ -1212,16 +1166,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(m)
         }
         menu.addItem(.separator())
-        menu.addItem(item("Notizen mit Stift öffnen…", #selector(openHuionNotesTab)))
-        menu.addItem(item(standaloneVideoTimerStartedAt != nil ? "Video-Zeitstempel stoppen" : "Video-Zeitstempel starten",
-                          #selector(toggleStandaloneVideoTimer)))
-        menu.addItem(item("Offline-Seiten synchronisieren (BLE)", #selector(syncHuionOffline)))
-        menu.addItem(item(huion.bleState.isConnected ? "Bluetooth trennen" : "Per Bluetooth verbinden", #selector(toggleHuionBLE)))
-        if huion.bleState.isConnected {
-            menu.addItem(item("BLE Live-Stift aktivieren", #selector(startHuionBLELivePen)))
-        }
-        menu.addItem(.separator())
-        menu.addItem(item("Huion-Exportordner öffnen", #selector(openHuionArchive)))
+        // Bluetooth, offline sync, video timer and the export folder live in Notizen ▸ Huion.
+        menu.addItem(item("Notizen mit Stift öffnen …", #selector(openHuionNotesTab)))
         return submenu(huion.isAnyDeviceConnected ? "Huion Note ✓" : "Huion Note", menu)
     }
 

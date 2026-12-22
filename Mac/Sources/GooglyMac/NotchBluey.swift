@@ -20,7 +20,6 @@ final class NotchModel: ObservableObject {
     @Published var rest: PomodoroBreak?
     @Published var pomodoro = PomodoroRhythm()
     @Published var completedRounds = 0
-    @Published var showSettings = false
     /// Bumped to put the cursor in the text field (the type shortcut).
     @Published var focusRequest = 0
     @Published var hermesWaiting: [(run: HermesRun, prompt: HermesPrompt)] = []
@@ -65,7 +64,6 @@ final class NotchModel: ObservableObject {
     var focusAction: ((String) -> Void)?
     var respondHermes: ((String, String, String) -> Void)?
     var sleepVoice: (() -> Void)?
-    var setPomodoro: ((PomodoroRhythm) -> Void)?
     var openSettings: (() -> Void)?
     var close: (() -> Void)?
 
@@ -73,7 +71,7 @@ final class NotchModel: ObservableObject {
     /// The window's size; the black panel inside it is only as tall as its content.
     static let expandedSize = CGSize(width: 520, height: 340)
     /// How tall the open panel draws: room for a Hermes card only when one is waiting.
-    var expandedHeight: CGFloat { notchHeight + 140 + (hermesWaiting.isEmpty ? 0 : 52) + (showSettings ? 46 : 0) }
+    var expandedHeight: CGFloat { notchHeight + 140 + (hermesWaiting.isEmpty ? 0 : 52) }
 }
 
 final class NotchPanel: NSPanel {
@@ -226,12 +224,8 @@ final class NotchController {
         wireOnce()
         if eyesEnabled { showPanel() }
         if ProcessInfo.processInfo.environment["GOOGLY_DEMO_POMODORO"] != nil {
-            // Demo: a break in progress with the timer settings open.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self else { return }
-                _ = self.focus.takeBreak()
-                self.model.showSettings = true
-            }
+            // Demo: a break in progress.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in _ = self?.focus.takeBreak() }
         }
         if let demo = ProcessInfo.processInfo.environment["GOOGLY_DEMO_NOTCH_ASK"] {
             // Demo: asks a typed question a moment after launch.
@@ -247,11 +241,6 @@ final class NotchController {
         model.toggleTalk = { [weak self] in self?.toggleTalk() }
         model.sleepVoice = { [weak self] in self?.voice.sleep() }
         model.close = { [weak self] in self?.setExpanded(false) }
-        model.setPomodoro = { [weak self] settings in
-            guard let self else { return }
-            self.model.pomodoro = settings
-            self.focus.setPomodoro(settings)
-        }
         model.focusAction = { [weak self] action in self?.focusAction(action) }
         model.respondHermes = { [weak self] run, prompt, choice in
             Task { _ = await self?.hermes.respond(runID: run, promptID: prompt, choice: choice) }
@@ -820,9 +809,6 @@ struct NotchView: View {
                 Spacer(minLength: 0)
             }
             ForEach(model.hermesWaiting.prefix(1), id: \.prompt.id) { item in hermesCard(item.run, item.prompt) }
-            if model.showSettings {
-                PomodoroControls(settings: model.pomodoro, change: { model.setPomodoro?($0) }, openSettings: { model.openSettings?() })
-            }
             HStack(spacing: 8) {
                 TextField("Ask Bluey, tell Hermes, or type a task…", text: $model.draft)
                     .textFieldStyle(.plain)
@@ -836,9 +822,7 @@ struct NotchView: View {
                 circle(model.voice == .asking ? "stop.fill" : "mic.fill", tint: model.voice == .asking ? Color(hex: Keramik.red) : Color(hex: Keramik.accent),
                        help: "Talk" + (ShortcutStore.get(.talk).map { " (or hold \($0.display))" } ?? "")) { model.toggleTalk?() }
                 focusButtons
-                circle("timer", tint: model.showSettings ? Color(hex: Keramik.accent) : Color.white.opacity(0.12), help: "Pomodoro timer settings") {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { model.showSettings.toggle() }
-                }
+                circle("timer", tint: Color.white.opacity(0.12), help: "Pomodoro settings") { model.openSettings?() }
                 if model.voice != .asleep {
                     circle("moon.zzz.fill", tint: Color.white.opacity(0.12), help: "Stop listening") { model.sleepVoice?() }
                 }
@@ -923,42 +907,3 @@ struct NotchView: View {
     }
 }
 
-/// Pomodoro in the notch, kept simple: on/off and the rhythm as chips. Everything else is in Settings.
-struct PomodoroControls: View {
-    let settings: PomodoroRhythm
-    let change: (PomodoroRhythm) -> Void
-    var openSettings: () -> Void = {}
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Toggle("", isOn: Binding(get: { settings.enabled }, set: { var s = settings; s.enabled = $0; change(s) }))
-                .toggleStyle(.switch).controlSize(.mini).labelsHidden()
-            Text("Pomodoro").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-            Spacer(minLength: 4)
-            ForEach(PomodoroRhythm.presets, id: \.name) { preset in
-                let on = settings.enabled && settings.sameRhythm(preset.settings)
-                Button {
-                    var s = preset.settings
-                    s.autoStartBreaks = settings.autoStartBreaks; s.autoStartFocus = settings.autoStartFocus
-                    change(s)
-                } label: {
-                    Text(preset.name.split(separator: " ", maxSplits: 1).last.map(String.init) ?? preset.name)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
-                        .foregroundStyle(on ? Color(hex: Keramik.visor) : .white)
-                        .padding(.horizontal, 9).frame(height: 24)
-                        .background(Capsule().fill(on ? Color.white : Color.white.opacity(0.1)))
-                }
-                .buttonStyle(.plain)
-                .disabled(!settings.enabled)
-            }
-            Button(action: openSettings) {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 24, height: 24).background(Circle().fill(Color.white.opacity(0.1)))
-            }
-            .buttonStyle(.plain)
-            .help("All timer settings")
-        }
-        .padding(.horizontal, 10).frame(height: 38)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}

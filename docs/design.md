@@ -1,7 +1,7 @@
 # Bluey Mac: ein Farb- und Namenssystem
 
 Alle Mac-Oberflächen (Workspace, Notizen ▸ Meetings, Meeting-Pop-out, Einstellungen, Schnellnotizen,
-Kontrollfenster, Kopplung) nutzen dieselben Tokens aus `Shared/Palette.swift` über `Theme`
+Kopplung) nutzen dieselben Tokens aus `Shared/Palette.swift` über `Theme`
 (`App/BlueyAvatar.swift`). Eigene Hex-Werte nur für Dinge mit eigener Umgebung: die Notch (echtes
 Schwarz der Hardware), der helle Report-Zettel und die Zeichen-Overlays.
 

@@ -20,12 +20,10 @@ final class SettingsModel: ObservableObject {
     var activityRunning: () -> Bool = { false }
     var startActivityWatch: () -> Void = {}
     var servicesChanged: () -> Void = {}
-    var openWebApp: () -> Void = {}
     var openNotesFolder: () -> Void = {}
     var macTools: MacToolsController?
-    /// The meeting capture defaults live on the meeting model; the app wires these in.
-    var meetingRecordVideo: (get: () -> Bool, set: (Bool) -> Void) = ({ true }, { _ in })
-    var meetingAutoScreenshots: (get: () -> Bool, set: (Bool) -> Void) = ({ true }, { _ in })
+    /// "Bluey schaut mit" lives on the shared Pomodoro state; the app wires it in.
+    var pomodoroWatchesScreen: (get: () -> Bool, set: (Bool) -> Void) = ({ false }, { _ in })
 
     @Published var section: SettingsSection = SettingsSection.demo ?? .general
     @Published var typeWhisperNote = ""
@@ -163,7 +161,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .meetings: return "Aufnahme, Audio-Sicherung und welche Engine transkribiert."
         case .notes: return "Bluey Hub, Tagesjournal und Notizordner."
         case .ai: return "Hermes, Sprachdienste, KI-Modelle, Schlüssel und der Meetings-MCP-Server."
-        case .focus: return "Pomodoro-Rhythmus und Fokus-Checks."
+        case .focus: return "Ein Pomodoro-Rhythmus für den Pomodoro-Tab, die Notch und Blueys Fokus-Sessions."
         case .macTools: return "Mikrofon und Teams per Kurzbefehl stummschalten."
         case .shortcuts: return "Globale Tastenkürzel und die Kopplung mit dem iPhone."
         }
@@ -319,9 +317,8 @@ private struct GeneralPane: View {
                     }
                 }
             }
-            Section("Persönlichkeit & Web-App") {
+            Section("Persönlichkeit") {
                 Button("Persönlichkeit bearbeiten …", action: model.editPersonality)
-                Button("Web-App im Browser öffnen", action: model.openWebApp)
             }
         }
     }
@@ -414,40 +411,37 @@ private struct FocusPane: View {
     var body: some View {
         Form {
             Section {
-                HStack(spacing: 12) {
-                    Image(systemName: "timer").font(.title2).foregroundStyle(Theme.accentLight)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Pomodoro").font(.headline)
-                        Text(p.enabled ? "Nach jeder Fokusrunde schlägt Bluey eine Pause vor." : "Ohne Pomodoro endet der Fokus nach Ablauf der Zeit.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Toggle("", isOn: model.bind({ p.enabled }, { var s = p; s.enabled = $0; model.setPomodoro(s) }))
-                        .toggleStyle(.switch).labelsHidden()
+                HStack(spacing: 10) {
+                    ForEach(PomodoroRhythm.presets, id: \.name) { preset in PresetCard(preset: preset, model: model) }
                 }
-                if p.enabled {
-                    HStack(spacing: 10) {
-                        ForEach(PomodoroRhythm.presets, id: \.name) { preset in PresetCard(preset: preset, model: model) }
-                    }
-                    .padding(.vertical, 4)
-                    CycleBar(settings: p).frame(height: 30).padding(.vertical, 2)
+                .padding(.vertical, 4)
+                CycleBar(settings: p).frame(height: 30).padding(.vertical, 2)
+                MinuteRow(title: "Fokusrunde", value: p.focusMinutes, range: 1...240, step: 5) { var s = p; s.focusMinutes = $0; model.setPomodoro(s) }
+                MinuteRow(title: "Kurze Pause", value: p.shortBreakMinutes, range: 1...60, step: 1) { var s = p; s.shortBreakMinutes = $0; model.setPomodoro(s) }
+                MinuteRow(title: "Lange Pause", value: p.longBreakMinutes, range: 1...120, step: 5) { var s = p; s.longBreakMinutes = $0; model.setPomodoro(s) }
+                Stepper(value: model.bind({ p.roundsBeforeLongBreak }, { var s = p; s.roundsBeforeLongBreak = $0; model.setPomodoro(s) }), in: 1...12) {
+                    HStack { Text("Lange Pause nach"); Spacer(); Text("\(p.roundsBeforeLongBreak) Runden").monospacedDigit().foregroundStyle(.secondary) }
                 }
+            } header: { Text("Rhythmus") } footer: {
+                Text("Gilt überall: im Pomodoro-Tab auf Mac, iPhone und im Web, in der Notch und für Blueys Fokus-Sessions.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            if p.enabled {
-                Section("Zeiten") {
-                    MinuteRow(title: "Fokusrunde", value: p.focusMinutes, range: 1...240, step: 5) { var s = p; s.focusMinutes = $0; model.setPomodoro(s) }
-                    MinuteRow(title: "Kurze Pause", value: p.shortBreakMinutes, range: 1...60, step: 1) { var s = p; s.shortBreakMinutes = $0; model.setPomodoro(s) }
-                    MinuteRow(title: "Lange Pause", value: p.longBreakMinutes, range: 1...120, step: 5) { var s = p; s.longBreakMinutes = $0; model.setPomodoro(s) }
-                    Stepper(value: model.bind({ p.roundsBeforeLongBreak }, { var s = p; s.roundsBeforeLongBreak = $0; model.setPomodoro(s) }), in: 1...12) {
-                        HStack { Text("Lange Pause nach"); Spacer(); Text("\(p.roundsBeforeLongBreak) Runden").monospacedDigit().foregroundStyle(.secondary) }
-                    }
-                }
-                Section("Ablauf") {
+            Section {
+                Toggle("Bluey schaut im Pomodoro-Tab mit", isOn: model.bind(model.pomodoroWatchesScreen.get, model.pomodoroWatchesScreen.set))
+            } header: { Text("Pomodoro-Tab") } footer: {
+                Text("Jede Fokusrunde startet eine Bluey-Fokus-Session: Der Mac prüft den Bildschirm und stupst dich an, wenn du abschweifst.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Nach einer Fokus-Session Pausen vorschlagen", isOn: model.bind({ p.enabled }, { var s = p; s.enabled = $0; model.setPomodoro(s) }))
+                if p.enabled {
                     Toggle("Pausen automatisch starten", isOn: model.bind({ p.autoStartBreaks }, { var s = p; s.autoStartBreaks = $0; model.setPomodoro(s) }))
                     Toggle("Nächste Runde automatisch starten", isOn: model.bind({ p.autoStartFocus }, { var s = p; s.autoStartFocus = $0; model.setPomodoro(s) }))
-                    Text("Bei manueller Fortsetzung fragt Bluey nach der Pause, bevor er den Bildschirm wieder prüft.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
+            } header: { Text("Blueys Fokus-Sessions") } footer: {
+                Text(p.enabled ? "Bei manueller Fortsetzung fragt Bluey nach der Pause, bevor er den Bildschirm wieder prüft."
+                               : "Aus: Eine Fokus-Session endet einfach nach Ablauf der Zeit.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Entwicklung") {
                 Toggle("Entwicklermodus (vierfaches Tempo, Prüfung alle 10 s)", isOn: model.bind({ model.focus.developerMode }, { model.focus.setDeveloperMode($0) }))
@@ -465,8 +459,9 @@ private struct PresetCard: View {
         let selected = model.pomodoro.sameRhythm(preset.settings)
         let parts = preset.name.split(separator: " ", maxSplits: 1).map(String.init)
         Button {
-            var s = preset.settings
-            s.autoStartBreaks = model.pomodoro.autoStartBreaks; s.autoStartFocus = model.pomodoro.autoStartFocus
+            var s = model.pomodoro
+            s.focusMinutes = preset.settings.focusMinutes; s.shortBreakMinutes = preset.settings.shortBreakMinutes
+            s.longBreakMinutes = preset.settings.longBreakMinutes; s.roundsBeforeLongBreak = preset.settings.roundsBeforeLongBreak
             model.setPomodoro(s)
         } label: {
             VStack(spacing: 4) {
@@ -834,12 +829,9 @@ private struct MeetingsPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Bildschirmvideo aufnehmen", isOn: model.bind(model.meetingRecordVideo.get, model.meetingRecordVideo.set))
-                Toggle("Folien-Screenshots speichern", isOn: model.bind(model.meetingAutoScreenshots.get, model.meetingAutoScreenshots.set))
-            } header: { Text("Aufnahme") } footer: {
-                Text("Die Bildquelle wählst du beim Start in Notizen ▸ Meetings unter „Aufnahmeoptionen“.")
+                Text("Bildschirmvideo, Folien-Screenshots und Bildquelle stellst du direkt beim Aufnehmen ein: Meetings ▸ Aufnahmeoptionen.")
                     .font(.caption).foregroundStyle(.secondary)
-            }
+            } header: { Text("Aufnahme") }
             TranscriptionSection(model: model)
             if model.settings.transcriptionProvider == .typewhisper {
                 Section("TypeWhisper") {
@@ -864,7 +856,6 @@ private struct MeetingsPane: View {
             }
             Section {
                 LabeledContent("Ablage", value: "~/Documents/Bluey Notes/<Meeting>/audio")
-                Button("Bluey Notes Ordner öffnen", action: model.openNotesFolder)
             } header: { Text("Audio-Sicherung") } footer: {
                 Text("Jede Aufnahme sichert Mikrofon und Mac-Audio getrennt, unabhängig von der Engine. Die Dateien werden alle 2 Sekunden fortgeschrieben und bleiben auch nach einem Absturz abspielbar. In jeder Transkript-Zeile spielt ▶ den Abschnitt ab.")
                     .font(.caption).foregroundStyle(.secondary)

@@ -13,6 +13,8 @@ final class FocusCompanion {
     var onActivity: ((FocusSession) -> Void)?
     /// Pomodoro moments he should announce: off to a break, break's over.
     var onPomodoro: ((String) -> Void)?
+    /// Called whenever the rhythm changes, wherever it was changed from.
+    var onRhythmChange: ((PomodoroRhythm) -> Void)?
 
     // MARK: Pomodoro state
     private(set) var pomodoro = PomodoroRhythm()
@@ -379,6 +381,7 @@ final class FocusCompanion {
         if let data = try? JSONEncoder().encode(clean) { self.settings?.set(data, forKey: "pomodoro") }
         if completedRounds >= clean.roundsBeforeLongBreak { completedRounds = 0 }
         publish()
+        onRhythmChange?(clean)
         return clean.enabled ? "Pomodoro set: \(clean.summary)." : "Pomodoro off: focus sessions just end, no breaks."
     }
 

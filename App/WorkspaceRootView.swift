@@ -42,6 +42,8 @@ enum WorkspaceTab: String, CaseIterable, Identifiable {
 struct HeaderInfo {
     var connectionName: String?
     var onSettings: () -> Void
+    /// Mac: the Pomodoro tab's settings button opens Settings ▸ Fokus, the one home of the rhythm.
+    var onPomodoroSettings: (() -> Void)? = nil
 }
 
 /// The Bluey app: chat, todos, notes, pomodoro, statistics and his face.
@@ -59,13 +61,20 @@ struct WorkspaceRootView<Face: View, Settings: View>: View {
     #if os(macOS)
     @Binding var showHermesScreen: Bool
     var openSettingsWindow: (() -> Void)?
+    var openPomodoroSettings: (() -> Void)? = nil
     #endif
     @StateObject private var ui = WorkspaceUI()
     #if os(iOS)
     @State private var keyboardVisible = false
     #endif
 
-    private var info: HeaderInfo { HeaderInfo(connectionName: connectionName, onSettings: openSettings) }
+    private var info: HeaderInfo {
+        #if os(macOS)
+        HeaderInfo(connectionName: connectionName, onSettings: openSettings, onPomodoroSettings: openPomodoroSettings)
+        #else
+        HeaderInfo(connectionName: connectionName, onSettings: openSettings)
+        #endif
+    }
 
     private func openSettings() {
         #if os(macOS)

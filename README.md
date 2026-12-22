@@ -12,7 +12,7 @@ Bluey is a little blueberry focus friend. Keep your iPhone sideways under your M
 
 The task appears at the phone's top left, with a large white countdown at bottom right on both devices. Small pause/resume, end and Focus icons sit at the phone's bottom left, alongside the listening status icon. Hold Bluey's face to speak. Controls are also available in the Mac menu and through voice. **⌃⌥S** pauses focus and stops computer control. Pause, end, expiry, Mac lock/sleep, phone backgrounding or disconnect stops monitoring. Reconnection and unlocking never resume it automatically. A missing heartbeat is detected within five seconds; outstanding results are discarded.
 
-**Developer Mode:** turn it on at the top of **Focus** on the phone or in Bluey's Mac menu. The countdown runs **4× faster**, and the Mac checks the screen every **10 real seconds**. Repeated majority off-task choices nudge after two or three checks (about **20–30 real seconds**, plus request time); cooldown is 30 real seconds. **Test a nudge** checks the Mac bubble and phone chirp immediately without taking a screenshot. Changes take effect immediately on both devices, including during a session. Test sessions are labelled in history with their real active time, and the setting is remembered on the Mac. A fresh installation defaults to normal speed. Turning it off restores the real-time clock, 15-second checks and a 15-to-60-second evidence span. Pause, lock and disconnect still stop capture normally.
+**Developer Mode:** turn it on at the top of **Focus** on the phone or in *Settings ▸ Fokus* on the Mac. The countdown runs **4× faster**, and the Mac checks the screen every **10 real seconds**. Repeated majority off-task choices nudge after two or three checks (about **20–30 real seconds**, plus request time); cooldown is 30 real seconds. **Test a nudge** checks the Mac bubble and phone chirp immediately without taking a screenshot. Changes take effect immediately on both devices, including during a session. Test sessions are labelled in history with their real active time, and the setting is remembered on the Mac. A fresh installation defaults to normal speed. Turning it off restores the real-time clock, 15-second checks and a 15-to-60-second evidence span. Pause, lock and disconnect still stop capture normally.
 
 ## Call notes on Mac
 
@@ -28,7 +28,7 @@ The same app runs on iPhone, Mac and in the browser. Tabs: **Chat**, **Todos**, 
 - **Mac:** **Bluey öffnen…** (⌃⌥O) in the menu opens a window with a sidebar. While it is open, Bluey has a Dock icon. `--window` opens it at launch.
 - **Web:** **Web-App öffnen** in the menu opens `http://127.0.0.1:4777` with a private token link. It is reachable only from this Mac. The token is stored as a cookie and kept in `~/Library/Application Support/Googly/web-token`.
 - **Chat:** OpenAI Responses with streaming. Attach images, PDFs and text files (up to 10 MB). Pick a model from the models available to your key. **Web** turns on web search. The key stays on the Mac; phone and browser ask the Mac to chat for them.
-- **Pomodoro:** focus and break phases, linkable to a todo. With **Bluey schaut mit**, every focus phase also starts a Bluey focus session with screen checks.
+- **Pomodoro:** focus and break phases, linkable to a todo. With **Bluey schaut mit**, every focus phase also starts a Bluey focus session with screen checks. There is one rhythm for everything: the Pomodoro tab, the notch and Bluey's focus breaks share the lengths set in *Settings ▸ Fokus* (the Mac keeps them in step; on iPhone and web the tab's own settings change the same values).
 - **Sync:** the Mac holds the source copy (`~/Library/Application Support/Googly/workspace.json`, attachments next to it). Every item carries `updatedAt`, and the newest version wins. Deletions sync as tombstones.
 
 Shared SwiftUI screens live in `App/` (compiled into both apps), the data model in `Shared/Workspace.swift`, and the web app in `Web/index.html`.
@@ -37,7 +37,7 @@ For development next to a running Bluey: `swift run GooglyMac --workspace-previe
 
 ## Settings, shortcuts and look
 
-**Settings…** (⌘, in Bluey's menu) has everything in one window: *General* (notch, floating Keramik avatar, pointer style and size, computer control, phone position), *Shortcuts*, *Focus* (Pomodoro presets, times, cycle preview, auto-start, Developer Mode), *Hermes* (connection, risky-step approvals, ActivityWatch) and *Account* (OpenAI key, personality). The menu itself only keeps what you use day to day.
+**Settings…** (⌘, in Bluey's menu) has everything in one window: *General* (notch, floating Keramik avatar, pointer style and size, computer control, phone position), *Shortcuts*, *Focus* (Pomodoro presets, times, cycle preview, auto-start, Developer Mode), *Hermes* (connection, risky-step approvals, ActivityWatch) and *Account* (OpenAI key, personality). Every option has exactly one home; other places only link there (see `docs/settings.md`). The menu itself only keeps what you use day to day.
 
 | Shortcut | Default |
 |---|---|
@@ -113,9 +113,8 @@ Focus runs in a Pomodoro rhythm (on by default): **25 minutes focus → 5-minute
 
 Change it however you like:
 - **Voice or typing:** “50 minutes focus and 10 minutes break”, “longer breaks”, “Pomodoro off”, “start the next round automatically”.
-- **Notch:** the timer button opens on/off, presets, ± for focus, break, long break and rounds, and *Auto next round*.
-- **Phone:** the Pomodoro card in Focus sessions (presets, steppers, auto-start switches).
-- **Mac menu:** *Pomodoro* has presets (25/5, 50/10, 90/20, 15/5), *Custom Times…*, auto-start switches, *Take a Break Now* and *Skip Break*.
+- **Mac:** *Settings ▸ Fokus* is the one place for presets (25/5, 50/10, 90/20, 15/5), times, rounds and auto-start. The notch's timer button, the Pomodoro tab's *Einstellungen* and *Pomodoro-Einstellungen …* in the menu all open it. The menu's *Pomodoro* shows where you are, with *Jetzt Pause machen*; *Pause überspringen* appears during a break.
+- **Phone:** the Pomodoro card in Focus sessions (presets, steppers, auto-start switches) changes the same rhythm.
 
 Settings are saved on the Mac and apply from the next round or break. Without a duration, a new focus session uses the Pomodoro length; a named duration (“for 40 minutes”) still wins. With Pomodoro off, sessions simply end, as before (default 30 minutes). Developer Mode runs breaks at 4× too.
 

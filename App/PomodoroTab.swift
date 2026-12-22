@@ -194,7 +194,7 @@ struct PomodoroTab: View {
                     Label("Bluey schaut mit", systemImage: "eye").font(.plexSans(12)).foregroundStyle(Theme.accentLight)
                 }
                 Spacer()
-                Button("Einstellungen") { showSettings = true }.font(.plexSans(12).weight(.semibold)).buttonStyle(.plain).foregroundStyle(Theme.accentLight)
+                Button("Einstellungen") { if let open = info.onPomodoroSettings { open() } else { showSettings = true } }.font(.plexSans(12).weight(.semibold)).buttonStyle(.plain).foregroundStyle(Theme.accentLight)
             }
         }
         .card()
