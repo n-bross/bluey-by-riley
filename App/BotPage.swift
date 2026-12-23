@@ -75,12 +75,17 @@ struct BotPage: View {
         .sheet(isPresented: $changingPicture) {
             BotPictureSheet { data in try await center.change(bot.id, ["avatar": data.base64EncodedString()]) }
         }
-        .confirmationDialog("„\(bot.name)“ löschen?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Löschen", role: .destructive) { run("\(bot.name) wird gesichert und gelöscht …") { try await center.delete(bot.id) } }
-            Button("Abbrechen", role: .cancel) {}
-        } message: {
-            Text("Seine Chats, sein Gedächtnis und seine Zeitpläne sind dann weg. Hermes packt vorher eine Sicherung auf dem Server.")
-        }
+    }
+
+    private var deleteButton: some View {
+        Button(role: .destructive) { deleting = true } label: { Text("Bot löschen …").font(.ui(13)).foregroundStyle(Theme.red) }
+            .buttonStyle(.plain)
+            .confirmationDialog("„\(bot.name)“ löschen?", isPresented: $deleting, titleVisibility: .visible) {
+                Button("Löschen", role: .destructive) { run("\(bot.name) wird gesichert und gelöscht …") { try await center.delete(bot.id) } }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Seine Chats, sein Gedächtnis und seine Zeitpläne sind dann weg. Hermes packt vorher eine Sicherung auf dem Server.")
+            }
     }
 
     private func run(_ what: String? = nil, _ work: @escaping () async throws -> Void) {
@@ -151,9 +156,9 @@ struct BotPage: View {
     private var usage: String {
         guard let details else { return isHermes ? "Dein Haupt-Agent" : " " }
         guard let use = details.usage else { return "Wie viel er arbeitet, sagt Hermes gerade nicht." }
-        guard use.chats + use.calls > 0 else { return "In den letzten 30 Tagen nicht benutzt" }
-        let tokens = use.tokens.formatted(.number.notation(.compactName).locale(Locale(identifier: "de")))
-        return "30 Tage: \(use.chats) \(use.chats == 1 ? "Chat" : "Chats"), \(tokens) Tokens"
+        guard use.calls > 0 else { return "In den letzten 30 Tagen nicht benutzt" }
+        let format = IntegerFormatStyle<Int>.number.locale(Locale(identifier: "de"))
+        return "30 Tage: \(use.calls.formatted(format)) \(use.calls == 1 ? "Antwort" : "Antworten"), \(use.tokens.formatted(format.notation(.compactName))) Tokens"
     }
 
     private func warning(_ text: String) -> some View {
@@ -252,8 +257,7 @@ struct BotPage: View {
                 change { $0.provider = provider; $0.model = model }
             } }
             if !isHermes, center.canChange {
-                Button(role: .destructive) { deleting = true } label: { Text("Bot löschen …").font(.ui(13)).foregroundStyle(Theme.red) }
-                    .buttonStyle(.plain)
+                deleteButton
             }
         }
         .disabled(!center.canChange)
@@ -530,10 +534,20 @@ private struct BotJobs: View {
                 try await center.addJob(to: bot.id, name: name, prompt: prompt, when: schedule.cron(ahead: ahead))
             }
         }
-        .confirmationDialog("„\(deleting?.name ?? "")“ löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { job in
-            Button("Löschen", role: .destructive) { run { try await center.deleteJob(job.id, of: bot.id) } }
-            Button("Abbrechen", role: .cancel) {}
-        }
+    }
+
+    private func more(_ job: BotDetails.Job) -> some View {
+        let asking = Binding(get: { deleting?.id == job.id }, set: { if !$0 { deleting = nil } })
+        return Menu {
+            Button { run { try await center.job(job.id, .run, of: bot.id) } } label: { Label("Jetzt ausführen", systemImage: "play") }
+            Button(role: .destructive) { deleting = job } label: { Label("Löschen …", systemImage: "trash") }
+        } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.soft).frame(width: 28, height: 24).contentShape(Rectangle()) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Mehr zu \(job.name)")
+            .confirmationDialog("„\(job.name)“ löschen?", isPresented: asking, titleVisibility: .visible) {
+                Button("Löschen", role: .destructive) { run { try await center.deleteJob(job.id, of: bot.id) } }
+                Button("Abbrechen", role: .cancel) {}
+            }
     }
 
     private func row(_ job: BotDetails.Job) -> some View {
@@ -546,12 +560,7 @@ private struct BotJobs: View {
             }
             Spacer(minLength: 8)
             if center.canChange {
-                Menu {
-                    Button { run { try await center.job(job.id, .run, of: bot.id) } } label: { Label("Jetzt ausführen", systemImage: "play") }
-                    Button(role: .destructive) { deleting = job } label: { Label("Löschen …", systemImage: "trash") }
-                } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.soft).frame(width: 28, height: 24).contentShape(Rectangle()) }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                    .accessibilityLabel("Mehr zu \(job.name)")
+                more(job)
             }
             BotToggle(title: job.name, on: job.enabled, canChange: center.canChange) { on in run { try await center.job(job.id, on ? .resume : .pause, of: bot.id) } }
         }
