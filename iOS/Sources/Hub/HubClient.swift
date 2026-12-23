@@ -164,6 +164,15 @@ final class HubClient: ObservableObject {
     @Published var notes: [HubNote] = []
     @Published var todos: [HubTodo] = []
 
+    /// Making, changing and looking into bots.
+    private(set) lazy var botCenter: BotCenter = {
+        let center = BotCenter()
+        center.bots = bots
+        center.hub = { [weak self] in self?.config.map { ($0.url, $0.key) } }
+        center.onBots = { [weak self] in self?.bots = $0 }
+        return center
+    }()
+
     private var conversations: [String: HubThreadConversation] = [:]
     private var todoAddRevision = 0
     private var lastChanges: [String: Double] = [:]

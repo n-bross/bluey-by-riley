@@ -289,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         workspace.enableHermes(bridge.hermes)
         applyComputerUse()
         host.startComputerTask = { [weak self] in self?.startComputerTask($0) ?? "" }
+        RealtimeHost.bots = { [weak self] in self?.workspace.snapshot.bots ?? [] }
         workspace.start()
         history.start()
         tasks.start()

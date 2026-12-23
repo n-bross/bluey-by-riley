@@ -4,13 +4,14 @@ import SwiftUI
 /// A drawer on the left (Threads, Todos, Notes, Browser, Keramik, Settings) and the section on the right.
 struct HubRootView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case threads, todos, notes, browser
+        case threads, todos, notes, bots, browser
         var id: String { rawValue }
         var title: String {
             switch self {
             case .threads: return "Chats"
             case .todos: return "Aufgaben"
             case .notes: return "Notizen"
+            case .bots: return "Bots"
             case .browser: return "Browser"
             }
         }
@@ -19,6 +20,7 @@ struct HubRootView: View {
             case .threads: return "bubble.left.and.bubble.right"
             case .todos: return "checklist"
             case .notes: return "note.text"
+            case .bots: return "person.2"
             case .browser: return "safari"
             }
         }
@@ -30,14 +32,20 @@ struct HubRootView: View {
     @State private var drawer = false
     @State private var settings = false
     @State private var browserURL: URL?
+    @State private var openChat: ThreadsHomeView.ChatTarget?
 
     var body: some View {
         ZStack(alignment: .leading) {
             Group {
                 switch section {
-                case .threads: ThreadsHomeView(hub: hub, openDrawer: openDrawer, openBrowser: openBrowser)
+                case .threads: ThreadsHomeView(hub: hub, openDrawer: openDrawer, openBrowser: openBrowser, open: $openChat)
                 case .todos: TodosView(hub: hub, openDrawer: openDrawer)
                 case .notes: NotesView(hub: hub, openDrawer: openDrawer)
+                case .bots:
+                    HubBotsView(hub: hub, center: hub.botCenter, openDrawer: openDrawer) { chat in
+                        openChat = chat
+                        section = .threads
+                    }
                 case .browser: HubBrowserView(hub: hub, openDrawer: openDrawer, start: browserURL)
                 }
             }

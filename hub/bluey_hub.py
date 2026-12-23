@@ -43,16 +43,23 @@ API (every route but /health needs "Authorization: Bearer <key>"):
     GET    /changes                   -> {notes: <latest update>, todos: <latest update>} (cheap polling)
     POST   /artifacts {path}          -> {id, name, mime, size, created}: shares one file Hermes made (see Artifacts)
     GET    /artifacts/{id}            -> the file's bytes (same authentication as everything else)
-    GET    /bots                      -> {"bots": [{id, name, about, avatar: <base64 PNG>}]}: Hermes' other bots
+    GET    /bots                      -> {"bots": [{id, name, about, avatar: <base64 PNG>}], "manage": true|false}
+    POST   /bots {name, about?, soul?, avatar?, from?}         -> a new bot (from: copy this one)
+    GET    /bots/{bot}                -> everything about it: soul, model, skills, tools, servers, jobs, memory, usage
+    PATCH  /bots/{bot} {name?, about?, soul?, model?+provider?, avatar?, notes?, user?, memory_on?, was?}
+    DELETE /bots/{bot}                (Hermes packs it into deleted-bots/ first)
+    GET    /bots/{bot}/chats[/{id}], /bots/{bot}/log[?file=errors], /bots/{bot}/skills/{name}
+    PUT    /bots/{bot}/{skills|tools|servers}/{name} {enabled}
+    POST   /bots/{bot}/jobs {name, prompt, when}; /bots/{bot}/jobs/{id}/{pause|resume|run}; DELETE /bots/{bot}/jobs/{id}
     *      /hermes/<path>             -> proxied to Hermes' API server (key added here), streaming included
     *      /hermes/p/<bot>/<path>     -> the same for one bot
 
 Bots are Hermes' named profiles (~/.hermes/profiles/<bot>). Hermes only lets a caller talk to one with that bot's own
 API_SERVER_KEY, never with the main one. A bot without a key gets one, in its own .env, the first time an app talks
-to it. The key stays on this machine.
+to it. The key stays on this machine. "default" is Hermes itself. See bluey_bots.py; making and changing bots needs the
+Hermes dashboard named in hermes_screen.
 """
 import argparse
-import base64
 import errno
 import fcntl
 import json
@@ -69,6 +76,9 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from urllib.parse import parse_qsl, unquote
+
+from bluey_bots import BotError, bot_home, bot_key, handle as handle_bots, hermes_env, write_atomic
 
 VERSION = "1"
 HOME = Path(os.environ.get("BLUEY_HUB_HOME", Path.home() / "bluey-hub"))
@@ -97,29 +107,6 @@ def locked():
             yield
         finally:
             fcntl.flock(fh, fcntl.LOCK_UN)
-
-
-def write_atomic(path, text):
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
-
-
-def hermes_home():
-    return Path.home() / ".hermes"
-
-
-def hermes_env(home=None):
-    """Hermes' own API server settings (or a bot's), so the hub needs no copy of its key."""
-    env = {}
-    path = (home or hermes_home()) / ".env"
-    if path.exists():
-        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            m = re.match(r"\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)\s*$", line)
-            if m:
-                env[m.group(1)] = m.group(2).strip().strip('"').strip("'")
-    return env
 
 
 def load_config():
@@ -447,67 +434,6 @@ def open_artifact(aid, cfg):
     return meta, data
 
 
-# ---------------------------------------------------------------- bots
-
-BOT_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-BOT_AVATAR_MAX_BYTES = 200_000
-
-
-def bot_home(bot):
-    """The folder of one of Hermes' named profiles. None if there's no such bot (any more)."""
-    profiles = hermes_home() / "profiles"
-    if not BOT_ID_RE.fullmatch(bot) or (profiles / ".deleted" / bot).exists():
-        return None
-    home = profiles / bot
-    return home if any((home / f).is_file() for f in ("profile.yaml", "SOUL.md", "config.yaml")) else None
-
-
-def bot_info(bot, home):
-    meta = {}
-    try:
-        import yaml  # comes with Hermes; without it a bot only has its id and picture
-        meta = yaml.safe_load((home / "profile.yaml").read_text(encoding="utf-8")) or {}
-    except Exception:  # no such file, or not readable as YAML
-        pass
-    text = lambda value: " ".join(value.split()) if isinstance(value, str) else ""
-    meta = meta if isinstance(meta, dict) else {}
-    about = text(meta.get("description"))
-    avatar = home / "assets" / "avatar.png"
-    try:
-        picture = avatar.read_bytes() if avatar.stat().st_size <= BOT_AVATAR_MAX_BYTES else b""
-    except OSError:
-        picture = b""
-    return {
-        "id": bot,
-        "name": text(meta.get("display_name"))[:60] or "-".join(p[:1].upper() + p[1:] for p in re.split("[-_]", bot) if p),
-        "about": about if len(about) <= 200 else about[:199] + "\u2026",
-        "avatar": base64.b64encode(picture).decode() if picture.startswith(b"\x89PNG") else None,
-    }
-
-
-def list_bots():
-    try:
-        ids = sorted(p.name for p in (hermes_home() / "profiles").iterdir())
-    except OSError:
-        return []
-    return [bot_info(bot, home) for bot, home in ((b, bot_home(b)) for b in ids) if home]
-
-
-def bot_key(home):
-    """The bot's own API key; Hermes reads it anew with every request. Makes one if it has none."""
-    usable = lambda: (lambda key: key if len(key) >= 16 else None)(hermes_env(home).get("API_SERVER_KEY", ""))
-    if usable():
-        return usable()
-    path = (home / ".env").resolve()
-    with open(path.with_name(path.name + ".lock"), "a") as lock:  # the lock Hermes takes, too
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if not usable():
-            lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-            lines = [l for l in lines if not re.match(r"\s*(?:export\s+)?API_SERVER_KEY\s*=", l)]
-            write_atomic(path, "\n".join(lines + ["API_SERVER_KEY=" + secrets.token_hex(32)]) + "\n")
-    return usable()
-
-
 # ---------------------------------------------------------------- HTTP
 
 def authorized(headers, cfg):
@@ -554,12 +480,15 @@ class Handler(BaseHTTPRequestHandler):
                                         "authorized": self.authorized()})
         if not self.authorized():
             return self.send_json(401, {"error": "unauthorized"})
+        # Your Tailscale login signs in every request from your devices, also one another website makes your browser send.
+        if method != "GET" and self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin"):
+            return self.send_json(403, {"error": "not from another website"})
         if path.startswith("/hermes/"):
             return self.proxy(method, path[len("/hermes"):], query)
-        if path == "/bots" and method == "GET":
-            return self.send_json(200, {"bots": list_bots()})
         try:
             parts = path.strip("/").split("/")
+            if parts[0] == "bots":
+                return self.bots(method, [unquote(p) for p in parts[1:]], query)
             if parts[0] == "artifacts":
                 return self.artifacts(method, parts)
             if parts[0] == "changes" and method == "GET":
@@ -600,6 +529,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(404, {"error": "not found"})
         except ValueError as e:
             return self.send_json(400, {"error": str(e)})
+
+    def bots(self, method, parts, query):
+        try:
+            body = self.body_json() if method in ("POST", "PUT", "PATCH") else {}
+            if not isinstance(body, dict):
+                raise BotError(400, "expected a JSON object")
+            return self.send_json(*handle_bots(method, parts, dict(parse_qsl(query)), body, self.server.cfg, HOME))
+        except BotError as e:
+            return self.send_json(e.status, {"error": str(e)})
+        except OSError as e:
+            return self.send_json(500, {"error": "Das ging auf dem Server nicht: %s" % e.strerror})
 
     def artifacts(self, method, parts):
         cfg = self.server.cfg

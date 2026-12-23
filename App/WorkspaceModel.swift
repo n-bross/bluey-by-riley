@@ -140,6 +140,10 @@ final class WorkspaceModel: ObservableObject {
         return "GPT-" + id.dropFirst(4).replacingOccurrences(of: "-", with: " ")
     }
     var bots: [HermesBot] { snapshot.bots ?? [] }
+    #if os(macOS)
+    /// The section where you make, change and look into bots.
+    let botCenter = BotCenter()
+    #endif
     /// The models Hermes or one of its bots can use.
     var loadHermesModels: ((_ bot: String?) async throws -> HermesModelCatalog)?
     /// The phone advances finished pomodoro phases itself so it works offline; the Mac store does it there.

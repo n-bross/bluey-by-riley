@@ -52,6 +52,7 @@ extension WorkspaceTab {
         switch self {
         #if os(macOS)
         case .meetings: return "stopwatch"
+        case .bots: return "plus"
         #endif
         case .chat, .notes: return "square.and.pencil"
         case .todos: return "plus"
@@ -62,6 +63,7 @@ extension WorkspaceTab {
         switch self {
         #if os(macOS)
         case .meetings: return "Neues Meeting"
+        case .bots: return "Neuer Bot"
         #endif
         case .todos: return "Neue Aufgabe"
         case .notes: return "Neue Notiz"

@@ -31,6 +31,7 @@ struct MacSidebar: View {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         if searching { results }
                         else if tab == .notes { noteList }
+                        else if tab == .bots { MacBotList(center: model.botCenter) }
                         else { chatList }
                     }
                     .padding(.horizontal, 8)
@@ -71,7 +72,9 @@ struct MacSidebar: View {
                 PaneIconButton(title: "Suche leeren", symbol: "xmark.circle.fill") { ui.endSearch() }
             } else {
                 filterMenu
-                PaneIconButton(title: "\(tab.composeTitle) (⌘N)", symbol: tab == .todos ? "plus" : "square.and.pencil", action: compose)
+                if tab != .bots {  // its list ends with "Neuer Bot"
+                    PaneIconButton(title: "\(tab.composeTitle) (⌘N)", symbol: tab == .todos ? "plus" : "square.and.pencil", action: compose)
+                }
             }
         }
         .padding(.leading, 18)
@@ -91,7 +94,7 @@ struct MacSidebar: View {
                     Toggle(value.rawValue, isOn: Binding(get: { noteFilter == value }, set: { _ in noteFilter = value }))
                 }
             }
-        } else if tab != .meetings {
+        } else if tab != .meetings && tab != .bots {
             let used = Array(Set(model.snapshot.visibleThreads.map(\.model))).sorted()
             if used.count > 1 {
                 filterMenu(active: modelFilter != nil) {
@@ -132,6 +135,7 @@ struct MacSidebar: View {
                     section(.pomodoro, detail: FocusSession.clock(model.pomodoro.remaining(at: context.date)), live: !model.pomodoro.isPaused)
                 }
             }
+            section(.bots)
         }
     }
 
@@ -173,7 +177,8 @@ struct MacSidebar: View {
         let threads = model.snapshot.visibleThreads.filter {
             ui.matches($0.title, $0.messages.suffix(20).map(\.text).joined(separator: " "))
         }
-        if todos.isEmpty && notes.isEmpty && threads.isEmpty { hint("Nichts gefunden. Versuch ein anderes Wort.") }
+        let bots = model.bots.filter { ui.matches($0.name, $0.about ?? "") }
+        if todos.isEmpty && notes.isEmpty && threads.isEmpty && bots.isEmpty { hint("Nichts gefunden. Versuch ein anderes Wort.") }
         if !todos.isEmpty {
             heading("Todos")
             ForEach(todos) { todo in
@@ -195,6 +200,10 @@ struct MacSidebar: View {
         if !threads.isEmpty {
             heading("Chats")
             ForEach(threads) { chatRow($0) }
+        }
+        if !bots.isEmpty {
+            heading("Bots")
+            ForEach(bots) { bot in MacBotRow(bot: bot) { model.botCenter.selected = bot.id; tab = .bots } }
         }
         if model.meetingsPane != nil {
             SidebarRow { tab = .meetings } content: {
@@ -303,6 +312,42 @@ struct MacSidebar: View {
         .padding(.leading, 10)
         .padding(.trailing, 16)
         .frame(height: 48)
+    }
+}
+
+/// Hermes and its bots, below the sections.
+private struct MacBotList: View {
+    @ObservedObject var center: BotCenter
+
+    var body: some View {
+        SectionLabel("Bots").padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
+        ForEach(center.all) { bot in MacBotRow(bot: bot, selected: center.selected == bot.id) { center.selected = bot.id } }
+        if center.hasHub, center.canChange {
+            SidebarRow { center.creating = true } content: {
+                Label("Neuer Bot", systemImage: "plus").font(.ui(13)).foregroundStyle(Theme.accentLight).frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+            }
+            .help("Neuer Bot (⌘N)")
+        }
+    }
+}
+
+private struct MacBotRow: View {
+    var bot: HermesBot
+    var selected = false
+    var action: () -> Void
+
+    var body: some View {
+        SidebarRow(selected: selected, action: action) {
+            HStack(spacing: 10) {
+                BotAvatar(bot: bot, size: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(bot.name).font(.ui(13.5).weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(bot.about ?? "Noch ohne Beschreibung").font(.ui(12)).foregroundStyle(Theme.soft).lineLimit(1)
+                }
+            }
+            .padding(.vertical, 7)
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

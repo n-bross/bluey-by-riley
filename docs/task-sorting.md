@@ -40,6 +40,6 @@ Gefragt wird das Hermes hinter dem Keramik Hub (wie bei den Chats), ohne Hub das
 - `Shared/TaskRoute.swift`: Ziel und Stand einer Aufgabe, wird mit allen Geräten abgeglichen.
 - `Mac/Sources/GooglyMac/TaskRouter.swift`: Sortieren, Starten, Verfolgen, Lernen. Nur der Mac tut das.
 - `Mac/Sources/GooglyMac/HermesHistory.swift`: Titel und Archiv.
-- `Shared/HermesBot.swift`, `App/BotViews.swift`: die Bots und ihre Auswahl. Die Liste kommt vom Hub (`GET /bots`), der Mac holt sie alle fünf Minuten.
+- `Shared/HermesBot.swift`, `App/BotViews.swift`: die Bots und ihre Auswahl. Die Liste kommt vom Hub (`GET /bots`), der Mac holt sie alle fünf Minuten. Hermes schlägt einen Bot nur vor, wenn er eine Beschreibung hat; die trägst du unter *Bots* ein.
 - `App/TaskDestination.swift`: die Bedienung an der Aufgabe, auch im Meeting.
 - Tests: `TaskRouterTests`, `TaskRouteTests`. Mit echtem Hermes und erfundenen Aufgaben: `BLUEY_LIVE_TASKS=1 swift test --filter testRealHermesSortsAndLearns`. Ein echter Bot: `HermesBotLiveTests`.

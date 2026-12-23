@@ -37,6 +37,7 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
     var phoneName: () -> String? = { nil }
     /// For screenshots (`screencapture -l`).
     var windowNumber: Int { window?.windowNumber ?? 0 }
+    var sheetNumber: Int { window?.attachedSheet?.windowNumber ?? 0 }
 
     init(store: WorkspaceStore) {
         backend = LocalWorkspaceBackend(store: store)
@@ -55,6 +56,9 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         model.detachHermesScreen = { [weak self] in self?.detachHermes() }
         model.setConnected(true)
         store.listen(snapshot: { [weak model] in model?.receive($0) }, delta: { [weak model] in model?.receive($0) })
+        model.botCenter.bots = store.snapshot.bots ?? []
+        model.botCenter.hub = { HubSettings.configured ? (HubSettings.url, HubSettings.key) : nil }
+        model.botCenter.onBots = { [weak store] in store?.setBots($0) }
     }
 
     /// The task list, ready to type.
@@ -373,6 +377,14 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
         let tab = args.firstIndex(of: "--tab").flatMap { args.indices.contains($0 + 1) ? WorkspaceTab(rawValue: args[$0 + 1]) : nil }
         // `--select` opens the newest chat and note, so screenshots show content.
         if args.contains("--select") { window.model.selectedWorkspaceThread = window.model.snapshot.visibleThreads.first?.id }
+        // `--bot <id>` opens a bot's page, `--bot new` the form for a new one; needs `-hubURL … -hubKey …`.
+        if let i = args.firstIndex(of: "--bot"), args.indices.contains(i + 1) {
+            let center = window.model.botCenter
+            if args[i + 1] != "new" { center.selected = args[i + 1] }
+            window.model.loadHermesModels = { try await HermesGateway().modelCatalog(bot: $0) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { center.creating = args[i + 1] == "new" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [window] in print("Sheet: \(window?.sheetNumber ?? 0)"); fflush(stdout) }
+        }
         // `--computer "<task>"` really works in this Mac's apps (needs CuaDriver and Codex) and prints the answer.
         if let i = args.firstIndex(of: "--computer"), args.indices.contains(i + 1) {
             let codex = CodexController()

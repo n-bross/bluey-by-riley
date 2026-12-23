@@ -12,6 +12,8 @@ struct BotAvatar: View {
         Group {
             if let image = bot.avatar.flatMap(PlatformImage.make) {
                 image.resizable().interpolation(.high).scaledToFit()
+            } else if bot.id == BotCenter.hermes.id {
+                HermesModelIcon(size: size * 0.88)
             } else {
                 Circle().fill(Theme.accent).padding(size * 0.06)
                     .overlay { Text(bot.name.prefix(1).uppercased()).font(.system(size: size * 0.42, weight: .semibold, design: .rounded)).foregroundStyle(.white) }

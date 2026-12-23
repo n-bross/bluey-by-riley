@@ -18,6 +18,8 @@ Your chats show up in Hermes' own history under the same name. How it works: `do
 
 If your Hermes has bots (its named profiles), they are in Keramik too, on Mac, iPhone and in the browser. A new chat asks who you want to talk to: Hermes or one of the bots, with their picture and description. The chat stays with that bot and is kept in the bot's own history. Tasks can go to a bot as well: Hermes suggests one when its description fits, or you pick it from the task's place. New bots show up by themselves within a few minutes; nothing to set up in the app.
 
+The **Bots** section (Mac: sidebar, iPhone: *Menü ▸ Bots*) shows everything about each bot and lets you change it right in Hermes: name, picture, description, instructions, model, skills, tools and connected servers, schedules, memory, all its chats and its log. **Neuer Bot** makes one, from scratch or as a copy of another (model, skills, tools and memory come along; chats and schedules don't). Deleting packs the bot into an archive on the server first. Hermes itself is in the list too, but can't be deleted. By voice, name the bot: "ask the builder to …". The web app can chat with bots, but not manage them.
+
 ## Start focusing
 
 1. Run Keramik on your Mac and iPhone on the same local network.
@@ -80,6 +82,7 @@ It talks to **Keramik Hub** (`hub/bluey_hub.py`), a small service next to Hermes
 
 - stores notes (`~/bluey-hub/notes/*.md`) and todos (`todos.json`), and passes chats through to Hermes' API server (Hermes' key never leaves that machine);
 - lists Hermes' bots (`GET /bots`: name, picture and description from `~/.hermes/profiles/<bot>/`) and passes chats on to them at `/hermes/p/<bot>/…`. A bot only answers to its own API key, so the hub adds a random `API_SERVER_KEY` to the bot's `.env` the first time it is needed. The names come from `profile.yaml`, which needs PyYAML in the hub's Python environment;
+- makes, changes and deletes bots (`hub/bluey_bots.py`; the routes are listed at the top of `bluey_hub.py`). For that it uses the Hermes dashboard on the same machine, set up as for the live screen below (`hermes_screen` in `config.json`), and the `hermes` command (`hermes_command` in `config.json` if it isn't in the service's `PATH`). Without them, bots can only be read and chatted with. A deleted bot is kept as `~/bluey-hub/deleted-bots/<bot>-<time>.tar.gz`, without its keys;
 - runs on `127.0.0.1` behind `tailscale serve`, so it's reachable only in your tailnet, and your Tailscale login is the authentication (`tailnet_logins` in `~/bluey-hub/config.json`; a bearer key works too);
 - the `bluey-hub` command and the `bluey-hub` Hermes skill (`hub/SKILL.md`) let Hermes read and change the same notes and todos, so "add a todo…", "what's on my list?" or "note this down" work in any chat.
 

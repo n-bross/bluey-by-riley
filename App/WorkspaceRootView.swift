@@ -9,11 +9,15 @@ enum WorkspaceTab: String, CaseIterable, Identifiable {
     case meetings
     #endif
     case pomodoro, stats
+    #if os(macOS)
+    case bots
+    #endif
     var id: String { rawValue }
     var title: String {
         switch self {
         #if os(macOS)
         case .meetings: return "Meetings"
+        case .bots: return "Bots"
         #endif
         case .chat: return "Chat"
         case .todos: return "Aufgaben"
@@ -26,6 +30,7 @@ enum WorkspaceTab: String, CaseIterable, Identifiable {
         switch self {
         #if os(macOS)
         case .meetings: return "waveform"
+        case .bots: return "person.2"
         #endif
         case .chat: return "text.bubble"
         case .todos: return "checklist"
@@ -38,6 +43,7 @@ enum WorkspaceTab: String, CaseIterable, Identifiable {
         switch self {
         #if os(macOS)
         case .meetings: return "waveform"
+        case .bots: return "person.2.fill"
         #endif
         case .chat: return "text.bubble.fill"
         case .todos: return "checklist.checked"
@@ -130,7 +136,10 @@ struct WorkspaceRootView<Settings: View>: View {
                 if !ui.sidebarVisible { MacSidebarToggle(ui: ui).padding(.leading, 80).frame(height: MacChrome.barHeight) }
             }
             .background { MacShortcuts(ui: ui, tab: $tab) }
-            .onChange(of: ui.composeCount) { _, _ in if tab == .meetings { model.newMeeting?() } }
+            .onChange(of: ui.composeCount) { _, _ in
+                if tab == .meetings { model.newMeeting?() }
+                if tab == .bots { model.botCenter.creating = model.botCenter.canChange }
+            }
             .ignoresSafeArea(edges: .top)
             #endif
         }
@@ -168,6 +177,10 @@ struct WorkspaceRootView<Settings: View>: View {
         case .meetings: model.meetingsPane?(.content, ui.search) ?? AnyView(EmptyView())
         #endif
         case .pomodoro: PomodoroTab(model: model, ui: ui, info: info)
+        #if os(macOS)
+        case .bots:
+            BotsTab(center: model.botCenter, model: model) { tab = .chat }
+        #endif
         case .stats: StatsTab(model: model, ui: ui, info: info)
         }
     }

@@ -6,8 +6,8 @@ struct ThreadsHomeView: View {
     @ObservedObject var hub: HubClient
     var openDrawer: () -> Void
     var openBrowser: (URL) -> Void
+    @Binding var open: ChatTarget?
     @State private var search = ""
-    @State private var open: ChatTarget?
     @State private var showJournals = false
 
     struct ChatTarget: Identifiable, Hashable {

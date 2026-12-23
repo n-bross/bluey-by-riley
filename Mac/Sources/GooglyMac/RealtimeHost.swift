@@ -13,6 +13,8 @@ final class RealtimeHost {
     private let reports = ReportPanel()
     var focus: FocusCompanion?
     var hermes: HermesGateway?
+    /// Hermes' bots, so you can ask for one by name.
+    static var bots: () -> [HermesBot] = { [] }
     /// Starts a task in the Mac's apps in the background and returns what to tell the user.
     var startComputerTask: (String) -> String = { _ in "Not available." }
     /// The journal of a day (day, from "HH:MM", to "HH:MM") as Markdown: what the user worked on.
@@ -311,11 +313,20 @@ final class RealtimeHost {
         ]
     }
 
+    /// Only there if Hermes has bots. They live next to the main Hermes, so they can't use this Mac.
+    static var botHint: [String: Any] {
+        let bots = bots()
+        guard !bots.isEmpty else { return [:] }
+        let list = bots.map { "\($0.id) = \($0.name)" + ($0.about.map { " (\($0))" } ?? "") }.joined(separator: "; ")
+        return ["bot": ["type": "string", "enum": bots.map(\.id),
+                        "description": "Only if the user names one of Hermes' bots: \(list). Leave out otherwise. A bot can't use this Mac."]]
+    }
+
     static var hermesTools: [[String: Any]] {
         [
             tool("hermes",
                  "Hand a request to Hermes, the user's personal AI agent on this Mac. Hermes can send and read messages (Discord, Telegram, email and more), control the browser and the computer, read and change the calendar and to-dos (Google Tasks, reminders), run commands, manage files and remember things. Use it whenever the user asks for any of that, or says \"tell Hermes\" / \"ask Hermes\". Pass the full request in the user's own words plus any detail you know (what's on screen if they said \"this\"). Hermes may answer straight away or keep working and report back later.",
-                 ["request": ["type": "string", "description": "The complete, self-contained request for Hermes."]],
+                 ["request": ["type": "string", "description": "The complete, self-contained request for Hermes."]].merging(botHint) { $1 },
                  required: ["request"]),
             tool("hermes_status", "What Hermes is doing: recent requests, their answers, and anything waiting for the user's approval or answer."),
             tool("hermes_answer",
@@ -410,7 +421,9 @@ final class RealtimeHost {
             guard let hermes else { return ("Hermes isn't available.", nil) }
             let request = (args["request"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !request.isEmpty else { return ("What should Hermes do?", nil) }
-            let run = await hermes.send(request)
+            let bot = (args["bot"] as? String).flatMap { name in Self.bots().first { $0.id == name || $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame } }
+            if bot == nil, let name = args["bot"] as? String, !name.isEmpty { return ("Hermes has no bot called \(name). Tell the user.", nil) }
+            let run = await hermes.send(request, viaHub: bot != nil, bot: bot?.id)
             guard run.status != .failed else { return ("Couldn't reach Hermes: \(run.output ?? "unknown error"). Tell the user in a few words.", nil) }
             // Quick things come back in time to answer now; longer ones report back on their own.
             let done = await hermes.wait(for: run.id, seconds: 25) ?? run
