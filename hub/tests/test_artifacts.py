@@ -1,4 +1,4 @@
-"""Lotse Hub artifact sharing over real HTTP on 127.0.0.1.  Run: python3 -m unittest discover -s hub/tests"""
+"""Keramik Hub artifact sharing over real HTTP on 127.0.0.1.  Run: python3 -m unittest discover -s hub/tests"""
 import http.client
 import json
 import os

@@ -3,7 +3,7 @@ import Network
 import CryptoKit
 import GooglyShared
 
-/// Serves the Lotse web app on this Mac (http://127.0.0.1:4777). Only this Mac can reach it, and every
+/// Serves the Keramik web app on this Mac (http://127.0.0.1:4777). Only this Mac can reach it, and every
 /// request needs the private token from the menu's "Web-App öffnen" link (kept as a cookie afterwards).
 @MainActor
 final class WebServer {
@@ -52,7 +52,7 @@ final class WebServer {
             self.port = port
             if publishesPort { Self.writePortFile(port) }
         } catch {
-            NSLog("Lotse web: could not listen on \(port): \(error)")
+            NSLog("Keramik web: could not listen on \(port): \(error)")
             if attempts > 0 { start(port: port + 1, attempts: attempts - 1) }
         }
         if listenerID == nil {
@@ -185,7 +185,7 @@ final class WebServer {
         guard trustedOrigin(request) else { respond(connection, status: 403, text: "Forbidden"); return }
 
         if request.path == "/", let given = request.query["token"] {
-            guard constantTimeEquals(given) else { respond(connection, status: 403, text: "Ungültiger Link. Öffne die Web-App über das Lotse-Menü."); return }
+            guard constantTimeEquals(given) else { respond(connection, status: 403, text: "Ungültiger Link. Öffne die Web-App über das Keramik-Menü."); return }
             respond(connection, status: 302, headers: [
                 "Location": "/",
                 "Set-Cookie": "bluey_token=\(token); Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000",
@@ -193,7 +193,7 @@ final class WebServer {
             return
         }
         guard authorized(request) else {
-            respond(connection, status: 401, text: "Öffne die Web-App über „Web-App öffnen“ im Lotse-Menü auf dem Mac.")
+            respond(connection, status: 401, text: "Öffne die Web-App über „Web-App öffnen“ im Keramik-Menü auf dem Mac.")
             return
         }
 
@@ -343,6 +343,6 @@ final class WebServer {
            let data = try? Data(contentsOf: url) { return data }
         let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../Web/index.html").standardized
-        return (try? Data(contentsOf: source)) ?? Data("<h1>Lotse</h1><p>Web/index.html fehlt im App-Bundle.</p>".utf8)
+        return (try? Data(contentsOf: source)) ?? Data("<h1>Keramik</h1><p>Web/index.html fehlt im App-Bundle.</p>".utf8)
     }
 }

@@ -52,7 +52,7 @@ final class MeetingWindow: ObservableObject {
 
     enum RailTab: String, CaseIterable, Identifiable {
         case tasks = "Aufgaben"
-        case assistant = "Lotse fragen"
+        case assistant = "Keramik fragen"
         var id: String { rawValue }
         var icon: String { self == .tasks ? "checklist" : "sparkles" }
     }
@@ -115,7 +115,7 @@ final class MeetingWindow: ObservableObject {
     @Published var focusTaskToken = 0
     @Published var focusSearchToken = 0
 
-    /// Optional hooks into Lotse's main workspace (wired by AppDelegate).
+    /// Optional hooks into Keramik's main workspace (wired by AppDelegate).
     /// Your task list. Tasks from a meeting live there too, so they get sorted and handed over like any other.
     var workspace: WorkspaceModel?
     var onOpenChat: (UUID) -> Void = { _ in }
@@ -198,7 +198,7 @@ final class MeetingWindow: ObservableObject {
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Lotse · Meetings"
+            window.title = "Keramik · Meetings"
             WorkspaceWindow.integrateTitleBar(window)
             window.minSize = NSSize(width: 860, height: 580)
             window.contentViewController = controller
@@ -256,9 +256,9 @@ final class MeetingWindow: ObservableObject {
         let main = NSMenu()
         let appItem = NSMenuItem(); main.addItem(appItem)
         let app = NSMenu()
-        app.addItem(withTitle: "Lotse ausblenden", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Keramik ausblenden", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(.separator())
-        app.addItem(withTitle: "Lotse beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Keramik beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = app
         let editItem = NSMenuItem(); main.addItem(editItem)
         let edit = NSMenu(title: "Bearbeiten")
@@ -775,10 +775,10 @@ final class MeetingWindow: ObservableObject {
         if changed { save() }
     }
 
-    func saveNotesToLotseWorkspace() {
+    func saveNotesToKeramikWorkspace() {
         guard let session else { return }
         guard let addWorkspaceNote else {
-            showToast("Lotse-Workspace nicht verfügbar.", isError: true)
+            showToast("Keramik-Workspace nicht verfügbar.", isError: true)
             return
         }
         var parts: [String] = []
@@ -792,11 +792,11 @@ final class MeetingWindow: ObservableObject {
             parts.append("## Aufgaben\n\(taskLines)")
         }
         if !session.messages.isEmpty {
-            let qa = session.messages.map { "\($0.role == .user ? "Du" : "Lotse"): \($0.text)" }.joined(separator: "\n\n")
+            let qa = session.messages.map { "\($0.role == .user ? "Du" : "Keramik"): \($0.text)" }.joined(separator: "\n\n")
             parts.append("## Rückfragen\n\(qa)")
         }
         addWorkspaceNote(session.displayTitle, parts.joined(separator: "\n\n"))
-        showToast("In Lotse-Notizen gespeichert")
+        showToast("In Keramik-Notizen gespeichert")
     }
 
     /// Yes or no to a suggested task.
@@ -1173,7 +1173,7 @@ final class MeetingWindow: ObservableObject {
         Task { await T3CodeBridge.openInT3Code(projectPath: path) }
     }
 
-    // MARK: Lotse Q&A
+    // MARK: Keramik Q&A
 
     func ask(_ question: String) async -> Bool {
         guard !answering, !changingCapture else { return false }
@@ -1218,7 +1218,7 @@ final class MeetingWindow: ObservableObject {
                     + "Schlage bei einer offenen Frage einen kurzen Satz vor, den der Nutzer im Call sagen kann.",
                 attachmentData: { $0 == attachment.id ? attachmentBytes : nil }
             ), onText: { [weak self] in self?.answer = $0 })
-            guard !response.isEmpty else { throw ChatEngine.Failure.message("Lotse hat keine Antwort erhalten.") }
+            guard !response.isEmpty else { throw ChatEngine.Failure.message("Keramik hat keine Antwort erhalten.") }
             self.session?.messages += [message, ChatMessage(role: .assistant, text: response)]
             save()
             reloadArchive(syncExports: false)
@@ -1453,7 +1453,7 @@ private enum MeetingStyle {
 
 /// Small, downsampled previews loaded off the main thread. The meeting folder lives in ~/Documents, which
 /// iCloud may have offloaded: reading a full screenshot there can wait on a download, and doing that for
-/// every screenshot while drawing the view froze Lotse.
+/// every screenshot while drawing the view froze Keramik.
 final class MeetingThumbnailCache: @unchecked Sendable {
     static let shared = MeetingThumbnailCache()
     private let cache = NSCache<NSURL, NSImage>()
@@ -1525,7 +1525,7 @@ private struct MeetingView: View {
     @State private var notesDraft = ""
     @State private var loadedSessionID: UUID?
     @State private var showCaptureSettings = false
-    /// Below this width the task/Lotse rail slides over the transcript instead of taking a column.
+    /// Below this width the task/Keramik rail slides over the transcript instead of taking a column.
     @State private var width = 1200.0
     @AppStorage(ColumnWidth.sidebar.key) private var sidebarWidth = ColumnWidth.sidebar.standard
     @AppStorage(ColumnWidth.meetingRail.key) private var railWidth = ColumnWidth.meetingRail.standard
@@ -1945,7 +1945,7 @@ private struct MeetingView: View {
                 .labelStyle(.iconOnly)
                 .help("Fensterliste aktualisieren")
             }
-            Text("Lotse nimmt Mac-Audio und Mikrofon auf. Die Transkription läuft über den gewählten Anbieter. Informiere die Teilnehmenden vor dem Start.")
+            Text("Keramik nimmt Mac-Audio und Mikrofon auf. Die Transkription läuft über den gewählten Anbieter. Informiere die Teilnehmenden vor dem Start.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if let open = model.onOpenSettings {
@@ -2053,7 +2053,7 @@ private struct MeetingView: View {
             .accessibilityLabel("An T3 Code senden")
 
             if compact {
-                PaneIconButton(title: railOpenCompact ? "Aufgaben & Lotse ausblenden" : "Aufgaben & Lotse einblenden",
+                PaneIconButton(title: railOpenCompact ? "Aufgaben & Keramik ausblenden" : "Aufgaben & Keramik einblenden",
                                symbol: "sidebar.right", selected: railOpenCompact) { railOpenCompact.toggle() }
                     .overlay(alignment: .topTrailing) { if hasSuggestions, !railOpenCompact { suggestionDot.padding(3) } }
             }
@@ -2246,7 +2246,7 @@ private struct MeetingView: View {
                     Image(systemName: model.recording ? "waveform" : "mic.badge.plus")
                         .font(.system(size: 28))
                         .foregroundStyle(model.recording ? Theme.red : Theme.accentLight)
-                    Text(model.recording ? "Lotse hört zu …" : "Noch kein Transkript")
+                    Text(model.recording ? "Keramik hört zu …" : "Noch kein Transkript")
                         .font(.heading(19))
                         .foregroundStyle(Theme.text)
                     let chunkSeconds = Settings.shared.meetingChunkSeconds
@@ -2403,8 +2403,8 @@ private struct MeetingView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button { model.saveNotesToLotseWorkspace() } label: {
-                    Label("In Lotse-Notizen", systemImage: "square.and.arrow.up")
+                Button { model.saveNotesToKeramikWorkspace() } label: {
+                    Label("In Keramik-Notizen", systemImage: "square.and.arrow.up")
                         .font(.ui(12))
                         .foregroundStyle(MeetingStyle.ink)
                         .padding(.horizontal, 10)
@@ -2583,7 +2583,7 @@ private struct MeetingView: View {
         let candidates: [(String, String, String, String)] = [
             ("Gesamt-Notizen (notes.md)", "Titel, Zeit, Notizen, Aufgaben, Q&A & Transkript", "doc.richtext", "notes.md"),
             ("Eigene Notizen (notizen.md)", "Deine manuellen Meeting-Notizen", "note.text", "notizen.md"),
-            ("Nachrichten (nachrichten.md)", "Lotse-Rückfragen & Transkript", "bubble.left.and.bubble.right", "nachrichten.md"),
+            ("Nachrichten (nachrichten.md)", "Keramik-Rückfragen & Transkript", "bubble.left.and.bubble.right", "nachrichten.md"),
             ("Aufgaben (aufgaben.md)", "To-dos inkl. T3-Code-Status", "checklist", "aufgaben.md"),
             ("Transkript (transkript.txt)", "Reiner Text mit Zeitstempeln", "text.alignleft", "transkript.txt"),
             ("Audio-Aufnahmen (audio/)", "\(session.clips.count) Audio-Abschnitte", "waveform", "audio"),
@@ -2641,7 +2641,7 @@ private struct MeetingView: View {
         .padding(32)
     }
 
-    // MARK: Right Rail — Tasks (T3 Code) & Lotse Q&A
+    // MARK: Right Rail — Tasks (T3 Code) & Keramik Q&A
 
     private var rightRail: some View {
         VStack(spacing: 0) {
@@ -2795,7 +2795,7 @@ private struct MeetingView: View {
                                 .font(.ui(13).weight(.medium))
                                 .foregroundStyle(Theme.text)
                             Text(Settings.shared.meetingTaskSuggestions
-                                 ? "Bei einer Aufnahme schlägt Lotse hier Aufgaben aus dem Gespräch vor. Du kannst oben auch selbst eine eintippen (⌘T)."
+                                 ? "Bei einer Aufnahme schlägt Keramik hier Aufgaben aus dem Gespräch vor. Du kannst oben auch selbst eine eintippen (⌘T)."
                                  : "Tippe oben eine ein (⌘T) oder nimm sie im Transkript mit dem Plus neben einem Abschnitt auf.")
                                 .font(.ui(12))
                                 .foregroundStyle(MeetingStyle.inkMuted)
@@ -2827,14 +2827,14 @@ private struct MeetingView: View {
         }
     }
 
-    /// Lotse searches by itself; this shows that it does, why it can't, or searches everything once more.
+    /// Keramik searches by itself; this shows that it does, why it can't, or searches everything once more.
     @ViewBuilder private var taskSearchRow: some View {
         let searching = model.searchingTasks != nil && model.searchingTasks == model.session?.id
         VStack(alignment: .leading, spacing: 2) {
             Button { Task { await model.searchAllTasks() } } label: {
                 HStack(spacing: 6) {
                     if searching { ProgressView().controlSize(.mini) } else { Image(systemName: "sparkles").font(.system(size: 12)) }
-                    Text(searching ? "Lotse sucht nach Aufgaben …" : "Im ganzen Gespräch suchen").font(.ui(13))
+                    Text(searching ? "Keramik sucht nach Aufgaben …" : "Im ganzen Gespräch suchen").font(.ui(13))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(MeetingStyle.inkMuted)
@@ -2908,7 +2908,7 @@ private struct MeetingView: View {
         }
     }
 
-    // MARK: Right Rail — Lotse Q&A
+    // MARK: Right Rail — Keramik Q&A
 
     private var assistantRail: some View {
         let quickPrompts = [
@@ -2952,10 +2952,10 @@ private struct MeetingView: View {
                         if messages.isEmpty && !model.answering {
                             VStack(spacing: 8) {
                                 Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 24, weight: .light)).foregroundStyle(MeetingStyle.inkMuted)
-                                Text("Private Rückfragen an Lotse")
+                                Text("Private Rückfragen an Keramik")
                                     .font(.ui(13).weight(.semibold))
                                     .foregroundStyle(Theme.text)
-                                Text("Frag Lotse jederzeit leise nach Details aus dem Call (⌘L). Antworten landen automatisch im Nachrichten-Ordner.")
+                                Text("Frag Keramik jederzeit leise nach Details aus dem Call (⌘L). Antworten landen automatisch im Nachrichten-Ordner.")
                                     .font(.ui(11.5))
                                     .foregroundStyle(MeetingStyle.inkMuted)
                                     .multilineTextAlignment(.center)
@@ -2969,7 +2969,7 @@ private struct MeetingView: View {
                             QABubble(
                                 message: msg,
                                 onMakeTask: {
-                                    let shortTitle = String(msg.text.split(whereSeparator: \.isNewline).first ?? "Aufgabe aus Lotse-Antwort").prefix(84).description
+                                    let shortTitle = String(msg.text.split(whereSeparator: \.isNewline).first ?? "Aufgabe aus Keramik-Antwort").prefix(84).description
                                     _ = model.addTask(title: shortTitle, details: msg.text)
                                     model.railTab = .tasks
                                     model.showToast("Aufgabe erstellt")
@@ -2989,7 +2989,7 @@ private struct MeetingView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 6) {
                                     ProgressView().controlSize(.mini).tint(Theme.accentLight)
-                                    Text("Lotse").font(.ui(11).weight(.semibold)).foregroundStyle(Theme.accentLight)
+                                    Text("Keramik").font(.ui(11).weight(.semibold)).foregroundStyle(Theme.accentLight)
                                 }
                                 Text(model.answer.isEmpty ? "Schaut im Transkript nach …" : model.answer)
                                     .font(.ui(12.5))
@@ -3012,7 +3012,7 @@ private struct MeetingView: View {
 
             // Ask Input
             HStack(spacing: 8) {
-                TextField("Lotse fragen… (⌘L)", text: $question)
+                TextField("Keramik fragen… (⌘L)", text: $question)
                     .textFieldStyle(.plain)
                     .font(.ui(12.5))
                     .focused($questionFocused)
@@ -3200,7 +3200,7 @@ private struct RowLabelStyle: LabelStyle {
     }
 }
 
-/// A task Lotse thinks it heard. The dashed line says: not on the list yet.
+/// A task Keramik thinks it heard. The dashed line says: not on the list yet.
 private struct MeetingSuggestionCard: View {
     let task: MeetingTask
     let timecode: String?
@@ -3381,7 +3381,7 @@ private struct QABubble: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(isUser ? "Du" : "Lotse")
+                Text(isUser ? "Du" : "Keramik")
                     .font(.ui(11).weight(.semibold))
                     .foregroundStyle(isUser ? MeetingStyle.inkMuted : Theme.accentLight)
                 Text(message.createdAt.formatted(date: .omitted, time: .shortened))
@@ -3689,7 +3689,7 @@ private struct MeetingShortcutsSheet: View {
         ("⌘1 / ⌘2 / ⌘3", "Transkript · Notizen · Ordner & Dateien"),
         ("⌘T", "Neue Aufgabe eingeben"),
         ("⌘⇧T", "Aufgabe / Kontext an T3 Code senden"),
-        ("⌘L", "Private Rückfrage an Lotse tippen"),
+        ("⌘L", "Private Rückfrage an Keramik tippen"),
         ("⌘F", "Meetings durchsuchen"),
         ("⌘⇧O", "Notizordner im Finder öffnen"),
         ("⌘\\", "Seitenleiste ein-/ausblenden"),
@@ -3741,7 +3741,7 @@ private struct MeetingShortcutsSheet: View {
                         .padding(.vertical, 4)
                     }
                     Spacer()
-                    Text("Globale Shortcuts kannst du jederzeit in Lotse Settings ▸ Shortcuts ändern.")
+                    Text("Globale Shortcuts kannst du jederzeit in Keramik Settings ▸ Shortcuts ändern.")
                         .font(.ui(11))
                         .foregroundStyle(MeetingStyle.inkMuted)
                 }

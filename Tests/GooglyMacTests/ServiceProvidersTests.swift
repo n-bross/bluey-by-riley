@@ -25,17 +25,17 @@ final class ServiceProvidersTests: XCTestCase {
     }
 
     @MainActor
-    func testLotseToolDirectiveExtraction() {
+    func testKeramikToolDirectiveExtraction() {
         let raw = """
         BLUEY_TOOL:{"tool":"focus_start","args":{"task":"Präsentation schreiben","minutes":45}}
         Los geht's! 45 Minuten Fokus auf deine Präsentation.
         """
-        let extracted = RealtimeHost.extractLotseToolDirective(from: raw)
+        let extracted = RealtimeHost.extractKeramikToolDirective(from: raw)
         XCTAssertEqual(extracted.tool?.name, "focus_start")
         XCTAssertTrue(extracted.tool?.argumentsJSON.contains("Präsentation schreiben") == true)
         XCTAssertEqual(extracted.reply, "Los geht's! 45 Minuten Fokus auf deine Präsentation.")
 
-        let plain = RealtimeHost.extractLotseToolDirective(from: "Alles klar, ich bin bereit!")
+        let plain = RealtimeHost.extractKeramikToolDirective(from: "Alles klar, ich bin bereit!")
         XCTAssertNil(plain.tool)
         XCTAssertEqual(plain.reply, "Alles klar, ich bin bereit!")
     }

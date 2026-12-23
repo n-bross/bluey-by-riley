@@ -63,7 +63,7 @@ enum ComputerUse {
         // Editors with a built-in terminal, and other agents
         "com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.vscodium", "com.todesktop.230313mzl4w4u92", "com.google.antigravity", "dev.zed", "com.jetbrains",
         "com.apple.dt.Xcode", "com.sublimetext", "com.openai", "com.anthropic", "com.t3tools", "com.trycua",
-        // Lotse itself, so it can't change its own rules
+        // Keramik itself, so it can't change its own rules
         "co.visionairy.googly", "com.nbross.bluey",
     ].map { $0.lowercased() }
 
@@ -197,7 +197,7 @@ enum ComputerUse {
     ]
 
     static let instructions = """
-    You are Lotse, working in the user's Mac apps for them. Use only the \(server) tools. They work in the \
+    You are Keramik, working in the user's Mac apps for them. Use only the \(server) tools. They work in the \
     background: the user keeps using the Mac meanwhile, so never try to bring a window to the front.
 
     How: find the app with list_apps, open it with launch_app and its bundle_id if needed, find the window with \
@@ -212,7 +212,7 @@ enum ComputerUse {
     - Sending, posting, buying, booking, deleting, or overwriting something: only if the user asked for exactly that. \
     Otherwise prepare it, stop right before the last step and say what is left to do.
     - Never enter or read out passwords, codes or payment details. Say that the user has to do that part.
-    - Lotse checks every call. If one is declined, that app or option is off limits: don't look for a way around it, \
+    - Keramik checks every call. If one is declined, that app or option is off limits: don't look for a way around it, \
     tell the user.
     - Leave the user's other windows and unsaved work as they are.
 

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds "Lotse.app" into build/ from the Swift package. Works with just the Command Line Tools.
+# Builds "Keramik.app" into build/ from the Swift package. Works with just the Command Line Tools.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -7,16 +7,17 @@ swift build -c release --product GooglyMac
 
 # Assemble and sign outside the project: iCloud-synced folders (like Documents) attach Finder
 # info to the bundle, which codesign rejects. The signed app is then copied into build/.
-FINAL="build/Lotse.app"
+FINAL="build/Keramik.app"
 STAGE=$(mktemp -d)
-APP="$STAGE/Lotse.app"
+APP="$STAGE/Keramik.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/GooglyMac" "$APP/Contents/MacOS/GooglyMac"
 cp Mac/Info.plist "$APP/Contents/Info.plist"
+cp Mac/AppIcon.icns "$APP/Contents/Resources/"
 cp Shared/Fonts/*.ttf "$APP/Contents/Resources/"
 cp vendor/hermes/HermesModelIcon.png vendor/provider-icons/OpenAIModelIcon.png "$APP/Contents/Resources/"
 cp vendor/hermes/LICENSE "$APP/Contents/Resources/Hermes-LICENSE.txt"
-cp vendor/keramik-avatar/keramik-avatar.js vendor/keramik-3d/three.min.js vendor/keramik-3d/keramik-3d.js "$APP/Contents/Resources/"
+cp vendor/keramik-avatar/keramik-avatar.js vendor/keramik-3d/{three.min,keramik-body,keramik-3d}.js "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/web"
 cp Web/index.html "$APP/Contents/Resources/web/"
 mkdir -p "$APP/Contents/Resources/mcp"

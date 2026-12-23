@@ -5,7 +5,7 @@ import GooglyShared
 
 /// Notes: a searchable list and an Apple-Notes-style editor that combines typed Markdown text
 /// with an embedded pressure-sensitive handwriting canvas (Huion Note USB/BLE + Trackpad/Touch),
-/// offline BLE sync, AI handwriting OCR, todo extraction, and Lotse Hub sync.
+/// offline BLE sync, AI handwriting OCR, todo extraction, and Keramik Hub sync.
 struct NotesTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
@@ -175,7 +175,7 @@ struct NotesTab: View {
                                     Spacer(minLength: 4)
                                     if note.hubNoteID != nil {
                                         Image(systemName: "network").font(.system(size: 9)).foregroundStyle(Theme.green.opacity(0.8))
-                                            .help("Im Lotse Hub / für Hermes synchronisiert")
+                                            .help("Im Keramik Hub / für Hermes synchronisiert")
                                     }
                                 }
                                 Text(Self.preview(note)).font(.ui(12)).foregroundStyle(Theme.soft).lineLimit(2)
@@ -581,10 +581,10 @@ private struct NoteEditor: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(ocrBusy)
-                .help("Handschrift mit KI in Markdown umwandeln & nach Lotse Hub syncen")
+                .help("Handschrift mit KI in Markdown umwandeln & nach Keramik Hub syncen")
             }
 
-            // Lotse Hub / Hermes Sync button
+            // Keramik Hub / Hermes Sync button
             if huion.syncNoteToHub != nil {
                 let synced = model.note(id)?.hubNoteID != nil
                 Button { pushToHub() } label: {
@@ -604,7 +604,7 @@ private struct NoteEditor: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(hubBusy)
-                .help("Notiz mit Lotse Hub (iPhone & Hermes) synchronisieren")
+                .help("Notiz mit Keramik Hub (iPhone & Hermes) synchronisieren")
             }
 
             // Export local SVG/PNG
@@ -706,7 +706,7 @@ private struct NoteEditor: View {
             if n.drawing != nil, huion.recordingStartedAt != nil {
                 huion.onNoteDrawingUpdated?(n)
             }
-            // Keep already-linked Lotse Hub notes up to date automatically.
+            // Keep already-linked Keramik Hub notes up to date automatically.
             if n.hubNoteID != nil, let sync = huion.syncNoteToHub {
                 Task { _ = try? await sync(n) }
             }
@@ -734,7 +734,7 @@ private struct NoteEditor: View {
                 }
                 extractedTodos = res.todos
                 saveWork?.perform()
-                // Save immediately and sync to Lotse Hub so Hermes knows the recognized text!
+                // Save immediately and sync to Keramik Hub so Hermes knows the recognized text!
                 if var n = model.note(id) {
                     n.title = title
                     n.body = text
@@ -744,9 +744,9 @@ private struct NoteEditor: View {
                         if let hubID = try? await sync(n) {
                             n.hubNoteID = hubID
                             model.update(n)
-                            feedback = "Handschrift erkannt & mit Lotse Hub / Hermes synchronisiert."
+                            feedback = "Handschrift erkannt & mit Keramik Hub / Hermes synchronisiert."
                         } else {
-                            feedback = "Handschrift erkannt (Lotse Hub aktuell nicht erreichbar)."
+                            feedback = "Handschrift erkannt (Keramik Hub aktuell nicht erreichbar)."
                         }
                     } else {
                         feedback = "Handschrift erkannt."
@@ -771,7 +771,7 @@ private struct NoteEditor: View {
                 let hubID = try await sync(note)
                 note.hubNoteID = hubID
                 model.update(note)
-                feedback = "Mit Lotse Hub synchronisiert (für iPhone & Hermes verfügbar)."
+                feedback = "Mit Keramik Hub synchronisiert (für iPhone & Hermes verfügbar)."
             } catch {
                 feedback = "Hub-Sync fehlgeschlagen: \(error.localizedDescription)"
             }

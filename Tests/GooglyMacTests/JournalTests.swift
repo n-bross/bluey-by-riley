@@ -9,19 +9,19 @@ final class JournalTests: XCTestCase {
 
     func testGlancesDontSplitABlockAndShortBlocksDrop() {
         let blocks = JournalBuilder.blocks([
-            e(0, 600, "Xcode", "Notch.swift — Lotse"),
+            e(0, 600, "Xcode", "Notch.swift — Keramik"),
             e(10, 20, "Messages"),                         // a glance: ignored
-            e(10.5, 900, "Xcode", "Settings.swift — Lotse"),
+            e(10.5, 900, "Xcode", "Settings.swift — Keramik"),
             e(26, 60, "Safari", "Docs"),                   // too short for the timeline
             e(27, 1800, "Safari", "Hermes docs — Google Chrome"),
             e(60, 600, "loginwindow"),                     // not work
         ])
         XCTAssertEqual(blocks.map(\.app), ["Xcode", "Safari"])
         XCTAssertEqual(blocks[0].active, 1500)
-        XCTAssertEqual(blocks[0].titles.first, "Settings.swift — Lotse")
+        XCTAssertEqual(blocks[0].titles.first, "Settings.swift — Keramik")
         XCTAssertEqual(blocks[1].titles.first, "Hermes docs", "Trailing browser names are trimmed")
         XCTAssertEqual(JournalBuilder.clean("Report.docx — Microsoft Word", app: "Microsoft Word"), "Report.docx")
-        XCTAssertEqual(JournalBuilder.clean("Settings.swift — Lotse", app: "Xcode"), "Settings.swift — Lotse", "Project names stay")
+        XCTAssertEqual(JournalBuilder.clean("Settings.swift — Keramik", app: "Xcode"), "Settings.swift — Keramik", "Project names stay")
     }
 
     func testHoursInOneUnchangedWindowAreFlaggedIdle() {

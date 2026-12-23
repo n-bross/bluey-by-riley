@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Hub controls share Lotse's workspace palette in dark mode and adapt to the system in light mode.
+/// Hub controls share Keramik's workspace palette in dark mode and adapt to the system in light mode.
 enum T3 {
     private static func dynamic(_ light: UInt32, _ dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
         Color(UIColor { trait in
@@ -43,7 +43,7 @@ enum T3 {
     /// Pressed / active row background (T3's rgb(245 245 245 / 8%) in dark mode).
     static let rowActive = dynamic(0x000000, Palette.workspaceText, lightAlpha: 0.05, darkAlpha: 0.08)
 
-    /// Lotse's compact type scale for Hub content.
+    /// Keramik's compact type scale for Hub content.
     enum Size: CGFloat {
         case xs3 = 11, xs2 = 12, xs = 13, sm = 14, base = 16, lg = 18, xl = 21, xl2 = 26, xl3 = 30
         var lineHeight: CGFloat {

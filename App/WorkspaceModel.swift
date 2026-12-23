@@ -97,7 +97,7 @@ final class WorkspaceModel: ObservableObject {
     var onPomodoro: (() -> Void)?
     @Published var chatDrafts: [UUID?: WorkspaceChatDraft] = [:]
     @Published private(set) var connected = false
-    /// Lotse's screen-watching focus sessions, for statistics.
+    /// Keramik's screen-watching focus sessions, for statistics.
     @Published var focusHistory: [FocusSession] = []
     @Published var currentFocus: FocusSession?
     /// The live answer text while it streams, by message id.
@@ -110,9 +110,9 @@ final class WorkspaceModel: ObservableObject {
     var onChange: ((WorkspaceSnapshot) -> Void)?
     /// Called when a pomodoro phase runs out on this device.
     var onPhaseFinished: ((PomodoroState.Phase) -> Void)?
-    /// Starts/pauses/ends a Lotse focus session (screen checks on the Mac). Returns a message.
+    /// Starts/pauses/ends a Keramik focus session (screen checks on the Mac). Returns a message.
     var focusCommand: ((String, String, Double) async -> String)?
-    /// Starts a voice call with Lotse for a chat (iPhone only). Nil where calls aren't available.
+    /// Starts a voice call with Keramik for a chat (iPhone only). Nil where calls aren't available.
     var startCall: ((UUID?) -> Void)?
     #if os(macOS)
     @Published var selectedWorkspaceThread: UUID?
@@ -343,7 +343,7 @@ final class WorkspaceModel: ObservableObject {
     }
 
     func send(threadID: UUID?, text: String, attachments: [ChatAttachment], model: String, webSearch: Bool, hermesOptions: HermesChatOptions? = nil) async throws -> UUID {
-        guard let backend, backend.isConnected else { throw WorkspaceError("Lotse braucht den Mac zum Chatten. Verbinde dich mit deinem gekoppelten Mac.") }
+        guard let backend, backend.isConnected else { throw WorkspaceError("Keramik braucht den Mac zum Chatten. Verbinde dich mit deinem gekoppelten Mac.") }
         return try await backend.send(ChatRequest(threadID: threadID, text: text, attachments: attachments, model: model, webSearch: webSearch, hermesOptions: hermesOptions))
     }
 

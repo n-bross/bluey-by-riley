@@ -1,11 +1,11 @@
 ---
 name: bluey-hub
-description: "The user's notes and todos (Lotse Hub): read, add, edit, tick off or delete notes and todos; anything about 'my notes', 'my todos', 'my list', 'remind me to', 'note this down'. Also how to hand audio files (voice samples, text_to_speech output) to the user's Lotse chat as playable attachments."
+description: "The user's notes and todos (Keramik Hub): read, add, edit, tick off or delete notes and todos; anything about 'my notes', 'my todos', 'my list', 'remind me to', 'note this down'. Also how to hand audio files (voice samples, text_to_speech output) to the user's Keramik chat as playable attachments."
 ---
 
-# Lotse Hub: the user's notes and todos
+# Keramik Hub: the user's notes and todos
 
-The user keeps their **notes** and **todos** in Lotse Hub on this machine. The Lotse app on their iPhone and Mac
+The user keeps their **notes** and **todos** in Keramik Hub on this machine. The Keramik app on their iPhone and Mac
 shows the same data live, so whatever you change here appears there within seconds. Always use the
 `bluey-hub` command (it prints JSON), never edit the files by hand.
 
@@ -41,6 +41,6 @@ When you've changed something, say what in one short line ("Added 'Call the dent
 
 ## Audio for the user
 
-When you make an audio file the user should hear in Lotse (e.g. with `text_to_speech`), keep it in `~/artifacts`
-(or leave it in your audio cache) and put its absolute path on its own line as `MEDIA:/path`. The Lotse app shares
-it through Lotse Hub and shows a player; files elsewhere are refused. Never post links to files.
+When you make an audio file the user should hear in Keramik (e.g. with `text_to_speech`), keep it in `~/artifacts`
+(or leave it in your audio cache) and put its absolute path on its own line as `MEDIA:/path`. The Keramik app shares
+it through Keramik Hub and shows a player; files elsewhere are refused. Never post links to files.

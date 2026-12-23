@@ -53,7 +53,7 @@ final class TeamsMeetingDetector {
         dismiss()
         let pid = app.processIdentifier
         let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.title = "Lotse · Meetings"
+        panel.title = "Keramik · Meetings"
         panel.backgroundColor = NSColor(Theme.background)
         panel.level = .floating
         panel.isReleasedWhenClosed = false
@@ -61,7 +61,7 @@ final class TeamsMeetingDetector {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Teams-Meeting erkannt", systemImage: "video")
                     .font(.headline)
-                Text("Möchtest du dieses Meeting in Lotse aufzeichnen?")
+                Text("Möchtest du dieses Meeting in Keramik aufzeichnen?")
                     .foregroundStyle(.secondary)
                 HStack {
                     Spacer()

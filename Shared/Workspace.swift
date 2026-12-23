@@ -1,7 +1,7 @@
 import Foundation
 import CryptoKit
 
-// The Lotse workspace: todos, notes, chats and the pomodoro, shared by the Mac, the iPhone and the web app.
+// The Keramik workspace: todos, notes, chats and the pomodoro, shared by the Mac, the iPhone and the web app.
 // The Mac keeps the authoritative copy. Every item carries `updatedAt`; merging keeps the newest version
 // of each item (last writer wins), and deletions are tombstones so they sync too.
 
@@ -54,7 +54,7 @@ public struct NoteItem: Codable, Identifiable, Equatable, Sendable {
     public var deleted: Bool
     /// Optional vector handwriting / sketch attached directly to this note (Apple Notes style).
     public var drawing: InkDrawing?
-    /// Linked note ID in Lotse Hub (`~/bluey-hub/notes/<id>.md`), when synced.
+    /// Linked note ID in Keramik Hub (`~/bluey-hub/notes/<id>.md`), when synced.
     public var hubNoteID: String?
     /// Origin tag such as "huion-live", "huion-offline", or "screen-annotation".
     public var source: String?
@@ -104,7 +104,7 @@ public struct ChatAttachment: Codable, Identifiable, Equatable, Sendable {
     /// Small JPEG preview (base64) for images, so phones and the web can show it without the file.
     public var thumbnail: String?
     /// Where the bytes come from when the Mac doesn't have them yet. `nil`: uploaded to the Mac.
-    /// `.hermesHub`: an artifact Hermes shared through Lotse Hub, fetched with the hub's own authentication
+    /// `.hermesHub`: an artifact Hermes shared through Keramik Hub, fetched with the hub's own authentication
     /// under the same `id` (never a server path or a URL).
     public var origin: Origin?
 
@@ -215,7 +215,7 @@ public struct PomodoroSettings: Codable, Equatable, Sendable {
     public var shortBreakMinutes: Double = 5
     public var longBreakMinutes: Double = 15
     public var roundsPerLongBreak: Int = 4
-    /// Starts a Lotse focus session (screen checks on the Mac) with every focus phase.
+    /// Starts a Keramik focus session (screen checks on the Mac) with every focus phase.
     public var watchScreen: Bool = false
     public init() {}
     public init(from decoder: Decoder) throws {

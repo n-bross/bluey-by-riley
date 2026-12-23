@@ -24,7 +24,7 @@ private final class MacWorkspacePanels: ObservableObject {
     @Published var showHermesScreen = false
 }
 
-/// The Lotse app window on the Mac: the same screens as on the iPhone, with a sidebar.
+/// The Keramik app window on the Mac: the same screens as on the iPhone, with a sidebar.
 @MainActor
 final class WorkspaceWindow: NSObject, NSWindowDelegate {
     let model: WorkspaceModel
@@ -66,12 +66,14 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
     /// `inBack` keeps it behind your windows and leaves the keyboard alone (previews, tests).
     func show(tab: WorkspaceTab? = nil, inBack: Bool = CommandLine.arguments.contains("--in-back")) {
         if let tab { UserDefaults.standard.set(tab.rawValue, forKey: "workspaceTab") }
+        let first = window == nil
+        defer { if first { LaunchClock.mark("window open"); LaunchClock.afterFirstFrame { LaunchClock.mark("window drawn") } } }
         if window == nil {
             let root = MacWorkspaceRoot(model: model, panels: panels, phoneName: phoneName, openSettingsWindow: openSettingsWindow, openPomodoroSettings: openPomodoroSettings)
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-            window.title = "Lotse"
+            window.title = "Keramik"
             Self.integrateTitleBar(window)
             window.minSize = NSSize(width: 760, height: 520)
             window.contentViewController = NSHostingController(rootView: root)
@@ -110,7 +112,7 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false
         )
-        floating.title = "Lotse · Hermes Live"
+        floating.title = "Keramik · Hermes Live"
         floating.titleVisibility = .hidden
         floating.titlebarAppearsTransparent = true
         floating.backgroundColor = NSColor(Theme.panel)
@@ -237,9 +239,9 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         let settings = app.addItem(withTitle: "Einstellungen …", action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
         app.addItem(.separator())
-        app.addItem(withTitle: "Lotse ausblenden", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Keramik ausblenden", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(.separator())
-        app.addItem(withTitle: "Lotse beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Keramik beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = app
         let editItem = NSMenuItem(); main.addItem(editItem)
         let edit = NSMenu(title: "Bearbeiten")
@@ -296,7 +298,7 @@ private struct MacWorkspaceRoot: View {
 }
 
 /// `GooglyMac --workspace-preview [--data <folder>] [--in-back]`: the window and web app on port 4787+, nothing else
-/// (no phone server, cursor or hot keys), so it can run next to the real Lotse while developing. With `--in-back`
+/// (no phone server, cursor or hot keys), so it can run next to the real Keramik while developing. With `--in-back`
 /// it opens behind your windows and doesn't take the keyboard.
 @MainActor
 final class WorkspacePreview: NSObject, NSApplicationDelegate {
@@ -305,8 +307,9 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
     private var window: WorkspaceWindow!
     private var meetings: AnyObject?
     private var settingsWindow: SettingsWindowController?
+    private let robot = AvatarWindow()
 
-    /// Settings with throwaway focus history; nothing here talks to the real Lotse.
+    /// Settings with throwaway focus history; nothing here talks to the real Keramik.
     private func settings(in folder: URL) -> SettingsWindowController {
         if let settingsWindow { return settingsWindow }
         let focus = FocusCompanion(historyFile: folder.appendingPathComponent("focus-history.json"), settings: nil)
@@ -314,13 +317,14 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
         let tools = MacToolsController()
         tools.start()
         settingsModel.macTools = tools
-        settingsModel.tasks = TaskRouter(store: store, settings: UserDefaults(suiteName: "lotse-preview") ?? .standard, ask: { _, _ in "" })
+        settingsModel.tasks = TaskRouter(store: store, settings: UserDefaults(suiteName: "keramik-preview") ?? .standard, ask: { _, _ in "" })
         let controller = SettingsWindowController(model: settingsModel)
         settingsWindow = controller
         return controller
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        LaunchClock.mark("ready to start")
         Fonts.registerBundled()
         Settings.shared.appearance.apply()
         let args = CommandLine.arguments
@@ -329,13 +333,13 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
         store = WorkspaceStore(folder: folder)
         store.start()
         web = WebServer(store: store)
-        web.publishesPort = false  // the real Lotse owns web-port
+        web.publishesPort = false  // the real Keramik owns web-port
         web.start(port: 4787)
         window = WorkspaceWindow(store: store)
         window.keepsDockIcon = true
         if #available(macOS 15, *) {
             // Never the real archive: loading it rewrites interrupted recordings' mac-call.json, which could end a
-            // session the real Lotse is recording. A fixture copy can be passed with BLUEY_NOTES_DIR.
+            // session the real Keramik is recording. A fixture copy can be passed with BLUEY_NOTES_DIR.
             if (ProcessInfo.processInfo.environment["BLUEY_NOTES_DIR"] ?? "").isEmpty {
                 setenv("BLUEY_NOTES_DIR", folder.appendingPathComponent("Bluey Notes", isDirectory: true).path, 1)
             }
@@ -357,6 +361,14 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
                 fflush(stdout)
             }
             return
+        }
+        // `--robot <mood or reaction>` shows the desktop robot (from the app bundle, which holds his parts).
+        if let i = args.firstIndex(of: "--robot"), args.indices.contains(i + 1) {
+            let what = args[i + 1]
+            robot.show()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [robot] in
+                if KeramikTest.moods.contains(where: { $0.id == what }) { robot.test(mood: what) } else { robot.react(what) }
+            }
         }
         let tab = args.firstIndex(of: "--tab").flatMap { args.indices.contains($0 + 1) ? WorkspaceTab(rawValue: args[$0 + 1]) : nil }
         // `--select` opens the newest chat and note, so screenshots show content.

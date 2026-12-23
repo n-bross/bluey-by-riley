@@ -172,7 +172,7 @@ final class TaskRouterTests: XCTestCase {
     func testRealHermesSortsAndLearns() async throws {
         guard ProcessInfo.processInfo.environment["BLUEY_LIVE_TASKS"] == "1" else { throw XCTSkip("Set BLUEY_LIVE_TASKS=1 for the live test.") }
         let gateway = HermesGateway()
-        let session = "lotse-test-verteilen", skill = "lotse-test-verteilen"
+        let session = "keramik-test-verteilen", skill = "keramik-test-verteilen"
         let skillFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".hermes/skills/" + skill)
         defer { try? FileManager.default.removeItem(at: skillFolder) }
         func ask(_ request: String, _ instructions: String) async throws -> String {
@@ -255,9 +255,11 @@ final class TaskRouterTests: XCTestCase {
         await history.syncAll()
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(sent.first?["archived"] as? Bool, false)
+        XCTAssertEqual(sent.first?["pinned"] as? Bool, true, "Hermes' own clean-up leaves pinned chats alone")
         XCTAssertEqual(store.snapshot.threads.first?.title, "Tailscale auf dem VPS")
         store.rename(chat.id, to: "VPS")
         await history.syncAll()
+        XCTAssertEqual(sent.count, 2, "what is archived in Hermes later stays archived")
         XCTAssertEqual(sent.last?["title"] as? String, "VPS")
     }
 }

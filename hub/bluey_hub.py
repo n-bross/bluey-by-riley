@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lotse Hub: notes, todos and a Hermes gateway for the Lotse apps, without the laptop.
+"""Keramik Hub: notes, todos and a Hermes gateway for the Keramik apps, without the laptop.
 
 Runs next to Hermes Agent (e.g. on an always-on home server) and is reached over Tailscale.
 Python 3.9+ with optional viewer dependencies in screen/requirements.txt.
@@ -294,7 +294,7 @@ ARTIFACTS = HOME / "artifacts.json"
 ARTIFACT_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 ARTIFACT_TYPES = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav",
                   ".ogg": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac"}
-ARTIFACT_MAX_BYTES = 10 * 1024 * 1024  # what the Lotse apps accept for one attachment
+ARTIFACT_MAX_BYTES = 10 * 1024 * 1024  # what the Keramik apps accept for one attachment
 
 
 class ArtifactError(Exception):
@@ -448,7 +448,7 @@ def authorized(headers, cfg):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "LotseHub/" + VERSION
+    server_version = "KeramikHub/" + VERSION
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):  # quiet; no request bodies or keys in logs
@@ -623,7 +623,7 @@ def serve(host, port):
     with ThreadingHTTPServer(address, Handler) as httpd:
         httpd.daemon_threads = True
         httpd.cfg = cfg
-        print("Lotse Hub %s on http://%s:%d (data in %s)" % (VERSION, host, port, HOME), flush=True)
+        print("Keramik Hub %s on http://%s:%d (data in %s)" % (VERSION, host, port, HOME), flush=True)
         if not screen_enabled:
             httpd.serve_forever()
             return
@@ -641,7 +641,7 @@ def serve(host, port):
 # ---------------------------------------------------------------- CLI (for Hermes and you)
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="bluey-hub", description="Lotse's notes and todos.")
+    p = argparse.ArgumentParser(prog="bluey-hub", description="Keramik's notes and todos.")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve")
     s.add_argument("--host", default="127.0.0.1")
@@ -663,7 +663,7 @@ def main(argv=None):
         x = t.add_parser(name); x.add_argument("id")
     te = t.add_parser("edit"); te.add_argument("id"); te.add_argument("--title"); te.add_argument("--due"); te.add_argument("--list"); te.add_argument("--notes")
 
-    ar = sub.add_parser("artifact", help="share files Hermes made with the Lotse apps").add_subparsers(dest="action", required=True)
+    ar = sub.add_parser("artifact", help="share files Hermes made with the Keramik apps").add_subparsers(dest="action", required=True)
     ars = ar.add_parser("share"); ars.add_argument("path")
     ar.add_parser("list")
 

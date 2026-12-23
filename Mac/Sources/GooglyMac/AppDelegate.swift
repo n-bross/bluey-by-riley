@@ -89,11 +89,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let atLogin = LaunchClock.atLogin
+        LaunchClock.mark("ready to start")
         Fonts.registerBundled()
         Settings.shared.appearance.apply()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = MenuIcon.make()
-        statusItem.button?.toolTip = "Lotse"
+        statusItem.button?.toolTip = "Keramik"
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -105,7 +107,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if self.settings.notchMode { self.notch.face(face) }
         }
         overlay.onLook = { [weak self] point in self?.avatarWindow.look(at: point) }
-        if settings.showAvatarWindow { avatarWindow.show() }
         overlay.start()
         macTools.announce = { [weak self] text in self?.notch.announce(text) }
         showDemoBubbleIfAsked()
@@ -174,8 +175,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if ProcessInfo.processInfo.environment["GOOGLY_DEMO_SETTINGS"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSettings() }
         }
-        applyNotchMode()
         startWorkspace()
+        // You opened the app, so its window comes first; the notch, the robot and Codex follow once it's drawn.
+        if !atLogin { workspaceWindow.show() }
+        LaunchClock.afterFirstFrame { [weak self] in self?.startExtras() }
         if #available(macOS 15, *) {
             let detector = TeamsMeetingDetector()
             meetingDetector = detector
@@ -226,14 +229,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.start()
         host.onChange = { [weak self] in self?.refreshIcon() }
         codex.onEvent = { [weak self] event in self?.codexEvent(event) }
-        codex.warmUp()
 
         registerShortcuts()
-        if settings.hidden { applyHidden() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.updateNotchPresence() }
         }
+    }
+
+    /// Everything that isn't the window: the notch, the floating robot, the Huion tablet and Codex.
+    private func startExtras() {
+        applyNotchMode()
+        startHuion()
+        if settings.showAvatarWindow { avatarWindow.show() }
+        if settings.hidden { applyHidden() }
+        codex.warmUp()
+        LaunchClock.mark("everything running")
     }
 
     /// Tasks in the Mac's apps are offered in chats while computer control is on; switching it off stops a running one.
@@ -262,11 +273,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Todos, notes, chats and the pomodoro: shared with the phone, the web app and the Lotse window.
+    /// Todos, notes, chats and the pomodoro: shared with the phone, the web app and the Keramik window.
     private func startWorkspace() {
         workspace.chatContext = { [weak self] in
             guard let session = self?.focus.current, session.status != .ended else { return "" }
-            return "Laufende Lotse-Fokus-Session: \(session.task) (\(session.status.rawValue), noch \(Int(session.remaining / 60)) Min.)"
+            return "Laufende Keramik-Fokus-Session: \(session.task) (\(session.status.rawValue), noch \(Int(session.remaining / 60)) Min.)"
         }
         workspace.listen(snapshot: { [weak self] snapshot in
             self?.server.broadcast(Packet(command: "wsState", text: WorkspaceCoding.string(snapshot)))
@@ -315,13 +326,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         workspaceWindow.model.loadHermesModels = { [gateway = bridge.hermes] in try await gateway.modelCatalog() }
         workspaceWindow.model.currentFocus = focus.current
         workspaceWindow.model.focusHistory = focus.history
-        startHuion()
-        if CommandLine.arguments.contains("--window") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.workspaceWindow.show() }
-        }
     }
 
-    /// Connects the Huion Note X10 (USB + BLE), handwriting OCR, Lotse Hub sync, and the Screen Annotator.
+    /// Connects the Huion Note X10 (USB + BLE), handwriting OCR, Keramik Hub sync, and the Screen Annotator.
     private func startHuion() {
         let uiHuion = workspaceWindow.model.huion
         uiHuion.isAvailable = true
@@ -427,7 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             HuionArchive.save(drawing: drawing, namePrefix: name)?.svg
         }
 
-        // Offline BLE page import -> local archive + Lotse Note + background AI OCR + Lotse Hub sync.
+        // Offline BLE page import -> local archive + Keramik Note + background AI OCR + Keramik Hub sync.
         huion.onOfflinePageImported = { [weak self] pageIndex, drawing in
             guard let self else { return false }
             let archived = HuionArchive.save(drawing: drawing, namePrefix: "page-\(pageIndex + 1)")
@@ -439,7 +446,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             self.workspace.save()
 
-            // Run AI handwriting OCR + Lotse Hub sync asynchronously so transfer stays fast.
+            // Run AI handwriting OCR + Keramik Hub sync asynchronously so transfer stays fast.
             let ocrModel = self.workspace.snapshot.defaultModel ?? ChatEngine.fallbackModel
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -457,7 +464,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return archived != nil
         }
 
-        // Screen Annotator -> Lotse Chat, Hermes, Lotse Note, or automatic Meeting timeline snapshot.
+        // Screen Annotator -> Keramik Chat, Hermes, Keramik Note, or automatic Meeting timeline snapshot.
         screenAnnotator.onMeetingDrawingSnapshot = { [weak self] offset, drawing, png in
             guard let self, !drawing.isEmpty else { return }
             if #available(macOS 15, *), let meetings = self.meetings, meetings.recording {
@@ -478,7 +485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
-        screenAnnotator.onSendToLotse = { [weak self] png, prompt in
+        screenAnnotator.onSendToKeramik = { [weak self] png, prompt in
             guard let self else { return }
             do {
                 let att = try self.workspace.storeAttachment(png, name: "bildschirm-markierung.png", mime: "image/png")
@@ -545,7 +552,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Lotse cheers when a pomodoro phase ends and, if asked, watches the screen during focus phases.
+    /// Keramik cheers when a pomodoro phase ends and, if asked, watches the screen during focus phases.
     private func pomodoroChanged(from old: PomodoroState?, to new: PomodoroState?) {
         guard let new else { return }
         copyWorkspaceLengthsToRhythm(new.settings)
@@ -574,7 +581,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // One Pomodoro rhythm everywhere: Settings ▸ Fokus, the Pomodoro tab (Mac, iPhone, web),
-    // the notch and Lotse's focus breaks all use the same lengths. These two keep them in step.
+    // the notch and Keramik's focus breaks all use the same lengths. These two keep them in step.
 
     private func copyRhythmToWorkspace(_ r: PomodoroRhythm) {
         var state = workspace.snapshot.pomodoro ?? PomodoroState()
@@ -602,7 +609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         focus.setPomodoro(r)
     }
 
-    /// "Lotse schaut mit" belongs to the Pomodoro tab's state; Settings ▸ Fokus shows it too.
+    /// "Keramik schaut mit" belongs to the Pomodoro tab's state; Settings ▸ Fokus shows it too.
     private var pomodoroWatchesScreen: Bool {
         get { workspace.snapshot.pomodoro?.settings.watchScreen ?? false }
         set {
@@ -619,7 +626,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openWorkspace() { workspaceWindow.show() }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        // Old links to the removed control window open the Lotse window, which has everything it had.
+        // Old links to the removed control window open the Keramik window, which has everything it had.
         if urls.contains(where: { $0.scheme == "bluey-control" && $0.host == "open" }) {
             workspaceWindow.show()
         }
@@ -687,7 +694,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
         panel.prompt = "Hinzufügen"
-        panel.message = "Ordner, in denen Codex arbeiten darf, wenn du Lotse fragst"
+        panel.message = "Ordner, in denen Codex arbeiten darf, wenn du Keramik fragst"
         guard panel.runModal() == .OK else { return }
         CodexProjects.added = CodexProjects.added + panel.urls.map(\.path).filter { !CodexProjects.added.contains($0) }
     }
@@ -736,7 +743,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func perform(_ action: ShortcutAction) {
         switch action {
         case .talk: break
-        case .typeToLotse: typeToLotse()
+        case .typeToKeramik: typeToKeramik()
         case .newTask: newTask()
         case .hide: toggleHidden()
         case .wake: toggleAwake()
@@ -885,9 +892,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The task list with the cursor in its field: write it down, Hermes does the rest.
     @objc private func newTask() { workspaceWindow.writeTask() }
 
-    @objc private func typeToLotse() {
+    @objc private func typeToKeramik() {
         if settings.hidden { toggleHidden() }
-        // Without the notch (mode off or eyes off) typing goes to the chat in the Lotse window.
+        // Without the notch (mode off or eyes off) typing goes to the chat in the Keramik window.
         if settings.notchMode, notch.openForTyping() { return }
         workspaceWindow.show(tab: .chat)
     }
@@ -918,7 +925,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshIcon()
     }
 
-    /// On launch, asks for whatever he still needs (so Lotse shows up in those Settings lists),
+    /// On launch, asks for whatever he still needs (so Keramik shows up in those Settings lists),
     /// and keeps a small status file so it's easy to check what's allowed.
     private func checkPermissions() {
         guard ProcessInfo.processInfo.environment["GOOGLY_DEMO_OUT"] == nil else { return }
@@ -938,7 +945,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer.fire()
     }
 
-    /// Meetings are a section of the Lotse window; the separate window is only a pop-out from there.
+    /// Meetings are a section of the Keramik window; the separate window is only a pop-out from there.
     @objc func openMeetings() {
         guard #available(macOS 15, *), meetings != nil else { return }
         workspaceWindow.show(tab: .meetings)
@@ -984,7 +991,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func editPersonality() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Lotses Persönlichkeit"
+        alert.messageText = "Keramiks Persönlichkeit"
         alert.informativeText = "Beschreib, wer er ist und wie er redet. Wie er auf deinen Bildschirm schaut und zeigt, bleibt fest eingebaut."
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 480, height: 220))
         scroll.hasVerticalScroller = true
@@ -1032,13 +1039,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Where he is.
         let phones = server.phoneNames
-        let where_ = phones.isEmpty ? (settings.notchMode ? "Lotse ist in der Notch" : "Wartet auf das iPhone …")
+        let where_ = phones.isEmpty ? (settings.notchMode ? "Keramik ist in der Notch" : "Wartet auf das iPhone …")
                                     : "iPhone verbunden: \(phones.joined(separator: ", "))"
-        let status = NSMenuItem(title: settings.hidden ? "Lotse ist ausgeblendet" : where_, action: nil, keyEquivalent: "")
+        let status = NSMenuItem(title: settings.hidden ? "Keramik ist ausgeblendet" : where_, action: nil, keyEquivalent: "")
         status.isEnabled = false
         menu.addItem(status)
         menu.addItem(.separator())
-        let open = NSMenuItem(title: "Lotse öffnen…", action: #selector(openWorkspace), keyEquivalent: "o")
+        let open = NSMenuItem(title: "Keramik öffnen…", action: #selector(openWorkspace), keyEquivalent: "o")
         open.keyEquivalentModifierMask = [.control, .option]
         open.target = self
         menu.addItem(open)
@@ -1063,7 +1070,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         // Talking to him.
-        menu.addItem(shortcutItem("Lotse schreiben …", #selector(typeToLotse), .typeToLotse))
+        menu.addItem(shortcutItem("Keramik schreiben …", #selector(typeToKeramik), .typeToKeramik))
         menu.addItem(shortcutItem("Neue Aufgabe …", #selector(newTask), .newTask))
         let listening = phones.isEmpty ? notch.isListening : host.awake
         let wake = shortcutItem(listening ? "Zuhören beenden" : "Zuhören starten", #selector(toggleAwake), .wake)
@@ -1119,7 +1126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         // Control.
-        menu.addItem(shortcutItem(settings.hidden ? "Lotse einblenden" : "Lotse ausblenden", #selector(toggleHidden), .hide))
+        menu.addItem(shortcutItem(settings.hidden ? "Keramik einblenden" : "Keramik ausblenden", #selector(toggleHidden), .hide))
         menu.addItem(shortcutItem("Aktionen stoppen", #selector(stopActions), .stop))
         // Developer tool: only shown while ⌥ is held when the menu opens.
         if NSEvent.modifierFlags.contains(.option) {
@@ -1130,7 +1137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let prefs = NSMenuItem(title: "Einstellungen …", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
-        menu.addItem(NSMenuItem(title: "Lotse beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Keramik beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     private func avatarTestMenu() -> NSMenuItem {
@@ -1238,12 +1245,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-/// The app's mark for the menu bar, tinted by macOS like every other icon there.
+/// Keramik's face for the menu bar, tinted by macOS like every other icon there.
 enum MenuIcon {
     static func make() -> NSImage {
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
-        let image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: "Lotse")?.withSymbolConfiguration(config) ?? NSImage()
+        let image = NSImage(size: NSSize(width: 19, height: 14), flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.addPath(RobotMark().path(in: rect).cgPath)
+            context.fillPath(using: .evenOdd)
+            return true
+        }
         image.isTemplate = true
+        image.accessibilityDescription = "Keramik"
         return image
     }
 }

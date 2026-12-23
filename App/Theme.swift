@@ -3,7 +3,7 @@ import SwiftUI
 import GooglyShared
 #endif
 
-/// The app's mark: a path that forks. Everything you hand it gets sent the right way. Pulses while it's working.
+/// The app's mark: Keramik's face. Pulses while it's working.
 struct AppMark: View {
     var size: CGFloat = 32
     var busy = false
@@ -13,10 +13,9 @@ struct AppMark: View {
             .fill(Theme.accent)
             .frame(width: size, height: size)
             .overlay {
-                Image(systemName: "arrow.triangle.branch")
-                    .font(.system(size: size * 0.52, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .symbolEffect(.pulse, options: .repeating, isActive: busy)
+                RobotMark().fill(.white, style: RobotMark.style)
+                    .padding(size * 0.15)
+                    .phaseAnimator(busy ? [1, 0.45] : [1]) { mark, opacity in mark.opacity(opacity) } animation: { _ in .easeInOut(duration: 0.7) }
             }
             .accessibilityHidden(true)
     }

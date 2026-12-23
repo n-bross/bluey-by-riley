@@ -62,7 +62,7 @@ final class Settings {
         set { defaults.set(newValue, forKey: "computerControl"); onChange?() }
     }
 
-    /// Lotse lives in the MacBook's notch and works without the phone (voice and focus run on the Mac).
+    /// Keramik lives in the MacBook's notch and works without the phone (voice and focus run on the Mac).
     var notchMode: Bool {
         get { defaults.object(forKey: "notchMode") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "notchMode"); onChange?() }
@@ -87,7 +87,7 @@ final class Settings {
         set { defaults.set(newValue, forKey: "journalToHermes"); onChange?() }
     }
 
-    /// From this hour, today's journal goes to Hermes (finished days go the next time Lotse runs).
+    /// From this hour, today's journal goes to Hermes (finished days go the next time Keramik runs).
     var journalHour: Int {
         get { defaults.object(forKey: "journalHour") as? Int ?? 18 }
         set { defaults.set(min(23, max(0, newValue)), forKey: "journalHour"); onChange?() }
@@ -99,7 +99,7 @@ final class Settings {
         set { defaults.set(newValue, forKey: "hidden"); onChange?() }
     }
 
-    /// Shows the user's Keramik avatar in a small floating window.
+    /// Shows the robot in a small floating window.
     var showAvatarWindow: Bool {
         get { defaults.object(forKey: "showAvatarWindow") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "showAvatarWindow"); onChange?() }

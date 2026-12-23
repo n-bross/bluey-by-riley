@@ -105,7 +105,7 @@ struct StatsTab: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionLabel("Insgesamt")
             row("Pomodoros", "\(stats.totalPomodoros)")
-            row("Lotse-Fokus-Sessions (7 Tage)", "\(stats.focusSessions)")
+            row("Keramik-Fokus-Sessions (7 Tage)", "\(stats.focusSessions)")
             row("Notizen", "\(stats.notes)")
             row("Chats", "\(stats.chats)")
         }

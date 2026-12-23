@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Where the Lotse Hub is (e.g. https://shipyard-1.your-tailnet.ts.net:8790). Through `tailscale serve` the
+/// Where the Keramik Hub is (e.g. https://shipyard-1.your-tailnet.ts.net:8790). Through `tailscale serve` the
 /// Mac's Tailscale login is enough; a key is optional.
 enum HubSettings {
     static var url: String {
@@ -36,7 +36,7 @@ enum HubNotesAPI {
         case notSetUp, failed(String)
         var errorDescription: String? {
             switch self {
-            case .notSetUp: return "Add your Lotse Hub address in Settings ▸ Hermes."
+            case .notSetUp: return "Add your Keramik Hub address in Settings ▸ Hermes."
             case .failed(let why): return why
             }
         }
@@ -161,7 +161,7 @@ final class QuickNotesModel: ObservableObject {
 }
 
 /// Raycast-style quick notes: a floating window that stays above everything, toggled by a shortcut.
-/// Notes live in the Lotse Hub, so they're the same on the phone and for Hermes.
+/// Notes live in the Keramik Hub, so they're the same on the phone and for Hermes.
 @MainActor
 final class QuickNotesWindow {
     let model = QuickNotesModel()

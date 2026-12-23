@@ -208,7 +208,7 @@ struct AudioAttachmentPlayer: View {
         if case .ready = state { return }
         state = .loading
         guard let data = await fetch(), !data.isEmpty else {
-            state = .failed("Audio nicht verfügbar. Ist der Mac bzw. Lotse Hub erreichbar?")
+            state = .failed("Audio nicht verfügbar. Ist der Mac bzw. Keramik Hub erreichbar?")
             return
         }
         guard let probe = try? AVAudioPlayer(data: data) else {

@@ -15,7 +15,7 @@ struct PairingView: View {
                 Text("Verbinde deinen Mac")
                     .font(.fredoka(32))
                     .foregroundStyle(Color(hex: 0xF4F1FA))
-                Text("Öffne auf dem Mac das Lotse-Menü und wähle „iPhone koppeln (QR)“. Einmal scannen reicht, danach verbinden sich beide im selben WLAN von selbst.")
+                Text("Öffne auf dem Mac das Keramik-Menü und wähle „iPhone koppeln (QR)“. Einmal scannen reicht, danach verbinden sich beide im selben WLAN von selbst.")
                     .font(.plexSans(16))
                     .foregroundStyle(Color(hex: Palette.inkSoft))
                     .frame(maxWidth: 380, alignment: .leading)

@@ -1,6 +1,6 @@
 # Aufgaben aus dem Gespräch
 
-Lotse findet Aufgaben im Transkript selbst und fragt nach: **Ja** setzt sie auf die Liste, **Nein** lehnt sie ab. Abgelehnte
+Keramik findet Aufgaben im Transkript selbst und fragt nach: **Ja** setzt sie auf die Liste, **Nein** lehnt sie ab. Abgelehnte
 kommen nicht wieder und lassen sich unten unter „… abgelehnt“ zurückholen. Ein Klick auf das Zitat zeigt die Stelle im Transkript.
 
 Mit **Ja** steht die Aufgabe auch unter Aufgaben. Dort und im Meeting siehst du dasselbe: wer sie macht, warum, und „Los“
@@ -13,7 +13,7 @@ Mit **Ja** steht die Aufgabe auch unter Aufgaben. Dort und im Meeting siehst du 
 - **„Im ganzen Gespräch suchen“** geht noch einmal über alles, auch über deine Notizen. Das ist der Weg für ältere Meetings:
   Sie nur zu öffnen schickt nichts ab.
 
-## Was Lotse damit macht
+## Was Keramik damit macht
 
 - Der Text geht an die Standard-KI aus Einstellungen ▸ Hermes, KI & MCP. Abschalten: Einstellungen ▸ Meetings & Transkription ▸ Aufgaben.
 - Vorschläge zählen nicht als Aufgaben: Sie fehlen in Exporten, T3 Code und der Meetings-API, bis du Ja sagst.

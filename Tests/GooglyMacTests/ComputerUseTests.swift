@@ -108,7 +108,7 @@ final class ComputerUseTests: XCTestCase {
         XCTAssertEqual(store.snapshot.defaultModel, before)
         try store.send(ChatRequest(threadID: chat, text: "Und nochmal", model: "computer"))
         _ = await store.answer(in: chat)
-        XCTAssertEqual(heard, ["|Rechne", "Nutzer: Rechne\nLotse: Fertig.|Und nochmal"])
+        XCTAssertEqual(heard, ["|Rechne", "Nutzer: Rechne\nKeramik: Fertig.|Und nochmal"])
         store.computer = nil
         XCTAssertFalse(store.snapshot.models.contains(.computer))
         XCTAssertThrowsError(try store.send(ChatRequest(threadID: chat, text: "Noch was", model: "computer")))

@@ -139,7 +139,7 @@ struct TabHeader<Chips: View>: View {
                 Text("Suche deinen Mac…")
             } else if busy {
                 AppMark(size: 16, busy: true)
-                Text("Lotse schreibt…")
+                Text("Keramik schreibt…")
             } else {
                 Circle().fill(Theme.green).frame(width: 7, height: 7)
                 Text(connectionName ?? "Verbunden")

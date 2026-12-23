@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Lotse's own app screen: start or end a session, see past sessions and their transcripts, and settings.
+/// Keramik's own app screen: start or end a session, see past sessions and their transcripts, and settings.
 /// Opened from the faint button in the top-right corner of his face.
-struct LotseAppView: View {
+struct KeramikAppView: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var live: LiveVoice
     @ObservedObject var link: MacLink
@@ -68,7 +68,7 @@ struct LotseAppView: View {
                 HStack(spacing: 12) {
                     AppMark(size: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Lotse")
+                        Text("Keramik")
                             .font(.fredoka(28))
                             .foregroundStyle(.white)
                         HStack(spacing: 6) {
@@ -113,8 +113,8 @@ struct LotseAppView: View {
                 .opacity(!link.connected && live.state == .asleep ? 0.5 : 1)
 
                 Text(live.state == .asleep
-                     ? "Lotse hört während der Session zu. Halte sein Gesicht zum Fragen gedrückt und lass es für die Antwort los."
-                     : "Lotse hört zu. Halte sein Gesicht zum Fragen gedrückt. Timer und Aufgaben findest du unter Fokus-Sessions.")
+                     ? "Keramik hört während der Session zu. Halte sein Gesicht zum Fragen gedrückt und lass es für die Antwort los."
+                     : "Keramik hört zu. Halte sein Gesicht zum Fragen gedrückt. Timer und Aufgaben findest du unter Fokus-Sessions.")
                     .font(.plexSans(12))
                     .foregroundStyle(Theme.soft)
 
@@ -203,7 +203,7 @@ struct LotseAppView: View {
                     Text("Noch keine Gespräche")
                         .font(.fredoka(18))
                         .foregroundStyle(.white)
-                    Text("Hier erscheinen deine Transkripte und Lotses Antworten.")
+                    Text("Hier erscheinen deine Transkripte und Keramiks Antworten.")
                         .font(.plexSans(13))
                         .foregroundStyle(Theme.soft)
                 }
@@ -228,7 +228,7 @@ struct LotseAppView: View {
 }
 
 private struct SessionRow: View {
-    let session: LotseSession
+    let session: KeramikSession
     let live: Bool
 
     var body: some View {
@@ -279,18 +279,18 @@ struct SessionDetailView: View {
     @State private var copied = false
 
     /// A prompt for an agent on the Mac that points it at this session's notes files.
-    private func copyPrompt(_ session: LotseSession) {
+    private func copyPrompt(_ session: KeramikSession) {
         let path = session.notesPath.map { p -> String in
             // Show the Mac path with ~ for the home folder.
             if let range = p.range(of: "/Documents/") { return "~" + p[range.lowerBound...] }
             return p
         } ?? "the notes folder in ~/Documents (the folder starting \(session.started.formatted(.iso8601.year().month().day())))"
         let prompt = """
-        I recorded a meeting with my Lotse app on \(session.started.formatted(date: .complete, time: .shortened)). \
+        I recorded a meeting with my Keramik app on \(session.started.formatted(date: .complete, time: .shortened)). \
         The notes are on my Mac in \(path)
 
         - notes.md: the full transcript with timestamps and speaker labels (A, B, … per five-minute chunk), plus \
-        my questions to Lotse, its replies and research reports. Start here.
+        my questions to Keramik, its replies and research reports. Start here.
         - session.json: the same data, structured.
         - audio/: the original recording in five-minute chunks.
 
@@ -305,7 +305,7 @@ struct SessionDetailView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
     }
 
-    private var session: LotseSession? { store.sessions.first { $0.id == id } }
+    private var session: KeramikSession? { store.sessions.first { $0.id == id } }
 
     var body: some View {
         VStack(spacing: 0) {

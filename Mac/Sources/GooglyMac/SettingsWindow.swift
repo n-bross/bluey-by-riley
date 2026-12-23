@@ -23,7 +23,7 @@ final class SettingsModel: ObservableObject {
     var servicesChanged: () -> Void = {}
     var openNotesFolder: () -> Void = {}
     var macTools: MacToolsController?
-    /// "Lotse schaut mit" lives on the shared Pomodoro state; the app wires it in.
+    /// "Keramik schaut mit" lives on the shared Pomodoro state; the app wires it in.
     var pomodoroWatchesScreen: (get: () -> Bool, set: (Bool) -> Void) = ({ false }, { _ in })
 
     @Published var section: SettingsSection = SettingsSection.demo ?? .general
@@ -114,7 +114,7 @@ final class SettingsWindowController {
         if window == nil {
             let hosting = NSHostingController(rootView: SettingsView(model: model))
             let window = NSWindow(contentViewController: hosting)
-            window.title = "Lotse · Einstellungen"
+            window.title = "Keramik · Einstellungen"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             WorkspaceWindow.integrateTitleBar(window)
             window.setContentSize(NSSize(width: 880, height: 660))
@@ -143,7 +143,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: return "Allgemein"
-        case .notch: return "Notch & Avatar"
+        case .notch: return "Notch & Roboter"
         case .meetings: return "Meetings & Transkription"
         case .notes: return "Notizen & Sync"
         case .ai: return "Hermes, KI & MCP"
@@ -156,11 +156,11 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .general: return "Aussehen, Mauszeiger, Computersteuerung und Persönlichkeit."
-        case .notch: return "Wie Lotse in der Notch und auf dem Bildschirm erscheint."
+        case .notch: return "Wie Keramik in der Notch und auf dem Bildschirm erscheint."
         case .meetings: return "Aufnahme, Audio-Sicherung und welche Engine transkribiert."
-        case .notes: return "Lotse Hub, Tagesjournal und Notizordner."
+        case .notes: return "Keramik Hub, Tagesjournal und Notizordner."
         case .ai: return "Hermes, Sprachdienste, KI-Modelle, Schlüssel und der Meetings-MCP-Server."
-        case .focus: return "Ein Pomodoro-Rhythmus für den Pomodoro-Tab, die Notch und Lotses Fokus-Sessions."
+        case .focus: return "Ein Pomodoro-Rhythmus für den Pomodoro-Tab, die Notch und Keramiks Fokus-Sessions."
         case .macTools: return "Mikrofon und Teams per Kurzbefehl stummschalten."
         case .shortcuts: return "Globale Tastenkürzel und die Kopplung mit dem iPhone."
         }
@@ -222,7 +222,7 @@ struct SettingsView: View {
             if let tools = model.macTools {
                 MacToolsPane(tools: tools, openShortcuts: { model.section = .shortcuts })
             } else {
-                Form { Text("Mac-Tools sind nur in der Lotse-App verfügbar.").foregroundStyle(.secondary) }
+                Form { Text("Mac-Tools sind nur in der Keramik-App verfügbar.").foregroundStyle(.secondary) }
             }
         case .shortcuts: ShortcutsPane(model: model)
         }
@@ -280,7 +280,7 @@ private struct GeneralPane: View {
                 Toggle("Mauszeiger anzeigen", isOn: model.bind({ s.showCursor }, { s.showCursor = $0 }))
             }
             Section {
-                Toggle("Lotse darf auf Anfrage klicken, tippen und Apps öffnen", isOn: model.bind({ s.computerControl }, { s.computerControl = $0; model.computerControlChanged() }))
+                Toggle("Keramik darf auf Anfrage klicken, tippen und Apps öffnen", isOn: model.bind({ s.computerControl }, { s.computerControl = $0; model.computerControlChanged() }))
                 if s.computerControl && !ComputerControl.isTrusted {
                     HStack {
                         Label("Bedienungshilfen müssen freigegeben sein", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -300,7 +300,7 @@ private struct GeneralPane: View {
                     }
                 }
             } header: { Text("Computersteuerung") } footer: {
-                Text("Schalte im Chat „Am Mac“ ein oder sag es Lotse: Er arbeitet dann mit CuaDriver und deinem ChatGPT-Abo in deinen Apps, ohne Maus und Fenster zu übernehmen. Was er dort liest, geht an OpenAI. Passwort-Apps, Terminals und Systemeinstellungen sind gesperrt. \(ShortcutStore.get(.stop)?.display ?? "„Aktionen stoppen“ im Menü") stoppt sofort.")
+                Text("Schalte im Chat „Am Mac“ ein oder sag es Keramik: Er arbeitet dann mit CuaDriver und deinem ChatGPT-Abo in deinen Apps, ohne Maus und Fenster zu übernehmen. Was er dort liest, geht an OpenAI. Passwort-Apps, Terminals und Systemeinstellungen sind gesperrt. \(ShortcutStore.get(.stop)?.display ?? "„Aktionen stoppen“ im Menü") stoppt sofort.")
                     .settingsFootnote()
             }
             Section("Persönlichkeit") {
@@ -313,25 +313,21 @@ private struct GeneralPane: View {
 private struct NotchPane: View {
     @ObservedObject var model: SettingsModel
     private var s: Settings { model.settings }
-    @AppStorage(AvatarStyle.defaultsKey) private var avatar = AvatarStyle.keramik3D
 
     var body: some View {
         Form {
             Section {
-                Toggle("Lotse in der Notch (auch ohne iPhone)", isOn: model.bind({ s.notchMode }, { s.notchMode = $0; model.applyNotchMode() }))
+                Toggle("Keramik in der Notch (auch ohne iPhone)", isOn: model.bind({ s.notchMode }, { s.notchMode = $0; model.applyNotchMode() }))
                 Toggle(isOn: model.bind({ s.showNotchEyes }, { s.showNotchEyes = $0; model.applyNotchEyes() })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Notch-Augen anzeigen")
-                        Text("Aus entfernt das Overlay ganz und stoppt seine Timer. Lotse bleibt über Menü und Kurzbefehle erreichbar.")
+                        Text("Aus entfernt das Overlay ganz und stoppt seine Timer. Keramik bleibt über Menü und Kurzbefehle erreichbar.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             } header: { Text("Notch") }
-            Section("Avatar") {
-                Picker("Avatar", selection: $avatar) {
-                    ForEach(AvatarStyle.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                Toggle("Schwebendes Avatarfenster", isOn: model.bind({ s.showAvatarWindow }, { s.showAvatarWindow = $0; model.setAvatarWindow($0) }))
+            Section("Roboter") {
+                Toggle("Keramik auf dem Schreibtisch zeigen", isOn: model.bind({ s.showAvatarWindow }, { s.showAvatarWindow = $0; model.setAvatarWindow($0) }))
                 Toggle("Augen folgen dem Mauszeiger im Leerlauf", isOn: model.bind({ s.followMouse }, { s.followMouse = $0 }))
             }
         }
@@ -380,7 +376,7 @@ private struct ShortcutsPane: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if !model.shortcutNote.isEmpty { Text(model.shortcutNote).foregroundStyle(.secondary) }
-                    Text("Klicke einen Kurzbefehl an und drücke die neue Tastenkombination. Kurzbefehle funktionieren auch, wenn Lotse im Hintergrund ist.")
+                    Text("Klicke einen Kurzbefehl an und drücke die neue Tastenkombination. Kurzbefehle funktionieren auch, wenn Keramik im Hintergrund ist.")
                         .foregroundStyle(.secondary)
                     Button("Standardeinstellungen wiederherstellen", action: model.resetShortcuts)
                 }
@@ -409,13 +405,13 @@ private struct FocusPane: View {
                     HStack { Text("Lange Pause nach"); Spacer(); Text("\(p.roundsBeforeLongBreak) Runden").monospacedDigit().foregroundStyle(.secondary) }
                 }
             } header: { Text("Rhythmus") } footer: {
-                Text("Gilt überall: im Pomodoro-Tab auf Mac, iPhone und im Web, in der Notch und für Lotses Fokus-Sessions.")
+                Text("Gilt überall: im Pomodoro-Tab auf Mac, iPhone und im Web, in der Notch und für Keramiks Fokus-Sessions.")
                     .settingsFootnote()
             }
             Section {
-                Toggle("Lotse schaut im Pomodoro-Tab mit", isOn: model.bind(model.pomodoroWatchesScreen.get, model.pomodoroWatchesScreen.set))
+                Toggle("Keramik schaut im Pomodoro-Tab mit", isOn: model.bind(model.pomodoroWatchesScreen.get, model.pomodoroWatchesScreen.set))
             } header: { Text("Pomodoro-Tab") } footer: {
-                Text("Jede Fokusrunde startet eine Lotse-Fokus-Session: Der Mac prüft den Bildschirm und stupst dich an, wenn du abschweifst.")
+                Text("Jede Fokusrunde startet eine Keramik-Fokus-Session: Der Mac prüft den Bildschirm und stupst dich an, wenn du abschweifst.")
                     .settingsFootnote()
             }
             Section {
@@ -424,8 +420,8 @@ private struct FocusPane: View {
                     Toggle("Pausen automatisch starten", isOn: model.bind({ p.autoStartBreaks }, { var s = p; s.autoStartBreaks = $0; model.setPomodoro(s) }))
                     Toggle("Nächste Runde automatisch starten", isOn: model.bind({ p.autoStartFocus }, { var s = p; s.autoStartFocus = $0; model.setPomodoro(s) }))
                 }
-            } header: { Text("Lotses Fokus-Sessions") } footer: {
-                Text(p.enabled ? "Bei manueller Fortsetzung fragt Lotse nach der Pause, bevor er den Bildschirm wieder prüft."
+            } header: { Text("Keramiks Fokus-Sessions") } footer: {
+                Text(p.enabled ? "Bei manueller Fortsetzung fragt Keramik nach der Pause, bevor er den Bildschirm wieder prüft."
                                : "Aus: Eine Fokus-Session endet einfach nach Ablauf der Zeit.")
                     .settingsFootnote()
             }
@@ -508,7 +504,7 @@ private struct MinuteRow: View {
     }
 }
 
-/// What Lotse writes down about your day, and what goes to Hermes.
+/// What Keramik writes down about your day, and what goes to Hermes.
 private struct JournalSections: View {
     @ObservedObject var model: SettingsModel
     private var s: Settings { model.settings }
@@ -520,7 +516,7 @@ private struct JournalSections: View {
                     Image(systemName: "book.closed").font(.title2).foregroundStyle(Theme.accentLight)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Tagesjournal").font(.headline)
-                        Text("Übersicht deiner Arbeit aus ActivityWatch, Fokus-Sessions und Hermes-Aufträgen. Frag Lotse „Was habe ich heute gemacht?“")
+                        Text("Übersicht deiner Arbeit aus ActivityWatch, Fokus-Sessions und Hermes-Aufträgen. Frag Keramik „Was habe ich heute gemacht?“")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -554,7 +550,7 @@ private struct JournalSections: View {
             } header: {
                 Text("Journal an Hermes")
             } footer: {
-                Text("Hermes erhält pro Tag eine eigene Session, um Fragen zu deiner Arbeit beantworten zu können. Hat der Mac einen Tag verpasst, sendet Lotse das Journal beim nächsten Start. Dazu gehören Fenstertitel. Sie bleiben zwischen Lotse, deinen Journaldateien und Hermes.")
+                Text("Hermes erhält pro Tag eine eigene Session, um Fragen zu deiner Arbeit beantworten zu können. Hat der Mac einen Tag verpasst, sendet Keramik das Journal beim nächsten Start. Dazu gehören Fenstertitel. Sie bleiben zwischen Keramik, deinen Journaldateien und Hermes.")
                     .settingsFootnote()
             }
         }
@@ -573,8 +569,8 @@ private struct HubSection: View {
                 Spacer()
             }
             if !model.hubNote.isEmpty { Text(model.hubNote).font(.caption).foregroundStyle(.secondary) }
-        } header: { Text("Lotse Hub") } footer: {
-            Text("Der Lotse Hub läuft auf demselben Server wie Hermes. So sind Notizen, Aufgaben und Chats auch ohne Mac erreichbar. Über Tailscale reicht dein Login. Das iPhone erhält die Adresse beim Verbinden.")
+        } header: { Text("Keramik Hub") } footer: {
+            Text("Der Keramik Hub läuft auf demselben Server wie Hermes. So sind Notizen, Aufgaben und Chats auch ohne Mac erreichbar. Über Tailscale reicht dein Login. Das iPhone erhält die Adresse beim Verbinden.")
                 .settingsFootnote()
         }
     }
@@ -834,7 +830,7 @@ private struct MeetingsPane: View {
                         Circle().fill(TypeWhisper.isInstalled ? (TypeWhisper.isAppRunning ? Theme.green : Theme.yellow) : Theme.red)
                             .frame(width: 8, height: 8)
                         Text(!TypeWhisper.isInstalled ? "Nicht installiert (Befehl „typewhisper“ fehlt)"
-                             : (TypeWhisper.isAppRunning ? "App läuft" : "App läuft nicht – Lotse startet sie bei Bedarf"))
+                             : (TypeWhisper.isAppRunning ? "App läuft" : "App läuft nicht – Keramik startet sie bei Bedarf"))
                         Spacer()
                         Button("Prüfen") {
                             Task {
@@ -925,14 +921,14 @@ private struct MCPSection: View {
                 Text(model.mcpNote).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
         } header: { Text("Meetings-MCP-Server") } footer: {
-            Text("Nur lesend. Liest das Live-Transkript über Lotses lokale API und gespeicherte Meetings auch, wenn Lotse nicht läuft. Einrichtung für Hermes und T3 Code: docs/mcp-meetings.md.")
+            Text("Nur lesend. Liest das Live-Transkript über Keramiks lokale API und gespeicherte Meetings auch, wenn Keramik nicht läuft. Einrichtung für Hermes und T3 Code: docs/mcp-meetings.md.")
                 .settingsFootnote()
         }
     }
 
     private func copy(claude: Bool) {
         guard let bundled = Bundle.main.url(forResource: "bluey_meetings_mcp", withExtension: "py", subdirectory: "mcp") else {
-            model.mcpNote = "Das Skript liegt nicht im App-Bundle. Baue Lotse mit scripts/build-mac.sh."
+            model.mcpNote = "Das Skript liegt nicht im App-Bundle. Baue Keramik mit scripts/build-mac.sh."
             return
         }
         let target = Self.installedScript

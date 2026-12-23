@@ -1,4 +1,4 @@
-"""Lotse viewer for Hermes' Bot Desktop RFB bridge and control lease."""
+"""Keramik viewer for Hermes' Bot Desktop RFB bridge and control lease."""
 import asyncio
 import hashlib
 import json
@@ -162,7 +162,7 @@ def create_app(legacy_port, cfg, authorized):
 
     async def viewer_page(request):
         if not authorized(request.headers, cfg):
-            raise web.HTTPUnauthorized(text="Connect to Lotse Hub to open the Hermes screen.")
+            raise web.HTTPUnauthorized(text="Connect to Keramik Hub to open the Hermes screen.")
         now = time.monotonic()
         for ticket in list(tickets):
             if tickets[ticket] <= now:
@@ -222,7 +222,7 @@ def create_app(legacy_port, cfg, authorized):
                     await result.write(chunk)
                 return result
         except ClientError as error:
-            raise web.HTTPBadGateway(text="Lotse Hub is unavailable.") from error
+            raise web.HTTPBadGateway(text="Keramik Hub is unavailable.") from error
 
     app.router.add_get("/screen", viewer_page)
     app.router.add_get("/screen/ws", viewer_socket)

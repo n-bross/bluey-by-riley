@@ -1,7 +1,7 @@
-# Lotse: ein ruhiges Farb- und Namenssystem
+# Keramik: ein ruhiges Farb- und Namenssystem
 
 Vorbild für Aufbau und Ruhe ist T3 Code: eine Seitenleiste, neutrale Flächen, eine blaue Hauptaktion, Haarlinien
-statt Kästen, Aktionen erst unter dem Mauszeiger. Eigene Marke bleibt Lotse selbst (Zeichen mit der Weggabelung, Name, Ton).
+statt Kästen, Aktionen erst unter dem Mauszeiger. Eigene Marke bleibt Keramik selbst (Zeichen mit der Weggabelung, Name, Ton).
 
 ## Aufbau (Mac)
 
@@ -9,10 +9,10 @@ statt Kästen, Aktionen erst unter dem Mauszeiger. Eigene Marke bleibt Lotse sel
   offenen Bereich (Chats, Notizen oder Meetings). Unten Einstellungen, Statistik und die Verbindung.
 - **Ein Kopfbalken** pro Bereich, 52 pt hoch, auf Höhe der Ampelknöpfe (`WorkspacePaneHeader`): links „Bereich / Titel“,
   rechts die Aktionen. Der Inhalt darunter ist höchstens 736 pt breit und mittig.
-- **Kein zweites Seitenmenü** in den Bereichen. Nur Meetings hat rechts eine Spalte für Aufgaben und „Lotse fragen“.
+- **Kein zweites Seitenmenü** in den Bereichen. Nur Meetings hat rechts eine Spalte für Aufgaben und „Keramik fragen“.
 - **Spalten lassen sich ziehen** (`ColumnDivider.swift`): die Seitenleiste von 224 bis 420 pt, die Aufgabenspalte von 280 bis 560 pt.
   Doppelklick auf die Linie setzt die Breite zurück. Der Mitte bleiben immer mindestens 480 pt.
-- **Vorschläge sind gestrichelt.** Was Lotse selbst gefunden hat, steht erst nach einem Ja als Aufgabe mit fester Linie da;
+- **Vorschläge sind gestrichelt.** Was Keramik selbst gefunden hat, steht erst nach einem Ja als Aufgabe mit fester Linie da;
   höchstens drei auf einmal.
 - ⌘N Neu, ⌘F Suchen, ⌘B Seitenleiste, ⌘1 bis ⌘7 Bereiche, ⌘, Einstellungen.
 
@@ -44,4 +44,4 @@ Fredoka. Überschriften klein und mittelfett, keine Großbuchstaben-Labels, Mono
 
 Die Oberfläche ist Deutsch, die Bereiche heißen überall gleich: Chats, Aufgaben, Notizen, Meetings, Pomodoro, Statistik.
 
-Leerzustände: pro Bildschirm ein Lotse. Ist eine Liste leer, zeigt sie eine Textzeile und der Inhalt den Leerzustand.
+Leerzustände: pro Bildschirm ein Keramik. Ist eine Liste leer, zeigt sie eine Textzeile und der Inhalt den Leerzustand.

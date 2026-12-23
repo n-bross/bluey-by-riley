@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the read-only Lotse Meetings MCP server."""
+"""Unit tests for the read-only Keramik Meetings MCP server."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def get_closed_localhost_port() -> int:
         return int(sock.getsockname()[1])
 
 
-class _FakeLotseState:
+class _FakeKeramikState:
     def __init__(self, expected_token: str) -> None:
         self.expected_token = expected_token
         self.requests: List[Dict[str, Any]] = []
@@ -94,7 +94,7 @@ class _FakeLotseState:
         ]
 
 
-def _make_handler(state: _FakeLotseState):
+def _make_handler(state: _FakeKeramikState):
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
             return  # Keep test output clean
@@ -209,10 +209,10 @@ def _make_handler(state: _FakeLotseState):
     return Handler
 
 
-class TestLotseHTTPMode(unittest.TestCase):
+class TestKeramikHTTPMode(unittest.TestCase):
     def setUp(self) -> None:
         self.token = "secret-test-token-1234567890abcdef"
-        self.state = _FakeLotseState(self.token)
+        self.state = _FakeKeramikState(self.token)
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(self.state))
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(
@@ -338,7 +338,7 @@ class TestLotseHTTPMode(unittest.TestCase):
         self.assertNotIn(self.token, text)
 
 
-class TestLotseFileFallback(unittest.TestCase):
+class TestKeramikFileFallback(unittest.TestCase):
     def setUp(self) -> None:
         self.tmpdir = tempfile.TemporaryDirectory()
         self.notes_dir = Path(self.tmpdir.name)
@@ -762,8 +762,8 @@ class TestTokenNeverLeaves(unittest.TestCase):
                 self.end_headers()
 
         _, redirect_port = self._serve(Redirector)
-        client = mcp.LotseHTTPClient(base_url=f"http://127.0.0.1:{redirect_port}", token="tok-123")
-        with self.assertRaises(mcp.LotseAPIError):
+        client = mcp.KeramikHTTPClient(base_url=f"http://127.0.0.1:{redirect_port}", token="tok-123")
+        with self.assertRaises(mcp.KeramikAPIError):
             client.get_json("/api/meetings")
         self.assertEqual(seen, [])
 
@@ -776,8 +776,8 @@ class TestTokenNeverLeaves(unittest.TestCase):
                 os.environ["BLUEY_TOKEN"] = old
 
     def test_token_refused_over_plain_http_to_remote(self) -> None:
-        client = mcp.LotseHTTPClient(base_url="http://bluey.example.com", token="tok-123")
-        with self.assertRaises(mcp.LotseUnreachableError):
+        client = mcp.KeramikHTTPClient(base_url="http://bluey.example.com", token="tok-123")
+        with self.assertRaises(mcp.KeramikUnreachableError):
             client.get_json("/api/meetings")
 
 

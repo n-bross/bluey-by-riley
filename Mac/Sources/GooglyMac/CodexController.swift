@@ -2,7 +2,7 @@ import AppKit
 
 /// Runs Codex jobs for him: one `codex app-server` process (JSON-RPC over stdio), signed in with your
 /// ChatGPT account, with full access and no approvals (Riley's call; codex_stop and ⌃⌥S are the brakes).
-/// Every thread lives in ~/Documents/Lotse (one "Lotse" project in the Codex app). He starts threads, sends follow-ups, stops them, and passes Codex's
+/// Every thread lives in ~/Documents/Keramik (one "Keramik" project in the Codex app). He starts threads, sends follow-ups, stops them, and passes Codex's
 /// approval requests to you. Finished jobs and approvals come out through `onEvent`.
 @MainActor
 final class CodexController {
@@ -112,7 +112,7 @@ final class CodexController {
         buffer = Data()
         loaded = []
         let ready = Task { @MainActor in
-            _ = try await self.request("initialize", ["clientInfo": ["name": "bluey", "title": "Lotse", "version": "1.0"]])
+            _ = try await self.request("initialize", ["clientInfo": ["name": "bluey", "title": "Keramik", "version": "1.0"]])
             self.notify("initialized")
         }
         self.ready = ready
@@ -270,7 +270,7 @@ final class CodexController {
             respond(id, result: allowsComputerStep(params) ? ["action": "accept", "content": [:] as [String: Any]] : ["action": "decline"])
         default:
             // Questions and sign-in prompts we can't answer by voice: say no so Codex carries on.
-            respond(id, error: "Lotse can't answer \(method).")
+            respond(id, error: "Keramik can't answer \(method).")
         }
     }
 
@@ -420,14 +420,14 @@ final class CodexController {
         Task { try? await ensureRunning() }
     }
 
-    /// Starts a job in ~/Documents/Lotse and returns right away (Codex takes a while to spin up); problems
+    /// Starts a job in ~/Documents/Keramik and returns right away (Codex takes a while to spin up); problems
     /// arrive through `onEvent`. A named project is passed to Codex as the repo to work on.
     func start(project query: String?, prompt: String) -> String {
         let prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else { return "What should Codex do?" }
         guard Self.isInstalled else { return CodexError.notInstalled.localizedDescription }
         var full = prompt
-        var name = "Lotse"
+        var name = "Keramik"
         if let query, !query.trimmingCharacters(in: .whitespaces).isEmpty {
             switch CodexProjects.resolve(query) {
             case .one(let project):
@@ -436,7 +436,7 @@ final class CodexController {
             case .many(let names):
                 return "Several projects match \"\(query)\": \(names.prefix(6).joined(separator: ", ")). Ask the user which one in one short line."
             case .none:
-                return "No project called \"\(query)\". Projects: \(CodexProjects.all().map(\.name).prefix(20).joined(separator: ", ")). Ask which one, or leave the project out to work in the Lotse folder."
+                return "No project called \"\(query)\". Projects: \(CodexProjects.all().map(\.name).prefix(20).joined(separator: ", ")). Ask which one, or leave the project out to work in the Keramik folder."
             }
         }
         Task { @MainActor in
@@ -629,16 +629,16 @@ enum CodexProjects {
         return name?.isEmpty == false ? name : nil
     }
 
-    /// ~/Documents/Lotse: where every thread he starts lives. Made (as a git repo) on first use and added to
+    /// ~/Documents/Keramik: where every thread he starts lives. Made (as a git repo) on first use and added to
     /// the Codex app's sidebar so his chats show up together.
     static func jobsFolder() throws -> URL {
         let fm = FileManager.default
-        let folder = fm.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Lotse", isDirectory: true)
+        let folder = fm.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Keramik", isDirectory: true)
         if !fm.fileExists(atPath: folder.appendingPathComponent(".git").path) {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             let readme = folder.appendingPathComponent("README.md")
             if !fm.fileExists(atPath: readme.path) {
-                try "# Lotse\n\nCodex jobs started by Lotse run from here.\n"
+                try "# Keramik\n\nCodex jobs started by Keramik run from here.\n"
                     .write(to: readme, atomically: true, encoding: .utf8)
             }
             let git = Process()
@@ -699,7 +699,7 @@ enum CodexLine {
             guard let text = try? await LLMService.complete(
                 prompt: note, instructions: instructions,
                 provider: Settings.shared.llmProvider,
-                hermesSession: "lotse-codex-line", timeout: 20
+                hermesSession: "keramik-codex-line", timeout: 20
             ) else { return nil }
             let clean = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"")))
             return clean.isEmpty ? nil : clean

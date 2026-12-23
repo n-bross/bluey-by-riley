@@ -173,7 +173,7 @@ enum AIServices {
     static var missingFocusMessage: String {
         switch effectiveFocusLLM {
         case .hermes:
-            return "Verbinde Hermes in den Lotse-Einstellungen (oder wähle einen anderen KI-Service unter Services)."
+            return "Verbinde Hermes in den Keramik-Einstellungen (oder wähle einen anderen KI-Service unter Services)."
         case .openAICompatible:
             return "Trage Base-URL und API-Key für deinen KI-Service unter Einstellungen → Services ein."
         case .openai:
@@ -397,7 +397,7 @@ enum TranscriptionService {
             SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
         }
         guard status == .authorized else {
-            throw Failure.message("Erlaube Lotse die Spracherkennung unter Systemeinstellungen → Datenschutz & Sicherheit → Spracherkennung.")
+            throw Failure.message("Erlaube Keramik die Spracherkennung unter Systemeinstellungen → Datenschutz & Sicherheit → Spracherkennung.")
         }
         let locale = language.isEmpty ? Locale.current : Locale(identifier: language)
         guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(),
@@ -633,7 +633,7 @@ enum LLMService {
         images: [(mime: String, data: Data)] = [],
         provider: LLMProvider? = nil,
         modelOverride: String? = nil,
-        hermesSession: String = "lotse-helper",
+        hermesSession: String = "keramik-helper",
         timeout: Double = 90
     ) async throws -> String {
         let active = provider ?? Settings.shared.llmProvider
@@ -716,7 +716,7 @@ enum LLMService {
         }
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if url.host?.contains("openrouter.ai") == true {
-            req.setValue("Lotse", forHTTPHeaderField: "X-Title")
+            req.setValue("Keramik", forHTTPHeaderField: "X-Title")
         }
         var body: [String: Any] = [
             "model": model,
@@ -778,7 +778,7 @@ enum LLMService {
         }
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if url.host?.contains("openrouter.ai") == true {
-            req.setValue("Lotse", forHTTPHeaderField: "X-Title")
+            req.setValue("Keramik", forHTTPHeaderField: "X-Title")
         }
         req.httpBody = try JSONSerialization.data(withJSONObject: [
             "model": model,

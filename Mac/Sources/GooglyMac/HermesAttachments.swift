@@ -1,20 +1,20 @@
 import Foundation
 import GooglyShared
 
-/// Files Hermes made on its server, fetched through Lotse Hub's artifact API (`POST /artifacts`, `GET /artifacts/{id}`)
+/// Files Hermes made on its server, fetched through Keramik Hub's artifact API (`POST /artifacts`, `GET /artifacts/{id}`)
 /// with the hub's usual authentication: Tailscale identity, or the hub key as a bearer header. Never in a URL.
 struct HubArtifactsAPI {
     enum Failure: LocalizedError, Equatable {
         case notSetUp, unauthorized, forbidden(String), missing, unsupported(String), unreachable, failed(Int, String)
         var errorDescription: String? {
             switch self {
-            case .notSetUp: return "Lotse Hub ist nicht eingerichtet (Einstellungen ▸ Hermes)."
-            case .unauthorized: return "Lotse Hub hat den Zugriff abgelehnt (keine Berechtigung)."
-            case .forbidden(let why): return "Diese Datei gibt Lotse Hub nicht frei: \(why)"
+            case .notSetUp: return "Keramik Hub ist nicht eingerichtet (Einstellungen ▸ Hermes)."
+            case .unauthorized: return "Keramik Hub hat den Zugriff abgelehnt (keine Berechtigung)."
+            case .forbidden(let why): return "Diese Datei gibt Keramik Hub nicht frei: \(why)"
             case .missing: return "Die Audiodatei gibt es auf dem Hermes-Server nicht mehr."
             case .unsupported(let why): return "Diese Datei kann nicht übernommen werden: \(why)"
-            case .unreachable: return "Lotse Hub ist gerade nicht erreichbar."
-            case .failed(let code, let why): return "Lotse Hub antwortete \(code): \(why.prefix(160))"
+            case .unreachable: return "Keramik Hub ist gerade nicht erreichbar."
+            case .failed(let code, let why): return "Keramik Hub antwortete \(code): \(why.prefix(160))"
             }
         }
     }

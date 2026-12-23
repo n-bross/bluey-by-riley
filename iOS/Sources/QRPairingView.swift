@@ -8,10 +8,10 @@ struct QRPairingView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack { Text("Mac koppeln").font(.fredoka(24)); Spacer(); Button("Fertig") { dismiss() } }
-            Text("Öffne auf dem Mac das Lotse-Menü und wähle „iPhone koppeln (QR)“. Scanne dann den Code. Beide Geräte müssen im selben Netzwerk sein.")
+            Text("Öffne auf dem Mac das Keramik-Menü und wähle „iPhone koppeln (QR)“. Scanne dann den Code. Beide Geräte müssen im selben Netzwerk sein.")
                 .font(.plexSans(14))
             QRScanner { text in
-                guard let record = PairingRecord.parse(text) else { error = "Das ist kein Kopplungscode für Lotse."; return }
+                guard let record = PairingRecord.parse(text) else { error = "Das ist kein Kopplungscode für Keramik."; return }
                 if link.pair(record) { dismiss() } else { error = "Die Kopplung konnte nicht sicher gespeichert werden. Versuche es erneut." }
             } failure: { error = $0 }
             if !error.isEmpty { Text(error).font(.plexSans(13)).foregroundStyle(.orange) }
@@ -41,7 +41,7 @@ private final class ScannerController: UIViewController, AVCaptureMetadataOutput
         AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
             DispatchQueue.main.async {
                 guard let self, !self.stopped else { return }
-                guard granted else { self.failure?("Erlaube Lotse in den iPhone-Einstellungen den Kamerazugriff, um den Kopplungscode zu scannen."); return }
+                guard granted else { self.failure?("Erlaube Keramik in den iPhone-Einstellungen den Kamerazugriff, um den Kopplungscode zu scannen."); return }
                 self.configure()
             }
         }

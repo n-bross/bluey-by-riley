@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import GooglyShared
 
-/// Lotse without the phone: he sits in the MacBook's notch. Collapsed, his little face peeks out to the left
+/// Keramik without the phone: he sits in the MacBook's notch. Collapsed, his little face peeks out to the left
 /// of the notch (eyes on your mouse) and the right side shows what's going on (focus countdown, listening,
 /// Hermes waiting). Hover and it drops open: type or talk to him, start focus, see Hermes.
 /// Voice runs right here on the Mac with the same Realtime session the phone uses; his tools run locally.
@@ -38,7 +38,7 @@ final class NotchModel: ObservableObject {
     /// Eyes shut for a moment (set by NotchController's blink timer).
     @Published var blink = false
 
-    /// Another app already sits in the notch, so Lotse sits beside it instead of over it.
+    /// Another app already sits in the notch, so Keramik sits beside it instead of over it.
     var sharesNotch: Bool { islandWidth > notchWidth + 4 }
 
     /// Width of each wing beside the notch: room for the face, wider while a timer shows.
@@ -314,7 +314,7 @@ final class NotchController {
             self.host.handle(Packet(command: "realtimeToken")) { reply in done(reply.text) }
         }
         voice.runVoiceTurn = { [weak self] audioWAV, text, done in
-            guard let self else { done(VoiceTurnReply(reply: "Lotse closed.")); return }
+            guard let self else { done(VoiceTurnReply(reply: "Keramik closed.")); return }
             self.host.handle(Packet(command: "voiceTurn", audio: audioWAV?.base64EncodedString(), text: text)) { reply in
                 if let raw = reply.text, let data = raw.data(using: .utf8),
                    let parsed = try? JSONDecoder().decode(VoiceTurnReply.self, from: data) {
@@ -325,7 +325,7 @@ final class NotchController {
             }
         }
         voice.runTool = { [weak self] name, arguments, done in
-            guard let self else { done("Lotse closed.", nil); return }
+            guard let self else { done("Keramik closed.", nil); return }
             self.host.handle(Packet(command: "tool", tool: name, text: arguments)) { reply in
                 done(reply.text ?? "No result.", reply.image)
             }
@@ -493,7 +493,7 @@ final class NotchController {
         guard let panel, panel.isVisible, let (screen, notch) = screenGeometry() else { return }
         scanIsland(notch: notch, screen: screen)
         let mouse = NSEvent.mouseLocation
-        // Only Lotse's own wings count, so the notch (or another app's island) stays clickable.
+        // Only Keramik's own wings count, so the notch (or another app's island) stays clickable.
         let half = model.islandWidth / 2
         let leftWing = CGRect(x: notch.midX - half - model.sideWidth, y: notch.minY, width: model.sideWidth, height: notch.height)
         let rightWing = CGRect(x: notch.midX + half, y: notch.minY, width: model.sideWidth, height: notch.height)
@@ -810,7 +810,7 @@ struct NotchView: View {
             }
             ForEach(model.hermesWaiting.prefix(1), id: \.prompt.id) { item in hermesCard(item.run, item.prompt) }
             HStack(spacing: 8) {
-                TextField("Frag Lotse etwas oder gib eine Aufgabe …", text: $model.draft)
+                TextField("Frag Keramik etwas oder gib eine Aufgabe …", text: $model.draft)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .padding(.horizontal, 12).padding(.vertical, 8)

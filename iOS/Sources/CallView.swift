@@ -2,7 +2,7 @@ import SwiftUI
 import ReplayKit
 import ActivityKit
 
-/// The call screen: Lotse big in the middle, what he says, and glass buttons for mute, screen sharing and hanging up.
+/// The call screen: Keramik big in the middle, what he says, and glass buttons for mute, screen sharing and hanging up.
 struct CallView: View {
     @ObservedObject var call: CallSession
     var close: () -> Void
@@ -38,7 +38,7 @@ struct CallView: View {
                 AppMark(size: 132, busy: mood == .thinking)
                     .scaleEffect(1 + call.level * 0.08)
                     .animation(.easeOut(duration: 0.12), value: call.level)
-                Text("Lotse").font(.fredoka(34)).foregroundStyle(.white)
+                Text("Keramik").font(.fredoka(34)).foregroundStyle(.white)
                 HStack(spacing: 8) {
                     if call.sharing {
                         Image(systemName: "record.circle").foregroundStyle(Theme.red)
@@ -81,7 +81,7 @@ struct CallView: View {
                 Spacer()
 
                 if call.isActive, !call.sharing {
-                    Text("Tipp auf „Teilen“ und wähle Lotse. Dann kannst du in jede App wechseln und ihm zeigen, was du meinst.")
+                    Text("Tipp auf „Teilen“ und wähle Keramik. Dann kannst du in jede App wechseln und ihm zeigen, was du meinst.")
                         .font(.plexSans(12)).foregroundStyle(Theme.soft).multilineTextAlignment(.center).padding(.horizontal, 34)
                 }
                 controls
@@ -134,11 +134,11 @@ struct CallView: View {
     }
 }
 
-/// The system screen-broadcast button, preset to Lotse's extension (iOS always asks to confirm).
+/// The system screen-broadcast button, preset to Keramik's extension (iOS always asks to confirm).
 struct BroadcastPicker: UIViewRepresentable {
     func makeUIView(context: Context) -> RPSystemBroadcastPickerView {
         let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 74, height: 74))
-        picker.preferredExtension = Bundle.main.object(forInfoDictionaryKey: "LotseBroadcastExtension") as? String
+        picker.preferredExtension = Bundle.main.object(forInfoDictionaryKey: "KeramikBroadcastExtension") as? String
         picker.showsMicrophoneButton = false
         for case let button as UIButton in picker.subviews {
             button.frame = picker.bounds
@@ -151,30 +151,30 @@ struct BroadcastPicker: UIViewRepresentable {
     }
 }
 
-/// The Live Activity: "Lotse fragen" when you leave the app, the call's status while one runs.
+/// The Live Activity: "Keramik fragen" when you leave the app, the call's status while one runs.
 @MainActor
-enum LotseLiveActivity {
+enum KeramikLiveActivity {
     static var enabled: Bool {
         get { UserDefaults.standard.object(forKey: "liveActivity") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "liveActivity"); if !newValue { endAll() } }
     }
 
-    private static var current: Activity<LotseCallAttributes>? { Activity<LotseCallAttributes>.activities.first }
+    private static var current: Activity<KeramikCallAttributes>? { Activity<KeramikCallAttributes>.activities.first }
 
     /// Shows or updates the activity.
-    static func show(_ state: LotseCallAttributes.ContentState) {
+    static func show(_ state: KeramikCallAttributes.ContentState) {
         guard enabled, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let content = ActivityContent(state: state, staleDate: nil)
         if let current {
             Task { await current.update(content) }
         } else {
-            _ = try? Activity.request(attributes: LotseCallAttributes(), content: content, pushType: nil)
+            _ = try? Activity.request(attributes: KeramikCallAttributes(), content: content, pushType: nil)
         }
     }
 
     static func update(from call: CallSession) {
         guard current != nil || call.isActive else { return }
-        let phase: LotseCallAttributes.ContentState.Phase = {
+        let phase: KeramikCallAttributes.ContentState.Phase = {
             switch call.phase {
             case .idle: return .ready
             case .connecting: return .connecting
@@ -185,12 +185,12 @@ enum LotseLiveActivity {
             }
         }()
         let caption = String(call.caption.suffix(120))
-        show(LotseCallAttributes.ContentState(phase: phase, callStarted: call.isActive ? call.startedAt : nil,
+        show(KeramikCallAttributes.ContentState(phase: phase, callStarted: call.isActive ? call.startedAt : nil,
                                               sharingScreen: call.sharing, caption: call.isActive ? caption : ""))
     }
 
     static func endAll() {
-        for activity in Activity<LotseCallAttributes>.activities {
+        for activity in Activity<KeramikCallAttributes>.activities {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
     }

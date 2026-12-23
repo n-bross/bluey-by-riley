@@ -32,7 +32,7 @@ struct HubTodo: Codable, Identifiable, Equatable {
     }
 }
 
-/// A Hermes conversation (any surface: this app, Lotse, Discord, the CLI…).
+/// A Hermes conversation (any surface: this app, Keramik, Discord, the CLI…).
 struct HermesSession: Identifiable, Equatable {
     var id: String
     var title: String
@@ -57,9 +57,9 @@ struct HermesSession: Identifiable, Equatable {
         self.pinned = json["pinned"] as? Bool ?? false
     }
 
-    /// Chats started from this app or Lotse can be continued here; other surfaces (Discord…) are read-only.
+    /// Chats started from this app or Keramik can be continued here; other surfaces (Discord…) are read-only.
     var writable: Bool { source == "api_server" }
-    var isJournal: Bool { id.hasPrefix("lotse-journal-") || id.hasPrefix("bluey-journal-") }
+    var isJournal: Bool { ["keramik-journal-", "lotse-journal-", "bluey-journal-"].contains { id.hasPrefix($0) } }
 }
 
 struct HermesMessage: Identifiable, Equatable {
@@ -73,7 +73,7 @@ struct HermesMessage: Identifiable, Equatable {
     init?(_ json: [String: Any]) {
         guard let roleText = json["role"] as? String, let role = Role(rawValue: roleText) else { return nil }
         if json["display_kind"] as? String == "internal_notification", role == .user {
-            // Lotse's own probe/background prompts: still the user's words, keep them.
+            // Keramik's own probe/background prompts: still the user's words, keep them.
         }
         let content = json["content"] as? String ?? ""
         let tool = json["tool_name"] as? String
@@ -343,10 +343,10 @@ final class HubClient: ObservableObject {
     /// Starts a Hermes run in a thread. Returns the run id.
     func send(_ text: String, session sessionID: String, options: HermesChatOptions = HermesChatOptions()) async throws -> String {
         let instructions = """
-        The user is writing from the Lotse app on their iPhone (a chat like T3 Code's, with their notes and todos). \
-        Answer in Markdown, concise. Their notes and todos live in Lotse Hub: use the `bluey-hub` command \
+        The user is writing from the Keramik app on their iPhone (a chat like T3 Code's, with their notes and todos). \
+        Answer in Markdown, concise. Their notes and todos live in Keramik Hub: use the `bluey-hub` command \
         (see the bluey-hub skill) to read or change them when asked. To give the user an audio file, keep it in \
-        ~/artifacts (or your audio cache) and put its absolute path on its own line as MEDIA:/path; Lotse shows a player.
+        ~/artifacts (or your audio cache) and put its absolute path on its own line as MEDIA:/path; Keramik shows a player.
         """
         var body = options.requestFields
         body["input"] = text

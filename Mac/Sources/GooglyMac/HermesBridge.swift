@@ -40,7 +40,7 @@ final class HermesBridge: NSObject {
             return self.focus.history + (self.focus.current.map { [$0] } ?? [])
         }
         host.journal = { [weak self] day, from, to in
-            guard let self else { return "Lotse is closing." }
+            guard let self else { return "Keramik is closing." }
             guard let date = ActivityJournal.resolveDay(day) else { return "I couldn't tell which day that is. Use today, yesterday, a weekday or YYYY-MM-DD." }
             do { return try await self.journal.markdown(for: date, from: from, to: to) }
             catch { return "ActivityWatch isn't running on the Mac, so I can't see that. (\(error.localizedDescription))" }
@@ -55,7 +55,7 @@ final class HermesBridge: NSObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        // Lotse's own presence heartbeat (reliable active time), every 30 seconds.
+        // Keramik's own presence heartbeat (reliable active time), every 30 seconds.
         let presence = Timer(timeInterval: 30, repeats: true) { _ in Task { await ActivityWatch.presenceHeartbeat() } }
         RunLoop.main.add(presence, forMode: .common)
         presenceTimer = presence
@@ -167,7 +167,7 @@ final class HermesBridge: NSObject {
             lines.append("Meeting notes & transcripts folder: \(AppFolders.shown(MeetingNotes.root))/.")
         }
         lines.append("Daily journals of what the user worked on (timeline, focus sessions, apps): \(AppFolders.shown(ActivityJournal.folder))/YYYY-MM-DD.md (today's is refreshed every 10 minutes).")
-        lines.append("Full focus history (JSON): ~/Library/Application Support/Googly/focus-history.json. ActivityWatch API: http://localhost:5600/api/0/ (bucket \(ActivityWatch.focusBucket) holds Lotse's focus sessions).")
+        lines.append("Full focus history (JSON): ~/Library/Application Support/Googly/focus-history.json. ActivityWatch API: http://localhost:5600/api/0/ (bucket \(ActivityWatch.focusBucket) holds Keramik's focus sessions).")
         return lines.joined(separator: "\n")
     }
 
@@ -305,7 +305,7 @@ final class HermesBridge: NSObject {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Hermes verbinden"
-        alert.informativeText = "Lotse spricht mit dem API-Server von Hermes. Schalte ihn mit `hermes config set API_SERVER_ENABLED true` und `hermes config set API_SERVER_KEY <Geheimnis>` ein, starte das Gateway neu und füge denselben Schlüssel hier ein. Er bleibt auf diesem Mac."
+        alert.informativeText = "Keramik spricht mit dem API-Server von Hermes. Schalte ihn mit `hermes config set API_SERVER_ENABLED true` und `hermes config set API_SERVER_KEY <Geheimnis>` ein, starte das Gateway neu und füge denselben Schlüssel hier ein. Er bleibt auf diesem Mac."
         let url = NSTextField(frame: NSRect(x: 0, y: 30, width: 360, height: 24))
         url.stringValue = HermesGateway.config()?.url.absoluteString ?? "http://127.0.0.1:8642"
         let key = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
@@ -353,7 +353,7 @@ enum HermesProbe {
         await gateway.refresh()
         guard gateway.available else { print("Hermes: \(gateway.problem ?? "unavailable")"); return 1 }
         print("Hermes: connected. Sending: \(prompt)")
-        gateway.context = { "Probe from Lotse's --hermes-test; no user is watching." }
+        gateway.context = { "Probe from Keramik's --hermes-test; no user is watching." }
         let started = await gateway.send(prompt)
         var run = started
         let deadline = Date().addingTimeInterval(180)

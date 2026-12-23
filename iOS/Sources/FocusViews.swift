@@ -93,9 +93,9 @@ struct FocusFaceHUD: View {
     }
     private var voiceStatus: String {
         switch live.state {
-        case .asleep: return "Halte Lotse zum Sprechen"
+        case .asleep: return "Halte Keramik zum Sprechen"
         case .waking: return "Sprache verbindet"
-        case .listening: return "Hört zu. Halte Lotse zum Fragen"
+        case .listening: return "Hört zu. Halte Keramik zum Fragen"
         case .asking: return "Nimmt deine Frage auf"
         case .thinking: return "Denkt nach"
         case .speaking: return "Antwortet"
@@ -104,7 +104,7 @@ struct FocusFaceHUD: View {
     private var status: String {
         guard link.connected else { return "Koppel deinen Mac, um gemeinsam zu fokussieren" }
         if let rest = focus.rest { return "\(rest.title) · stand up, stretch, look away from the screen" }
-        guard let session = focus.current, session.status != .ended else { return "Halte Lotse und sag eine Aufgabe" }
+        guard let session = focus.current, session.status != .ended else { return "Halte Keramik und sag eine Aufgabe" }
         guard focus.fresh else { return "Verbindung weg · die Prüfung pausiert" }
         if session.status == .paused { return "Pausiert" }
         guard let check = session.checks.last(where: { $0.activity != .paused }) else { return "Gemeinsam im Fokus" }
@@ -157,7 +157,7 @@ struct FocusDashboard: View {
                         }.buttonStyle(.bordered).disabled(!link.connected || !focus.fresh)
                     } else {
                         Text("Gemeinsam geht Fokus leichter.").font(.fredoka(26))
-                        Text("Halte Lotse und sag, woran du arbeitest, oder schreib es hier.").font(.plexSans(14))
+                        Text("Halte Keramik und sag, woran du arbeitest, oder schreib es hier.").font(.plexSans(14))
                         TextField("Woran arbeiten wir?", text: $task).textFieldStyle(.roundedBorder)
                             .accessibilityIdentifier("focusTask")
                         Stepper("\(Int(minutes)) Minuten", value: $minutes, in: 1...240, step: 5)
@@ -170,7 +170,7 @@ struct FocusDashboard: View {
                     if let rest = focus.rest {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("\(rest.title) · \(FocusSession.clock(rest.remaining))").font(.fredoka(24)).foregroundStyle(Color(hex: 0x5BE49B))
-                            Text("Steh auf, beweg dich, trink was, schau in die Ferne. Lotse ruft dich zu Runde \(focus.completedRounds + 1) zurück.")
+                            Text("Steh auf, beweg dich, trink was, schau in die Ferne. Keramik ruft dich zu Runde \(focus.completedRounds + 1) zurück.")
                                 .font(.plexSans(13)).foregroundStyle(.secondary)
                             Button("Pause überspringen") { focus.command("focusSkipBreak") }.buttonStyle(.bordered)
                         }
@@ -178,9 +178,9 @@ struct FocusDashboard: View {
                     }
                     PomodoroSettingsView(focus: focus).disabled(!link.connected)
                     if !focus.message.isEmpty { Text(focus.message).font(.plexSans(13)).foregroundStyle(.secondary) }
-                    Text("Im Fokus schickt Lotse alle \(focus.developerMode ? 10 : 15) Sekunden den Mac-Bildschirm mit aktivem Fenster, Aufgabe, Zeit, Inaktivität und den letzten Ergebnissen an OpenAI. Kurze Abstecher sind okay. Stillsitzen gilt nicht als Ablenkung.")
+                    Text("Im Fokus schickt Keramik alle \(focus.developerMode ? 10 : 15) Sekunden den Mac-Bildschirm mit aktivem Fenster, Aufgabe, Zeit, Inaktivität und den letzten Ergebnissen an OpenAI. Kurze Abstecher sind okay. Stillsitzen gilt nicht als Ablenkung.")
                         .font(.plexSans(13)).foregroundStyle(.secondary)
-                    Text("Auf dem Mac braucht das die Bildschirmaufnahme, für Sprache das Mikrofon. Lotse speichert keine Screenshots. Pause, Ende, Sperren, Ruhezustand oder Trennen stoppen die Aufnahme, weiter geht es nur von Hand. Bei OpenAI gelten die Datenschutzeinstellungen deines API-Kontos.")
+                    Text("Auf dem Mac braucht das die Bildschirmaufnahme, für Sprache das Mikrofon. Keramik speichert keine Screenshots. Pause, Ende, Sperren, Ruhezustand oder Trennen stoppen die Aufnahme, weiter geht es nur von Hand. Bei OpenAI gelten die Datenschutzeinstellungen deines API-Kontos.")
                         .font(.plexSans(13)).foregroundStyle(.secondary)
                     Divider()
                     Text("Deine Fokus-Sessions").font(.fredoka(23))
@@ -191,7 +191,7 @@ struct FocusDashboard: View {
                     }
                 }.padding(24)
             }.background(Color.black).navigationTitle("Fokus")
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Zurück zu Lotse") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Zurück zu Keramik") { dismiss() } } }
         }.preferredColorScheme(.dark).tint(Color(hex: Palette.blue2))
     }
 }
@@ -342,7 +342,7 @@ private struct FocusCheckDetail: View {
                     Text("Diese ältere Prüfung hat nur die Wahrscheinlichkeit für „Abgelenkt“ und die Sicherheit gespeichert.")
                         .foregroundStyle(.secondary)
                 }
-                if check.nudged { Label("Danach hat Lotse dich sanft angestupst", systemImage: "bubble.left") }
+                if check.nudged { Label("Danach hat Keramik dich sanft angestupst", systemImage: "bubble.left") }
             }
         }.navigationTitle("Details der Prüfung")
     }
@@ -394,7 +394,7 @@ private struct PomodoroSettingsView: View {
                 Spacer()
                 Toggle("Pomodoro", isOn: binding(\.enabled)).labelsHidden()
             }
-            Text(p.enabled ? "Nach jeder Fokusrunde schickt Lotse dich in die Pause, nach \(p.roundsBeforeLongBreak) Runden in eine lange. Als Nächstes kommt Runde \(focus.completedRounds + 1)."
+            Text(p.enabled ? "Nach jeder Fokusrunde schickt Keramik dich in die Pause, nach \(p.roundsBeforeLongBreak) Runden in eine lange. Als Nächstes kommt Runde \(focus.completedRounds + 1)."
                            : "Aus: Fokus-Sessions enden einfach, ohne Pausen.")
                 .font(.plexSans(12)).foregroundStyle(.secondary)
             if p.enabled {

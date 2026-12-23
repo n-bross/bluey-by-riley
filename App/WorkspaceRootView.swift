@@ -56,7 +56,7 @@ struct HeaderInfo {
     var onPomodoroSettings: (() -> Void)? = nil
 }
 
-/// The Lotse app: chat, tasks, notes, pomodoro and statistics.
+/// The Keramik app: chat, tasks, notes, pomodoro and statistics.
 /// iPhone: large titles and a floating tab bar. Mac: one sidebar with search, sections and the open section's list.
 struct WorkspaceRootView<Settings: View>: View {
     @ObservedObject var model: WorkspaceModel

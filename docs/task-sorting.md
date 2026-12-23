@@ -1,10 +1,10 @@
 # Aufgaben verteilen
 
-Lotse nimmt dir Aufgaben ab. Hermes entscheidet, wer eine Aufgabe macht, du gibst das Go.
+Keramik nimmt dir Aufgaben ab. Hermes entscheidet, wer eine Aufgabe macht, du gibst das Go.
 
 | Ziel | Was passiert bei „Los“ |
 |---|---|
-| Hermes | Ein neuer Chat mit Hermes. Er steht in Lotse und in der Historie von Hermes. |
+| Hermes | Ein neuer Chat mit Hermes. Er steht in Keramik und in der Historie von Hermes. |
 | T3 Code · Projekt | Ein neuer Thread im Projekt, gestartet über die `t3`-CLI auf dem Mac. |
 | Für mich | Nichts. Die Aufgabe zeigt einen kleinen ersten Schritt. |
 
@@ -16,7 +16,7 @@ Lotse nimmt dir Aufgaben ab. Hermes entscheidet, wer eine Aufgabe macht, du gibs
 4. **Starten.** „Los“ startet. Der Mac verfolgt den Thread oder Chat und zeigt „läuft“, „braucht deine Antwort“ oder das Ergebnis. Abhaken tust du selbst.
 5. **Lernen.** Was du anders entschieden hast und wie es ausging, geht gesammelt an Hermes zurück. Hermes pflegt damit seinen Skill `aufgaben-verteilen`. Der letzte gelernte Satz steht unter der Liste.
 
-Gefragt wird das Hermes hinter dem Lotse Hub (wie bei den Chats), ohne Hub das Hermes auf dem Mac. Alles läuft in einer Unterhaltung mit dem Namen „Lotse · Aufgaben verteilen“, die du in Hermes nachlesen kannst.
+Gefragt wird das Hermes hinter dem Keramik Hub (wie bei den Chats), ohne Hub das Hermes auf dem Mac. Alles läuft in einer Unterhaltung mit dem Namen „Keramik · Aufgaben verteilen“, die du in Hermes nachlesen kannst.
 
 ## Einstellungen
 
@@ -27,10 +27,10 @@ Gefragt wird das Hermes hinter dem Lotse Hub (wie bei den Chats), ohne Hub das H
 
 ## Historie in Hermes
 
-- Jeder Hermes-Chat aus Lotse ist eine eigene Unterhaltung in Hermes (`bluey-mac-<Chat>`; der Name bleibt, damit alte Chats ihren Kontext behalten).
-- Titel werden abgeglichen: Hast du keinen vergeben, übernimmt Lotse den von Hermes. Dein eigener Name geht an Hermes.
+- Jeder Hermes-Chat aus Keramik ist eine eigene Unterhaltung in Hermes (`bluey-mac-<Chat>`; der Name bleibt, damit alte Chats ihren Kontext behalten).
+- Titel werden abgeglichen: Hast du keinen vergeben, übernimmt Keramik den von Hermes. Dein eigener Name geht an Hermes.
 - Kennt Hermes einen alten Chat nicht, geht der bisherige Verlauf mit deiner nächsten Nachricht mit.
-- Hermes archiviert alles, was eine Woche still war. Lotse holt seine Chats beim Start und alle sechs Stunden zurück. Gelöschte Chats bleiben unberührt.
+- Hermes archiviert alles, was eine Woche still war. Keramik holt seine Chats beim Start und alle sechs Stunden zurück. Gelöschte Chats bleiben unberührt.
 - Kurze Hilfsfragen (Texterkennung, Fokus-Hinweise, Aufgabensuche) werden in Hermes ausgeblendet, damit sie die Historie nicht zumüllen.
 
 ## Im Code

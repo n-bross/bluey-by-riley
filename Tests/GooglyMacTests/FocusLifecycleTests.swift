@@ -33,7 +33,7 @@ final class FocusLifecycleTests: XCTestCase {
                 XCTAssertEqual(message, failure == "none" ? "Oi, back to the mission." : "Are you sure you're on task right now?")
                 nudged.fulfill()
             }
-            app.setDeveloperMode(true); app.heartbeat(); _ = app.start(task: "Build Lotse in Codex")
+            app.setDeveloperMode(true); app.heartbeat(); _ = app.start(task: "Build Keramik in Codex")
             for _ in 1...20 { time += 1; app.heartbeat(); app.tick(); await Task.yield() }
             await fulfillment(of: [nudged], timeout: 2)
             XCTAssertEqual(delivered, 1)
@@ -57,7 +57,7 @@ final class FocusLifecycleTests: XCTestCase {
                 try await withCheckedThrowingContinuation { pending = $0; preparing.fulfill() }
             }, showsCountdown: false, historyFile: URL(fileURLWithPath: "/tmp/bluey-nudge-pause.json"), settings: nil)
         app.onNudge = { _, _ in XCTFail("Paused focus must discard the prepared nudge") }
-        app.setDeveloperMode(true); app.heartbeat(); _ = app.start(task: "Build Lotse")
+        app.setDeveloperMode(true); app.heartbeat(); _ = app.start(task: "Build Keramik")
         for _ in 1...20 { time += 1; app.heartbeat(); app.tick(); await Task.yield() }
         await fulfillment(of: [preparing], timeout: 2)
         _ = app.pause()

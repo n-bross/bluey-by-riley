@@ -9,9 +9,9 @@ cd "$(dirname "$0")/.."
 : "${BLUEY_DEVICE:?Set BLUEY_DEVICE to the iPhone UDID (xcrun devicectl list devices)}"
 xcodegen generate >/dev/null
 xcodebuild -project GooglyEyes.xcodeproj -scheme GooglyEyes -configuration Debug \
-  -destination "id=$BLUEY_DEVICE" -derivedDataPath /tmp/LotseDeviceDerived -allowProvisioningUpdates \
+  -destination "id=$BLUEY_DEVICE" -derivedDataPath /tmp/KeramikDeviceDerived -allowProvisioningUpdates \
   DEVELOPMENT_TEAM="$BLUEY_TEAM" BLUEY_BUNDLE_PREFIX="$BLUEY_BUNDLE_PREFIX" build | grep -E "error:|BUILD" || true
-APP=/tmp/LotseDeviceDerived/Build/Products/Debug-iphoneos/Lotse.app
+APP=/tmp/KeramikDeviceDerived/Build/Products/Debug-iphoneos/Keramik.app
 for i in 1 2 3 4 5; do
   if timeout 120 xcrun devicectl device install app --device "$BLUEY_DEVICE" "$APP" 2>&1 | grep -q "App installed"; then
     echo "Installed"; break

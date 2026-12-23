@@ -1,7 +1,7 @@
 import Foundation
 import GooglyShared
 
-/// Lotse looks for tasks in the transcript by itself. What it finds is only a suggestion: it becomes a task
+/// Keramik looks for tasks in the transcript by itself. What it finds is only a suggestion: it becomes a task
 /// when the user says yes, and it doesn't come back after a no.
 @available(macOS 15, *)
 extension MeetingSession {

@@ -25,7 +25,7 @@ enum MeetingNotes {
         if let override = ProcessInfo.processInfo.environment["BLUEY_NOTES_DIR"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
-        return AppFolders.documents("Lotse Notizen", before: "Bluey Notes")
+        return AppFolders.documents("Keramik Notizen", before: "Bluey Notes")
     }
 
     static let libraryFolderNames: Set<String> = ["Notizen", "Nachrichten", "Aufgaben"]
@@ -100,13 +100,13 @@ enum MeetingNotes {
         let url = root.appendingPathComponent("README.md")
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
         let text = """
-        # Lotse Notizen
+        # Keramik Notizen
 
-        Meeting notes, messages, tasks, and tracked meeting time recorded by Lotse.
+        Meeting notes, messages, tasks, and tracked meeting time recorded by Keramik.
 
         Quick-access folders:
         - `Notizen/`: Clean Markdown notes for every meeting.
-        - `Nachrichten/`: Lotse Q&A messages and transcripts for every meeting.
+        - `Nachrichten/`: Keramik Q&A messages and transcripts for every meeting.
         - `Aufgaben/`: Action items and tasks (including items sent to T3 Code).
         - `Zeiterfassung.md`: Tracked time summary across meetings.
 
@@ -204,11 +204,11 @@ enum MeetingNotes {
             "",
         ]
         if !session.messages.isEmpty {
-            msgLines.append("## Lotse-Nachrichten & Rückfragen")
+            msgLines.append("## Keramik-Nachrichten & Rückfragen")
             msgLines.append("")
             for msg in session.messages {
                 let time = msg.createdAt.formatted(date: .omitted, time: .standard)
-                let who = msg.role == .user ? "Du" : "Lotse"
+                let who = msg.role == .user ? "Du" : "Keramik"
                 msgLines.append("**[\(time)] \(who):** \(msg.text)")
                 msgLines.append("")
             }
@@ -278,10 +278,10 @@ enum MeetingNotes {
             }
         }
         if !session.messages.isEmpty {
-            combined += ["## Lotse-Rückfragen", ""]
+            combined += ["## Keramik-Rückfragen", ""]
             for msg in session.messages {
                 let time = msg.createdAt.formatted(date: .omitted, time: .standard)
-                let who = msg.role == .user ? "Du" : "Lotse"
+                let who = msg.role == .user ? "Du" : "Keramik"
                 combined.append("> **[\(time)] \(who):** \(msg.text)")
                 combined.append("")
             }
@@ -413,7 +413,7 @@ enum MeetingNotes {
         let clock = DateFormatter()
         clock.dateFormat = "h:mm:ss a"
 
-        var out = ["# Lotse session: \(day.string(from: started))", ""]
+        var out = ["# Keramik session: \(day.string(from: started))", ""]
         if let ended {
             let minutes = Int(ended.timeIntervalSince(started) / 60)
             out.append("Ended \(clock.string(from: ended)) (\(minutes / 60)h \(minutes % 60)m).")
@@ -428,7 +428,7 @@ enum MeetingNotes {
         }
         if pending > 0 { out.append("\(pending) recording chunk(s) still being transcribed; this file updates when they're done.") }
         let asked = entries.filter { $0["kind"] as? String == "asked" }.count
-        if asked > 0 { out.append("Riley asked Lotse \(asked) question(s); they're marked inline below.") }
+        if asked > 0 { out.append("Riley asked Keramik \(asked) question(s); they're marked inline below.") }
         out += ["", "## Transcript", ""]
 
         for entry in entries {
@@ -449,9 +449,9 @@ enum MeetingNotes {
             case "heard":
                 out.append("[\(time)] (live) \(text)")
             case "asked":
-                out.append("> **[\(time)] Riley asked Lotse:** \(text)")
+                out.append("> **[\(time)] Riley asked Keramik:** \(text)")
             case "reply":
-                out.append("> **Lotse:** \(text)")
+                out.append("> **Keramik:** \(text)")
             case "codex":
                 out.append("> **[\(time)] Codex:** \(text)")
             case "report":

@@ -1,8 +1,8 @@
 import Foundation
 import GooglyShared
 
-/// Keeps your chats findable in Hermes: under the same name as here, and not tucked away in its archive
-/// (Hermes archives everything that was quiet for a week).
+/// Keeps your chats findable in Hermes: under the same name as here, and pinned, because Hermes tucks
+/// everything into its archive that was quiet for a week, except what is pinned.
 @MainActor
 final class HermesHistory {
     struct Session: Equatable { var title: String?; var archived: Bool }
@@ -19,6 +19,7 @@ final class HermesHistory {
     /// Hermes writes its title while it answers; give it a moment.
     var pause = 6.0
     private static let agreedKey = "hermesTitles"
+    private static let keptKey = "hermesPinned"
 
     static func sessionID(_ thread: UUID) -> String { "bluey-mac-" + thread.uuidString.lowercased() }
 
@@ -63,7 +64,12 @@ final class HermesHistory {
     func sync(_ id: UUID) async {
         let key = Self.sessionID(id)
         guard let theirs = await session(key), let thread = chats.first(where: { $0.id == id }) else { return }
-        if theirs.archived { _ = await change(key, ["archived": false]) }
+        // Once is enough: what you unpin or archive in Hermes later stays that way.
+        var kept = settings.stringArray(forKey: Self.keptKey) ?? []
+        if !kept.contains(id.uuidString), await change(key, theirs.archived ? ["archived": false, "pinned": true] : ["pinned": true]) {
+            kept.append(id.uuidString)
+            settings.set(kept, forKey: Self.keptKey)
+        }
         var agreed = settings.dictionary(forKey: Self.agreedKey) as? [String: String] ?? [:]
         let first = thread.messages.first { $0.role == .user }?.text ?? ""
         switch Self.titleStep(mine: thread.title, theirs: theirs.title, agreed: agreed[id.uuidString] ?? ChatThread.title(from: first)) {

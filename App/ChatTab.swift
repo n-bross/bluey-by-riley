@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 import GooglyShared
 #endif
 
-/// Chat with Lotse, like T3 Code: threads, a composer with attachments, model picker and web search.
+/// Chat with Keramik, like T3 Code: threads, a composer with attachments, model picker and web search.
 struct ChatTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
@@ -134,7 +134,7 @@ struct ChatTab: View {
         let threads = matchingThreads(in: visibleThreads)
         return Group {
             if visibleThreads.isEmpty {
-                WorkspaceEmptyState(title: "Noch keine Chats", subtitle: "Frag Lotse etwas oder häng Bilder, PDFs und Dateien an.")
+                WorkspaceEmptyState(title: "Noch keine Chats", subtitle: "Frag Keramik etwas oder häng Bilder, PDFs und Dateien an.")
             } else if threads.isEmpty {
                 WorkspaceEmptyState(title: "Nichts gefunden", subtitle: "Versuch ein anderes Wort.")
             } else {
@@ -255,7 +255,7 @@ struct ConversationView: View {
     }
     private var placeholder: String {
         if onMac { return "Was soll ich am Mac erledigen?" }
-        return currentModel == "hermes" ? "Nachricht an Hermes …" : "Frag Lotse etwas oder gib eine Aufgabe …"
+        return currentModel == "hermes" ? "Nachricht an Hermes …" : "Frag Keramik etwas oder gib eine Aufgabe …"
     }
     private var currentModelLabel: String {
         if currentModel == "hermes" { return hermesOptions.model ?? "Hermes" }
@@ -265,7 +265,7 @@ struct ConversationView: View {
     var body: some View {
         VStack(spacing: 0) {
             #if os(macOS)
-            WorkspacePaneHeader(section: currentModel == "hermes" ? "Hermes" : "Lotse", title: thread?.title ?? "Neuer Chat", leading: {
+            WorkspacePaneHeader(section: currentModel == "hermes" ? "Hermes" : "Keramik", title: thread?.title ?? "Neuer Chat", leading: {
                 if currentModel == "hermes" { HermesModelIcon(size: 16) }
                 else { AppMark(size: 17) }
             }, actions: { layoutControls })
@@ -287,7 +287,7 @@ struct ConversationView: View {
             if let startCall = model.startCall {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { startCall(threadID) } label: { Image(systemName: "phone") }
-                        .accessibilityLabel("Lotse anrufen")
+                        .accessibilityLabel("Keramik anrufen")
                 }
             }
         }
@@ -432,7 +432,7 @@ struct ConversationView: View {
                 }
                 if canWorkOnMac || onMac {
                     switchButton("Am Mac", symbol: "cursorarrow.rays", on: onMac,
-                                 help: onMac ? "Lotse arbeitet in deinen Apps" : "In deinen Mac-Apps erledigen lassen", action: toggleOnMac)
+                                 help: onMac ? "Keramik arbeitet in deinen Apps" : "In deinen Mac-Apps erledigen lassen", action: toggleOnMac)
                     .accessibilityLabel("Am Mac erledigen")
                 }
 
@@ -823,7 +823,7 @@ private struct MessageBubble: View {
     }
 }
 
-/// What Lotse is doing in the Mac's apps, one line per step, while there's no answer yet.
+/// What Keramik is doing in the Mac's apps, one line per step, while there's no answer yet.
 private struct MacSteps: View {
     var text: String
     var running: Bool
@@ -922,7 +922,7 @@ struct MarkdownText: View {
     }
 }
 
-/// Keeps the provider, model and thinking settings together in Lotse's model menu.
+/// Keeps the provider, model and thinking settings together in Keramik's model menu.
 struct ChatModelPicker: View {
     var blueyModels: [ChatModelInfo] = []
     @Binding var activeModel: String

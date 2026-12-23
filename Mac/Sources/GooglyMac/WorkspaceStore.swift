@@ -15,7 +15,7 @@ final class WorkspaceStore {
     private var saveWork: DispatchWorkItem?
     private var publishWork: DispatchWorkItem?
     private var timer: Timer?
-    /// Called with the old and new pomodoro whenever it changes (to drive Lotse's screen checks).
+    /// Called with the old and new pomodoro whenever it changes (to drive Keramik's screen checks).
     var onPomodoroChange: ((PomodoroState?, PomodoroState?) -> Void)?
     /// Extra context for chats, like the current focus session.
     private var hermes: HermesGateway?
@@ -26,7 +26,7 @@ final class WorkspaceStore {
     var computer: ((String, UUID, String, @escaping (String) -> Void) async throws -> String)? {
         didSet { offerComputer() }
     }
-    /// Lotse Hub's artifact API (replaced in tests).
+    /// Keramik Hub's artifact API (replaced in tests).
     var artifactsAPI: () -> HubArtifactsAPI? = { HubSettings.configured ? HubArtifactsAPI() : nil }
     private var artifactDownloads: [UUID: Task<Data?, Never>] = [:]
 
@@ -39,7 +39,7 @@ final class WorkspaceStore {
         if let data = try? Data(contentsOf: file), let saved = try? WorkspaceCoding.decoder.decode(WorkspaceSnapshot.self, from: data) {
             snapshot = saved
         }
-        // Answers that were streaming when Lotse quit can't continue.
+        // Answers that were streaming when Keramik quit can't continue.
         for t in snapshot.threads.indices {
             for m in snapshot.threads[t].messages.indices where snapshot.threads[t].messages[m].status == .streaming {
                 snapshot.threads[t].messages[m].status = .stopped
@@ -226,7 +226,7 @@ final class WorkspaceStore {
         }
         var thread: ChatThread
         if let id = request.threadID, let existing = snapshot.threads.first(where: { $0.id == id && !$0.deleted }) {
-            guard chats[id] == nil else { throw ChatEngine.Failure.message("Lotse antwortet in diesem Chat noch.") }
+            guard chats[id] == nil else { throw ChatEngine.Failure.message("Keramik antwortet in diesem Chat noch.") }
             thread = existing
         } else {
             thread = ChatThread(id: request.threadID ?? UUID(), title: ChatThread.title(from: text.isEmpty ? request.attachments.first?.name ?? "" : text),
@@ -269,7 +269,7 @@ final class WorkspaceStore {
                     if let self { (final, produced) = await self.collectHermesAudio(in: final) }
                 } else if useComputer, let computer = self?.computer {
                     let earlier = input.messages.dropLast().suffix(8).filter { !$0.text.isEmpty }
-                        .map { ($0.role == .user ? "Nutzer: " : "Lotse: ") + $0.text }.joined(separator: "\n")
+                        .map { ($0.role == .user ? "Nutzer: " : "Keramik: ") + $0.text }.joined(separator: "\n")
                     var log = StepLog()
                     final = try await computer(text, threadID, earlier) { step in
                         log.add(step)
@@ -361,7 +361,7 @@ final class WorkspaceStore {
 
     func attachmentData(_ id: UUID) -> Data? { try? Data(contentsOf: attachmentURL(id)) }
 
-    /// The attachment's bytes: from this Mac, or fetched once from Lotse Hub for files Hermes made on its server
+    /// The attachment's bytes: from this Mac, or fetched once from Keramik Hub for files Hermes made on its server
     /// and kept here, so reopening the chat (on any device) doesn't need the server again.
     func loadAttachment(_ id: UUID) async -> Data? {
         if let data = attachmentData(id) { return data }

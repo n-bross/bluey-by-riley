@@ -461,7 +461,7 @@ struct HubSettingsView: View {
                         Task { status = await hub.health() ? "Verbunden." : (hub.problem ?? "Keine Antwort.") }
                     }
                     if !status.isEmpty { Text(status).font(T3.font(.sm)).foregroundStyle(T3.foregroundSecondary) }
-                } header: { Text("Lotse Hub") } footer: {
+                } header: { Text("Keramik Hub") } footer: {
                     Text("Der Hub läuft auf demselben Server wie Hermes. Über Tailscale reicht dein Login. Dein gekoppelter Mac kann die Adresse an das iPhone senden.")
                 }
             }

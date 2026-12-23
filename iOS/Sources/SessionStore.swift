@@ -23,7 +23,7 @@ struct PendingChunk: Codable, Equatable {
 }
 
 /// Everything from one wake-to-sleep session.
-struct LotseSession: Codable, Identifiable, Equatable {
+struct KeramikSession: Codable, Identifiable, Equatable {
     var id = UUID()
     var started: Date
     var ended: Date?
@@ -58,14 +58,14 @@ struct LotseSession: Codable, Identifiable, Equatable {
     var exportText: String {
         let time = DateFormatter()
         time.dateFormat = "h:mm:ss a"
-        var lines = ["Lotse session, \(started.formatted(date: .abbreviated, time: .shortened))", ""]
+        var lines = ["Keramik session, \(started.formatted(date: .abbreviated, time: .shortened))", ""]
         for entry in displayEntries {
             let who: String
             switch entry.kind {
             case .transcript: who = "Speaker \(entry.speaker ?? "?")"
             case .heard: who = "You"
             case .asked: who = "You asked"
-            case .reply: who = "Lotse"
+            case .reply: who = "Keramik"
             case .report: who = "Research"
             case .codex: who = "Codex"
             }
@@ -77,7 +77,7 @@ struct LotseSession: Codable, Identifiable, Equatable {
 
 /// Keeps every session on the phone, as one JSON file in the app's Documents folder.
 final class SessionStore: ObservableObject {
-    @Published private(set) var sessions: [LotseSession] = []  // newest first
+    @Published private(set) var sessions: [KeramikSession] = []  // newest first
     @Published private(set) var currentID: UUID?
 
     private let fileURL: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -86,7 +86,7 @@ final class SessionStore: ObservableObject {
 
     init() {
         if let data = try? Data(contentsOf: fileURL),
-           let saved = try? JSONDecoder().decode([LotseSession].self, from: data) {
+           let saved = try? JSONDecoder().decode([KeramikSession].self, from: data) {
             // A session left open by a crash or force-quit is closed at its last line.
             sessions = saved.map { session in
                 var session = session
@@ -96,11 +96,11 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    var current: LotseSession? { sessions.first { $0.id == currentID } }
+    var current: KeramikSession? { sessions.first { $0.id == currentID } }
 
     func start() {
         end()
-        let session = LotseSession(started: Date())
+        let session = KeramikSession(started: Date())
         sessions.insert(session, at: 0)
         currentID = session.id
         save()
@@ -196,7 +196,7 @@ final class SessionStore: ObservableObject {
         guard let current else { return nil }
         let text = current.displayEntries
             .filter { $0.kind != .report }
-            .map { ($0.kind == .reply ? "Lotse: " : "") + $0.text }
+            .map { ($0.kind == .reply ? "Keramik: " : "") + $0.text }
             .joined(separator: "\n")
         return text.isEmpty ? nil : String(text.suffix(limit))
     }
@@ -204,7 +204,7 @@ final class SessionStore: ObservableObject {
     // MARK: Sync to the Mac (it writes the meeting-notes files)
 
     /// Called with sessions that changed, a few seconds after the changes settle.
-    var onSync: (([LotseSession]) -> Void)?
+    var onSync: (([KeramikSession]) -> Void)?
     private var dirty: Set<UUID> = []
     private var syncWork: DispatchWorkItem?
 
@@ -233,12 +233,12 @@ final class SessionStore: ObservableObject {
         save()
     }
 
-    private func update(_ change: (inout LotseSession) -> Void) {
+    private func update(_ change: (inout KeramikSession) -> Void) {
         guard let id = currentID else { return }
         update(id, change)
     }
 
-    private func update(_ id: UUID, _ change: (inout LotseSession) -> Void) {
+    private func update(_ id: UUID, _ change: (inout KeramikSession) -> Void) {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
         change(&sessions[index])
         dirty.insert(id)

@@ -51,7 +51,7 @@ struct MacSidebar: View {
         HStack(spacing: 8) {
             MacSidebarToggle(ui: ui)
             AppMark(size: 18)
-            Text("Lotse").font(.ui(14).weight(.semibold)).foregroundStyle(Theme.text)
+            Text("Keramik").font(.ui(14).weight(.semibold)).foregroundStyle(Theme.text)
             Spacer(minLength: 0)
         }
         .padding(.leading, 80)  // clears the traffic lights
@@ -264,7 +264,7 @@ struct MacSidebar: View {
                     if let video = note.drawing?.videoTimeRange { Text("Video \(InkDrawing.formatVideoTime(video.start))") }
                     else { Text(note.hasDrawing ? "Handschrift" : "Notiz") }
                     Spacer(minLength: 4)
-                    if note.hubNoteID != nil { Image(systemName: "checkmark.icloud").help("Mit dem Lotse Hub synchronisiert") }
+                    if note.hubNoteID != nil { Image(systemName: "checkmark.icloud").help("Mit dem Keramik Hub synchronisiert") }
                     if note.pinned { Image(systemName: "pin.fill").foregroundStyle(Theme.yellow) }
                     Text(RelativeAge.short(note.updatedAt)).monospacedDigit()
                 }

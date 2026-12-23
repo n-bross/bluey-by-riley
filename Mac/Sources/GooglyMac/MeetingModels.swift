@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import GooglyShared
 
-/// A concrete task or action item captured during a meeting, ready to send to T3 Code or Lotse Todos.
+/// A concrete task or action item captured during a meeting, ready to send to T3 Code or Keramik Todos.
 struct MeetingTask: Codable, Identifiable, Equatable, Sendable {
     var id: UUID
     var title: String
@@ -301,7 +301,7 @@ struct MeetingSession: Codable, Identifiable {
     var videoFilename: String?
     var manualNotes = ""
     var tasks: [MeetingTask] = []
-    /// Tasks Lotse found in the transcript that the user hasn't answered yet, and the ones they said no to.
+    /// Tasks Keramik found in the transcript that the user hasn't answered yet, and the ones they said no to.
     /// Neither counts as a task: not in exports, not for T3 Code, not in the meetings API.
     var suggestions: [MeetingTask] = []
     var rejected: [MeetingTask] = []

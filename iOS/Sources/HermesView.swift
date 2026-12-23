@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Lotse as a gateway to Hermes: type or approve things, pick how risky steps are handled,
-/// and see today's real activity from ActivityWatch. Hold Lotse's face to ask Hermes by voice.
+/// Keramik as a gateway to Hermes: type or approve things, pick how risky steps are handled,
+/// and see today's real activity from ActivityWatch. Hold Keramik's face to ask Hermes by voice.
 struct HermesView: View {
     @ObservedObject var hermes: HermesClient
     @ObservedObject var link: MacLink
@@ -89,7 +89,7 @@ struct HermesView: View {
                 Divider().overlay(Color.white.opacity(0.08))
                 ActivityCard(state: hermes.state)
 
-                Text("Tippe einen Auftrag oder halte Lotses Gesicht gedrückt und sag „Frag Hermes …“.")
+                Text("Tippe einen Auftrag oder halte Keramiks Gesicht gedrückt und sag „Frag Hermes …“.")
                     .font(.plexSans(11))
                     .foregroundStyle(Theme.soft)
             }

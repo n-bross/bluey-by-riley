@@ -10,9 +10,9 @@ public struct PomodoroRhythm: Codable, Equatable, Sendable {
     public var longBreakMinutes: Double = 15
     /// After this many focus rounds the break is a long one.
     public var roundsBeforeLongBreak = 4
-    /// A finished focus round goes straight into its break (otherwise Lotse suggests one).
+    /// A finished focus round goes straight into its break (otherwise Keramik suggests one).
     public var autoStartBreaks = true
-    /// A finished break starts the next focus round on the same task (otherwise Lotse asks).
+    /// A finished break starts the next focus round on the same task (otherwise Keramik asks).
     public var autoStartFocus = false
 
     public init() {}

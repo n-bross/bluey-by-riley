@@ -4,7 +4,7 @@ import GooglyShared
 #endif
 
 /// Pomodoro: focus and break phases with a big ring, linked to a todo, synced across devices.
-/// With "Lotse schaut mit", every focus phase also runs a Lotse focus session with screen checks on the Mac.
+/// With "Keramik schaut mit", every focus phase also runs a Keramik focus session with screen checks on the Mac.
 struct PomodoroTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
@@ -203,7 +203,7 @@ struct PomodoroTab: View {
                 Text("\(Int(state.settings.focusMinutes)) min Fokus · \(Int(state.settings.shortBreakMinutes)) min Pause")
                     .font(.ui(12)).foregroundStyle(Theme.soft)
                 if state.settings.watchScreen {
-                    Label("Lotse schaut mit", systemImage: "eye").font(.ui(12)).foregroundStyle(Theme.accentLight)
+                    Label("Keramik schaut mit", systemImage: "eye").font(.ui(12)).foregroundStyle(Theme.accentLight)
                 }
                 Spacer()
                 Button("Einstellungen") { if let open = info.onPomodoroSettings { open() } else { showSettings = true } }.font(.ui(12).weight(.semibold)).buttonStyle(.plain).foregroundStyle(Theme.accentLight)
@@ -267,9 +267,9 @@ private struct PomodoroSettingsView: View {
                     Stepper("Lange Pause nach \(settings.roundsPerLongBreak) Runden", value: $settings.roundsPerLongBreak, in: 2...8)
                 }
                 Section {
-                    Toggle("Lotse schaut mit", isOn: $settings.watchScreen)
+                    Toggle("Keramik schaut mit", isOn: $settings.watchScreen)
                 } footer: {
-                    Text("Startet in jeder Fokus-Runde eine Lotse-Fokus-Session: Der Mac prüft alle 30 Sekunden den Bildschirm und stupst dich an, wenn du abschweifst. Braucht das gekoppelte iPhone.")
+                    Text("Startet in jeder Fokus-Runde eine Keramik-Fokus-Session: Der Mac prüft alle 30 Sekunden den Bildschirm und stupst dich an, wenn du abschweifst. Braucht das gekoppelte iPhone.")
                 }
             }
             .formStyle(.grouped)

@@ -29,7 +29,7 @@ final class OrientationDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-/// The Lotse app on the iPhone: workspace in portrait, face in landscape.
+/// The Keramik app on the iPhone: workspace in portrait, face in landscape.
 /// Owns the Mac link, voice, focus and workspace so they keep running whichever screen is showing.
 struct AppShell: View {
     @StateObject private var link = MacLink()
@@ -149,11 +149,11 @@ struct AppShell: View {
             if phase == .active {
                 link.start()
                 updateFaceForOrientation()
-                if !call.isActive { LotseLiveActivity.endAll() }
+                if !call.isActive { KeramikLiveActivity.endAll() }
             } else {
-                // Leaving the app: Lotse waits on the Lock Screen and in the Dynamic Island.
+                // Leaving the app: Keramik waits on the Lock Screen and in the Dynamic Island.
                 // A running pomodoro has its own Live Activity; one is enough.
-                if !call.isActive, !PomodoroLiveActivity.isShowing { LotseLiveActivity.show(.ready) }
+                if !call.isActive, !PomodoroLiveActivity.isShowing { KeramikLiveActivity.show(.ready) }
                 // A call keeps running (voice, screen sharing and the Mac link) while you're in other apps.
                 guard !call.isActive else { return }
                 focus.command("focusPause")
@@ -178,7 +178,7 @@ struct AppShell: View {
     }
 
     private var settings: some View {
-        LotseAppView(store: store, live: live, link: link, focus: focus,
+        KeramikAppView(store: store, live: live, link: link, focus: focus,
                      openHermes: { showSettingsThen { showHermes = true } },
                      openHub: { showSettingsThen { showHub = true } },
                      openFocus: { showSettingsThen { showFocus = true } },
@@ -197,7 +197,7 @@ struct AppShell: View {
         guard !call.isActive else { return }
         if live.state != .asleep { live.sleep() }
         let context = workspace?.model.thread(threadID).map { thread in
-            thread.messages.suffix(12).map { ($0.role == .user ? "User: " : "Lotse: ") + $0.text.prefix(600) }.joined(separator: "\n")
+            thread.messages.suffix(12).map { ($0.role == .user ? "User: " : "Keramik: ") + $0.text.prefix(600) }.joined(separator: "\n")
         }
         call.start(threadID: threadID, context: context)
     }
@@ -224,10 +224,10 @@ struct AppShell: View {
                 done(reply?.text ?? "The Mac didn't answer.", reply?.image)
             }
         }
-        call.onChange = { [call] in LotseLiveActivity.update(from: call) }
+        call.onChange = { [call] in KeramikLiveActivity.update(from: call) }
         call.onEnded = { [weak model = workspace.model, call] threadID, lines in
             model?.appendCall(threadID: threadID, lines: lines.map { ($0.fromUser, $0.text) }, started: call.startedAt ?? Date())
-            LotseLiveActivity.endAll()
+            KeramikLiveActivity.endAll()
         }
         workspace.model.startCall = { threadID in startCall(threadID: threadID) }
     }
@@ -488,7 +488,7 @@ struct FaceScreen: View {
     }
 }
 
-/// The user's Keramik avatar, driven by the same animator moods as Lotse's face.
+/// Keramik, the user's own robot, driven by the face animator's moods.
 struct KeramikFace: View {
     let animator: FaceAnimator
     var reaction: KeramikReaction?
@@ -507,7 +507,7 @@ struct KeramikFace: View {
     }
 }
 
-/// Buttons along the bottom of the face to try every mood and reaction of the Keramik avatar.
+/// Buttons along the bottom of the face to try every mood and reaction of the robot.
 struct AvatarTestBar: View {
     @Binding var mood: String?
     var react: (String) -> Void

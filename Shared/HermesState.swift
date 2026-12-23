@@ -1,6 +1,6 @@
 import Foundation
 
-/// What Lotse does when Hermes wants to run something risky (a shell command, a click, sending a message).
+/// What Keramik does when Hermes wants to run something risky (a shell command, a click, sending a message).
 public enum HermesApprovalMode: String, Codable, CaseIterable, Sendable {
     /// Show a card on the phone and the Mac; you pick.
     case ask
