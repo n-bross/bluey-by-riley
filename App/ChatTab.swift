@@ -6,14 +6,14 @@ import UniformTypeIdentifiers
 import GooglyShared
 #endif
 
-/// Chat with Bluey, like T3 Code: threads, a composer with attachments, model picker and web search.
+/// Chat with Lotse, like T3 Code: threads, a composer with attachments, model picker and web search.
 struct ChatTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
     var info: HeaderInfo
     #if os(macOS)
     @Binding var liveScreen: Bool
-    @State private var showThreadList = true
+    @State private var width: CGFloat = 900
     private var selected: UUID? {
         get { model.selectedWorkspaceThread }
         nonmutating set { model.selectedWorkspaceThread = newValue }
@@ -21,6 +21,7 @@ struct ChatTab: View {
     #else
     @State private var selected: UUID?
     #endif
+    #if os(iOS)
     @State private var composingNew = false
     @State private var modelFilter: String?
 
@@ -31,6 +32,7 @@ struct ChatTab: View {
             return !searchActive || ui.matches(thread.title, thread.messages.suffix(20).map(\.text).joined(separator: " "))
         }
     }
+    #endif
 
     var body: some View {
         #if os(iOS)
@@ -50,94 +52,51 @@ struct ChatTab: View {
             }
         }
         .onChange(of: ui.composeCount) { _, _ in newChat() }
+        .onChange(of: ui.requestedChat, initial: true) { _, chat in if let chat { selected = chat; ui.requestedChat = nil } }
         #else
-        GeometryReader { layout in
-            let sidebarBlockedByWidth = liveScreen && layout.size.width < 920
-            let showSidebar = showThreadList && !sidebarBlockedByWidth
-            HSplitView {
-                if showSidebar {
-                    VStack(spacing: 0) {
-                        macSidebarHeader
-                        macSearchBar
-                        threadList
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minWidth: 200, idealWidth: 245, maxWidth: 340, maxHeight: .infinity)
-                    .background(Theme.panel)
-                }
-                ConversationView(model: model, threadID: $model.selectedWorkspaceThread, composeCount: ui.composeCount,
-                                 leadingControls: showSidebar ? nil : AnyView(sidebarToggle(hiddenForWidth: sidebarBlockedByWidth)),
-                                 layoutControls: AnyView(macLayoutControls))
-                    .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
-                if liveScreen {
-                    MacHermesScreenPane(model: model, close: { liveScreen = false }, move: model.detachHermesScreen)
-                        .frame(minWidth: 260, idealWidth: 360, maxWidth: 540)
-                }
+        HStack(spacing: 0) {
+            ConversationView(model: model, threadID: $model.selectedWorkspaceThread, composeCount: ui.composeCount,
+                             layoutControls: AnyView(liveScreenButton))
+                .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+            if liveScreen {
+                Rectangle().fill(Theme.line).frame(width: 1)
+                MacHermesScreenPane(model: model, close: { liveScreen = false }, move: model.detachHermesScreen)
+                    .frame(minWidth: 260, idealWidth: 400, maxWidth: 440)
+                    .environment(\.paneLeadingInset, 0)
             }
         }
+        // Too narrow for sidebar, chat and live screen together: whatever was opened last wins.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onChange(of: liveScreen) { _, open in if open, width < 700 { ui.sidebarVisible = false } }
+        .onChange(of: ui.sidebarVisible) { _, open in if open, width < 957 { liveScreen = false } }
+        .onChange(of: ui.requestedChat, initial: true) { _, chat in if let chat { selected = chat; ui.requestedChat = nil } }
         .onChange(of: ui.composeCount) { _, _ in newChat() }
         #endif
     }
 
     #if os(macOS)
-    private func sidebarToggle(hiddenForWidth: Bool = false) -> some View {
-        layoutButton("Chats", symbol: "sidebar.left", selected: showThreadList && !hiddenForWidth) {
-            if hiddenForWidth {
-                showThreadList = true
-                liveScreen = false
-            } else { showThreadList.toggle() }
+    private var liveScreenButton: some View {
+        PaneIconButton(title: "Hermes-Bildschirm live", symbol: "display", selected: liveScreen || model.hermesScreenDetached) {
+            if liveScreen { liveScreen = false }
+            else { model.openHermesScreen?(selected) }
         }
-    }
-
-    private var macSidebarHeader: some View {
-        WorkspacePaneHeader(title: "Chats", leading: { sidebarToggle() }, actions: {})
-    }
-
-    private var macSearchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Theme.soft)
-            TextField("Chats suchen", text: $ui.search).textFieldStyle(.plain)
-            Button { ui.composeCount += 1 } label: { Image(systemName: "square.and.pencil") }
-                .help("Neuer Chat").accessibilityLabel("Neuer Chat")
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-    }
-
-    private var macLayoutControls: some View {
-        HStack(spacing: 5) {
-            layoutButton("Live-Bildschirm", symbol: "display", selected: liveScreen || model.hermesScreenDetached) {
-                if liveScreen { liveScreen = false }
-                else { model.openHermesScreen?(selected) }
-            }
-            .overlay(alignment: .topTrailing) {
-                if let thread = model.hermesScreenThread(), model.screenTool(for: thread) != nil {
-                    Circle().fill(Theme.green).frame(width: 6, height: 6).allowsHitTesting(false)
-                }
+        .overlay(alignment: .topTrailing) {
+            if let thread = model.hermesScreenThread(), model.screenTool(for: thread) != nil {
+                Circle().fill(Theme.green).frame(width: 6, height: 6).allowsHitTesting(false)
             }
         }
-    }
-
-    private func layoutButton(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .frame(width: 29, height: 28)
-                .background(selected ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: 7))
-        }
-        .buttonStyle(.plain)
-        .help(title)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
     #endif
 
     private func newChat() {
         ui.endSearch()
         selected = nil
+        #if os(iOS)
         composingNew = true
+        #endif
     }
 
+    #if os(iOS)
     private var header: some View {
         TabHeader(ui: ui, model: model, tab: .chat, connectionName: info.connectionName, onSettings: info.onSettings) {
             let usedModels = Array(Set(model.snapshot.threads.lazy.filter { !$0.deleted }.map(\.model))).sorted()
@@ -147,19 +106,19 @@ struct ChatTab: View {
                         Menu {
                             Button("Alle Modelle") { modelFilter = nil }
                             ForEach(usedModels, id: \.self) { id in
-                                Button(model.models.first { $0.id == id }?.name ?? id) { modelFilter = id }
+                                Button(model.modelName(id)) { modelFilter = id }
                             }
                         } label: {
                             HStack(spacing: 6) {
-                                Text(modelFilter.map { id in model.models.first { $0.id == id }?.name ?? id } ?? "Alle Modelle")
+                                Text(modelFilter.map { id in model.modelName(id) } ?? "Alle Modelle")
                                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
                             }
-                            .font(.plexSans(15))
-                            .foregroundStyle(modelFilter == nil ? Theme.soft : .white)
+                            .font(.ui(15))
+                            .foregroundStyle(modelFilter == nil ? Theme.soft : Theme.text)
                             .padding(.horizontal, 16)
                             .frame(height: 38)
-                            .background(Color.white.opacity(0.08), in: Capsule())
-                            .overlay(Capsule().stroke(Color.white.opacity(0.08)))
+                            .background(Theme.card, in: Capsule())
+                            .overlay(Capsule().stroke(Theme.card))
                         }
                         .menuStyle(.button)
                         .buttonStyle(.plain)
@@ -175,25 +134,15 @@ struct ChatTab: View {
         let threads = matchingThreads(in: visibleThreads)
         return Group {
             if visibleThreads.isEmpty {
-                VStack(spacing: 16) {
-                    BlueyEmptyState(title: "Noch keine Chats", subtitle: "Frag Bluey etwas oder häng Bilder, PDFs und Dateien an.")
-                    #if os(macOS)
-                    Button("Neuer Chat") { ui.composeCount += 1 }.buttonStyle(.borderedProminent)
-                    #endif
-                }
+                WorkspaceEmptyState(title: "Noch keine Chats", subtitle: "Frag Lotse etwas oder häng Bilder, PDFs und Dateien an.")
             } else if threads.isEmpty {
-                BlueyEmptyState(title: "Nichts gefunden", subtitle: "Versuch ein anderes Wort.")
+                WorkspaceEmptyState(title: "Nichts gefunden", subtitle: "Versuch ein anderes Wort.")
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(threads) { thread in
                             Button { selected = thread.id; composingNew = false } label: {
-                                #if os(macOS)
-                                macThreadRow(thread)
-                                #else
-                                ThreadRow(thread: thread, modelName: model.models.first { $0.id == thread.model }?.name ?? thread.model,
-                                          selected: selected == thread.id)
-                                #endif
+                                ThreadRow(thread: thread, modelName: model.modelName(thread.model), selected: selected == thread.id)
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -207,35 +156,14 @@ struct ChatTab: View {
         }
     }
 
-    #if os(macOS)
-    private func macThreadRow(_ thread: ChatThread) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                if thread.model == "hermes" { HermesModelIcon(size: 14) }
-                Text(thread.hermesOptions?.model ?? model.models.first { $0.id == thread.model }?.name ?? thread.model)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if thread.isStreaming { ProgressView().controlSize(.mini) }
-                else { Text(ThreadRow.age(thread.updatedAt)) }
-            }
-            .font(.caption)
-            .foregroundStyle(Theme.soft)
-            Text(thread.title).font(.system(size: 14, weight: .medium)).lineLimit(2)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected == thread.id ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: 9))
-        .contentShape(Rectangle())
-        .padding(.horizontal, 6)
-    }
-    #endif
-
     private func delete(_ thread: ChatThread) {
         if selected == thread.id { selected = nil }
         model.delete(thread)
     }
+    #endif
 }
 
+#if os(iOS)
 /// A thread row like T3 Code: badge, big title, a subtitle line, time on the right.
 private struct ThreadRow: View {
     var thread: ChatThread
@@ -245,13 +173,12 @@ private struct ThreadRow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
-                BlueyAvatar(mood: thread.isStreaming ? .thinking : .listening, animated: thread.isStreaming)
-                    .frame(width: 32, height: 29)
+                AppMark(size: 30, busy: thread.isStreaming)
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(thread.title)
                         .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.text)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     HStack(spacing: 6) {
@@ -261,13 +188,13 @@ private struct ThreadRow: View {
                         if thread.webSearch { Image(systemName: "globe").font(.system(size: 12)) }
                         if thread.messages.contains(where: { !$0.attachments.isEmpty }) { Image(systemName: "paperclip").font(.system(size: 12)) }
                     }
-                    .font(.plexSans(14))
+                    .font(.ui(14))
                     .foregroundStyle(Theme.soft)
                     .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 10) {
-                    Text(Self.age(thread.updatedAt)).font(.plexSans(14)).foregroundStyle(Theme.soft)
+                    Text(RelativeAge.short(thread.updatedAt)).font(.ui(14)).foregroundStyle(Theme.soft)
                     if thread.isStreaming {
                         ProgressView().controlSize(.small)
                     } else if thread.messages.last?.status == .failed {
@@ -283,16 +210,8 @@ private struct ThreadRow: View {
         }
     }
 
-    /// Compact ages like "2m", "5h", "1d".
-    static func age(_ date: Date) -> String {
-        let s = max(0, Date().timeIntervalSince(date))
-        if s < 60 { return "jetzt" }
-        if s < 3600 { return "\(Int(s / 60))m" }
-        if s < 86400 { return "\(Int(s / 3600))h" }
-        if s < 86400 * 7 { return "\(Int(s / 86400))d" }
-        return "\(Int(s / (86400 * 7)))w"
-    }
 }
+#endif
 
 /// One conversation plus the composer.
 struct ConversationView: View {
@@ -300,7 +219,6 @@ struct ConversationView: View {
     @Binding var threadID: UUID?
     var focusOnAppear = false
     var composeCount = 0
-    var leadingControls: AnyView?
     var layoutControls: AnyView?
     #if os(macOS)
     @StateObject private var dictation = MacChatDictation()
@@ -309,6 +227,12 @@ struct ConversationView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
     @FocusState private var composerFocused: Bool
+
+    #if os(macOS)
+    private static let contentWidth = MacChrome.contentWidth
+    #else
+    private static let contentWidth: CGFloat = 820
+    #endif
 
     private var thread: ChatThread? { model.thread(threadID) }
     private var composerDraft: WorkspaceChatDraft { model.chatDrafts[threadID] ?? .init() }
@@ -323,23 +247,28 @@ struct ConversationView: View {
 
     private var hermesOptions: HermesChatOptions { composerDraft.hermesOptions ?? thread?.hermesOptions ?? HermesChatOptions() }
     private var webSearch: Bool { composerDraft.webSearch ?? thread?.webSearch ?? false }
+    /// Working in the Mac's apps: a switch in the composer, not a model.
+    private var onMac: Bool { currentModel == ChatModelInfo.computer.id }
+    private var canWorkOnMac: Bool { model.models.contains(.computer) }
+    private func toggleOnMac() {
+        model.chatDrafts[threadID, default: .init()].model = onMac ? model.defaultModel : ChatModelInfo.computer.id
+    }
+    private var placeholder: String {
+        if onMac { return "Was soll ich am Mac erledigen?" }
+        return currentModel == "hermes" ? "Nachricht an Hermes …" : "Frag Lotse etwas oder gib eine Aufgabe …"
+    }
     private var currentModelLabel: String {
         if currentModel == "hermes" { return hermesOptions.model ?? "Hermes" }
-        return model.models.first { $0.id == currentModel }?.name ?? currentModel
+        return model.modelName(currentModel)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             #if os(macOS)
-            WorkspacePaneHeader(title: thread?.title ?? "Neuer Chat", leading: {
-                leadingControls
+            WorkspacePaneHeader(section: currentModel == "hermes" ? "Hermes" : "Lotse", title: thread?.title ?? "Neuer Chat", leading: {
                 if currentModel == "hermes" { HermesModelIcon(size: 16) }
-                else { MiniBluey().frame(width: 18, height: 16) }
-            }, actions: {
-                Text(currentModel == "hermes" ? "Hermes" : "Bluey")
-                    .font(.caption).foregroundStyle(Theme.soft)
-                layoutControls
-            })
+                else { AppMark(size: 17) }
+            }, actions: { layoutControls })
             #endif
             messages
             composer
@@ -358,7 +287,7 @@ struct ConversationView: View {
             if let startCall = model.startCall {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { startCall(threadID) } label: { Image(systemName: "phone") }
-                        .accessibilityLabel("Bluey anrufen")
+                        .accessibilityLabel("Lotse anrufen")
                 }
             }
         }
@@ -417,8 +346,9 @@ struct ConversationView: View {
                             MessageBubble(model: model, message: message).id(message.id)
                         }
                     } else {
-                        BlueyEmptyState(title: "Worüber wollen wir reden?",
-                                        subtitle: model.connected ? "Frag mich was, oder häng ein Bild, PDF oder eine Datei an."
+                        WorkspaceEmptyState(title: onMac ? "Was soll ich am Mac erledigen?" : "Worüber wollen wir reden?",
+                                        subtitle: onMac ? "Ich arbeite im Hintergrund in deinen Apps. Maus und Fenster bleiben bei dir."
+                                                  : model.connected ? "Frag mich was, oder häng ein Bild, PDF oder eine Datei an."
                                                                   : "Zum Chatten brauche ich die Verbindung zu deinem Mac.")
                             .frame(minHeight: 360)
                     }
@@ -433,7 +363,7 @@ struct ConversationView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
-                .frame(maxWidth: 820)
+                .frame(maxWidth: Self.contentWidth)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -451,7 +381,7 @@ struct ConversationView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let error = composerDraft.error {
-                Text(error).font(.plexSans(12)).foregroundStyle(Theme.peach)
+                Text(error).font(.ui(12)).foregroundStyle(Theme.peach)
             }
             if !composerDraft.attachments.isEmpty || composerDraft.uploads > 0 {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -465,9 +395,9 @@ struct ConversationView: View {
                     }
                 }
             }
-            TextField(currentModel == "hermes" ? "Nachricht an Hermes…" : "Nachricht an Bluey…", text: draftBinding, axis: .vertical)
-                .lineLimit(1...8)
-                .font(.plexSans(15))
+            TextField(placeholder, text: draftBinding, axis: .vertical)
+                .lineLimit(1...10)
+                .font(.ui(15))
                 .textFieldStyle(.plain)
                 .focused($composerFocused)
                 .onSubmit(send)
@@ -476,67 +406,55 @@ struct ConversationView: View {
                     if press.modifiers.contains(.shift) { return .ignored }
                     send(); return .handled
                 }
+                .frame(minHeight: 44, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .onTapGesture { composerFocused = true }
                 #endif
-            HStack(spacing: 10) {
-                Menu {
+            HStack(spacing: Self.touch ? 10 : 4) {
+                if !onMac { Menu {
                     PhotosPicker(selection: $photoItems, maxSelectionCount: 6, matching: .images) {
                         Label("Fotos", systemImage: "photo")
                     }
                     Button { importing = true } label: { Label("Datei", systemImage: "doc") }
-                } label: {
-                    Image(systemName: "paperclip")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                }
+                } label: { composerIcon("paperclip") }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .fixedSize()
-                .accessibilityLabel("Anhang hinzufügen")
+                .help("Fotos oder Dateien anhängen")
+                .accessibilityLabel("Anhang hinzufügen") }
+
+                if currentModel != "hermes", !onMac {
+                    switchButton("Web", symbol: "globe", on: webSearch, help: webSearch ? "Websuche ist an" : "Im Web suchen") {
+                        model.chatDrafts[threadID, default: .init()].webSearch = !webSearch
+                    }
+                    .accessibilityLabel("Websuche")
+                }
+                if canWorkOnMac || onMac {
+                    switchButton("Am Mac", symbol: "cursorarrow.rays", on: onMac,
+                                 help: onMac ? "Lotse arbeitet in deinen Apps" : "In deinen Mac-Apps erledigen lassen", action: toggleOnMac)
+                    .accessibilityLabel("Am Mac erledigen")
+                }
 
                 Spacer(minLength: 0)
 
-                Button { showModelPicker = true } label: {
-                    HStack(spacing: 5) {
-                        if currentModel == "hermes" { HermesModelIcon(size: 16) }
-                        else { ProviderModelIcon(hermes: false, size: 16) }
-                        Text(currentModelLabel).lineLimit(1)
+                if !onMac { Button { showModelPicker = true } label: {
+                    HStack(spacing: 6) {
+                        ProviderModelIcon(hermes: currentModel == "hermes", size: 15)
+                        Text(currentModelLabel).fontWeight(.medium).lineLimit(1)
                         if currentModel == "hermes", let thinking = hermesOptions.thinking {
-                            Text(thinking.title).foregroundStyle(.secondary).lineLimit(1)
+                            Text(thinking.title).foregroundStyle(Theme.soft).lineLimit(1)
                         }
-                        Image(systemName: "chevron.down").font(.system(size: 9))
                     }
-                    .font(.plexSans(12))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .padding(.horizontal, 12)
-                    #if os(iOS)
-                    .frame(minHeight: 44)
-                    #else
-                    .frame(minHeight: 30)
-                    #endif
-                    .background(Theme.raised, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.line))
+                    .font(.ui(13.5))
+                    .foregroundStyle(Theme.text)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: Self.controlSize)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Modell: \(currentModelLabel)")
-
-                if currentModel != "hermes" {
-                    Button { model.chatDrafts[threadID, default: .init()].webSearch = !webSearch } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "globe")
-                            Text("Web")
-                        }
-                        .font(.plexSans(12))
-                        .foregroundStyle(webSearch ? .white : .white.opacity(0.85))
-                        .padding(.horizontal, 12)
-                        .frame(height: 36)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .glassCapsule(tint: webSearch ? Theme.blue.opacity(0.6) : nil)
-                    .accessibilityLabel("Websuche")
-                    .fixedSize()
-                }
+                .help("Modell wählen")
+                .accessibilityLabel("Modell: \(currentModelLabel)") }
 
                 #if os(macOS)
                 Button {
@@ -551,69 +469,99 @@ struct ConversationView: View {
                                                   onError: { model.chatDrafts[target, default: .init()].error = $0 })
                         }
                     }
-                } label: {
-                    Image(systemName: dictation.listening ? "mic.fill" : "mic")
-                        .foregroundStyle(dictation.listening ? Theme.red : Theme.soft)
-                        .frame(width: 30, height: 34)
-                }
+                } label: { composerIcon(dictation.listening ? "mic.fill" : "mic", tint: dictation.listening ? Theme.red : Theme.soft) }
                 .buttonStyle(.plain)
                 .help(dictation.listening ? "Diktat beenden" : "Nachricht diktieren")
                 .accessibilityLabel(dictation.listening ? "Diktat beenden" : "Nachricht diktieren")
                 #else
                 if let startCall = model.startCall {
-                    Button { startCall(threadID) } label: {
-                        Image(systemName: "mic").frame(width: 30, height: 34)
-                    }
+                    Button { startCall(threadID) } label: { composerIcon("mic") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Sprachanruf starten")
                 }
                 #endif
 
                 if thread?.isStreaming == true {
-                    Button { if let id = threadID { model.stop(threadID: id) } } label: {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 38, height: 38)
-                            .contentShape(Circle())
+                    roundButton(Theme.redFill, label: "Antwort stoppen", action: { if let id = threadID { model.stop(threadID: id) } }) {
+                        Image(systemName: "stop.fill").font(.system(size: 11, weight: .bold))
                     }
-                    .buttonStyle(.plain)
-                    .background(Theme.red, in: Circle())
-                    .accessibilityLabel("Antwort stoppen")
                 } else {
-                    Button(action: send) {
-                        Group {
-                            if composerDraft.sending { ProgressView().controlSize(.small).tint(.white) }
-                            else { Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)) }
-                        }
-                        .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .contentShape(Circle())
-                        .opacity(canSend ? 1 : 0.45)
+                    roundButton(canSend ? Theme.accent : Theme.accent.opacity(0.35), label: "Senden", action: send) {
+                        if composerDraft.sending { ProgressView().controlSize(.small).tint(.white) }
+                        else { Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)) }
                     }
-                    .buttonStyle(.plain)
-                    .background(canSend ? Theme.blue : Color.white.opacity(0.08), in: Circle())
                     .disabled(!canSend)
                     .keyboardShortcut(.return, modifiers: .command)
-                    .accessibilityLabel("Senden")
                 }
             }
         }
-        .padding(14)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 17))
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, Self.touch ? 14 : 10)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.raised)
+                .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
+        }
         .overlay {
-            RoundedRectangle(cornerRadius: 17).strokeBorder(Color.white.opacity(0.10))
+            RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.line)
                 .allowsHitTesting(false)
         }
         .padding(.horizontal, 12)
-        .padding(.bottom, 10)
-        .frame(maxWidth: 840)
+        .padding(.bottom, Self.touch ? 10 : 20)
+        .frame(maxWidth: Self.contentWidth + 24)
         .frame(maxWidth: .infinity)
+    }
+
+    #if os(iOS)
+    private static let touch = true
+    private static let controlSize: CGFloat = 40
+    #else
+    private static let touch = false
+    private static let controlSize: CGFloat = 30
+    #endif
+
+    private func composerIcon(_ symbol: String, tint: Color = Theme.soft) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: Self.touch ? 17 : 15))
+            .foregroundStyle(tint)
+            .frame(width: Self.controlSize, height: Self.controlSize)
+            .contentShape(Rectangle())
+    }
+
+    private func roundButton(_ fill: Color, label: String, action: @escaping () -> Void,
+                             @ViewBuilder icon: () -> some View) -> some View {
+        let size: CGFloat = Self.touch ? 38 : 32
+        return Button(action: action) {
+            icon().foregroundStyle(.white).frame(width: size, height: size).background(fill, in: Circle()).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 4)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    /// An icon that grows into a labelled pill while it's on.
+    private func switchButton(_ title: String, symbol: String, on: Bool, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: Self.touch ? 16 : 14))
+                if on { Text(title).font(.ui(13)) }
+            }
+            .foregroundStyle(on ? Theme.accentLight : Theme.soft)
+            .padding(.horizontal, on ? 10 : 0)
+            .frame(minWidth: Self.controlSize, minHeight: Self.controlSize)
+            .background(on ? Theme.accent.opacity(0.12) : .clear, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .fixedSize()
     }
 
     private var modelPicker: some View {
         ChatModelPicker(
-            blueyModels: model.models.filter { $0.id != "hermes" },
+            blueyModels: model.models.filter { $0.id != "hermes" && $0 != .computer },
             activeModel: Binding(get: { currentModel }, set: { id in
                 model.chatDrafts[threadID, default: .init()].model = id
                 model.setModel(id, for: thread)
@@ -718,7 +666,7 @@ private struct AttachmentChip: View {
     var body: some View {
         HStack(spacing: 6) {
             AttachmentIcon(attachment: attachment).frame(width: 26, height: 26)
-            Text(attachment.name).font(.plexSans(12)).foregroundStyle(.white).lineLimit(1).frame(maxWidth: 140)
+            Text(attachment.name).font(.ui(12)).foregroundStyle(Theme.text).lineLimit(1).frame(maxWidth: 140)
             if let remove {
                 Button(action: remove) { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.soft) }
                     .buttonStyle(.plain)
@@ -760,6 +708,23 @@ enum PlatformImage {
 private struct MessageBubble: View {
     @ObservedObject var model: WorkspaceModel
     var message: ChatMessage
+    @State private var madeTask = false
+    #if os(macOS)
+    @State private var copied = false
+    #endif
+
+    private func makeTask() {
+        guard !madeTask else { return }
+        let task = ChatMessage.task(from: message.text)
+        madeTask = model.addTodo(task.title, notes: task.notes) != nil
+    }
+
+    /// "Rechner · 8 Schritte": where a task on the Mac took place, from the answer's last line.
+    private var macSummary: String? {
+        guard message.model == ChatModelInfo.computer.id, message.status == .done,
+              let line = message.text.components(separatedBy: "\n\n").last, line.hasPrefix("*"), line.hasSuffix("*"), !line.hasPrefix("**") else { return nil }
+        return String(line.dropFirst().dropLast())
+    }
 
     var body: some View {
         if message.role == .user {
@@ -781,25 +746,32 @@ private struct MessageBubble: View {
                     }
                     if !message.text.isEmpty {
                         Text(message.text)
-                            .font(.plexSans(15))
-                            .foregroundStyle(.white)
+                            .font(.ui(15))
+                            .foregroundStyle(Theme.text)
                             .textSelection(.enabled)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
-                            .background(Theme.accent.opacity(0.85), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line).allowsHitTesting(false) }
+                            .contextMenu { Button("Als Aufgabe übernehmen", systemImage: "checklist", action: makeTask) }
                     }
                 }
             }
         } else {
             HStack(alignment: .top, spacing: 10) {
-                BlueyAvatar(mood: message.status == .streaming ? (model.text(of: message).isEmpty ? .thinking : .talking) : .listening)
-                    .frame(width: 30, height: 27)
-                VStack(alignment: .leading, spacing: 6) {
+                #if os(iOS)
+                AppMark(size: 28, busy: message.status == .streaming)
+                #endif
+                VStack(alignment: .leading, spacing: 8) {
                     let text = model.text(of: message)
                     if text.isEmpty && message.status == .streaming {
-                        TypingDots()
+                        HStack(spacing: 8) {
+                            TypingDots()
+                        }
+                    } else if message.model == ChatModelInfo.computer.id, message.status != .done {
+                        MacSteps(text: text, running: message.status == .streaming)
                     } else {
-                        MarkdownText(text: text)
+                        MarkdownText(text: macSummary == nil ? text : String(text[..<(text.range(of: "\n\n", options: .backwards)?.lowerBound ?? text.endIndex)]))
                     }
                     ForEach(message.attachments) { a in
                         if a.isAudio {
@@ -811,19 +783,66 @@ private struct MessageBubble: View {
                     switch message.status {
                     case .failed:
                         Label(message.error ?? "Fehlgeschlagen", systemImage: "exclamationmark.triangle")
-                            .font(.plexSans(12)).foregroundStyle(Theme.peach)
+                            .font(.ui(12)).foregroundStyle(Theme.peach)
                     case .stopped:
-                        Text("Gestoppt").font(.plexSans(11)).foregroundStyle(Theme.soft)
+                        Text("Gestoppt").font(.ui(11)).foregroundStyle(Theme.soft)
                     default:
                         EmptyView()
                     }
                     if message.status == .done, let used = message.model {
-                        Text(used).font(.plexMono(10)).foregroundStyle(Theme.soft.opacity(0.6))
+                        HStack(spacing: 8) {
+                            #if os(macOS)
+                            Button {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(message.text, forType: .string)
+                                copied = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+                            } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc").frame(width: 16, height: 16).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).help("Antwort kopieren").accessibilityLabel("Antwort kopieren")
+                            Button(action: makeTask) {
+                                Image(systemName: madeTask ? "checkmark" : "checklist").frame(width: 16, height: 16).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).disabled(madeTask).help("Als Aufgabe übernehmen").accessibilityLabel("Als Aufgabe übernehmen")
+                            #endif
+                            Text([model.modelName(used), macSummary].compactMap { $0 }.joined(separator: " · "))
+                        }
+                        .font(.ui(11.5)).foregroundStyle(Theme.soft)
                     }
                 }
                 Spacer(minLength: 20)
             }
+            #if os(iOS)
+            .contextMenu {
+                if message.status == .done {
+                    Button("Als Aufgabe übernehmen", systemImage: "checklist", action: makeTask)
+                    Button("Kopieren", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
+                }
+            }
+            #endif
         }
+    }
+}
+
+/// What Lotse is doing in the Mac's apps, one line per step, while there's no answer yet.
+private struct MacSteps: View {
+    var text: String
+    var running: Bool
+
+    var body: some View {
+        let steps = text.split(separator: "\n").map(String.init)
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                let current = running && i == steps.count - 1
+                HStack(spacing: 8) {
+                    Image(systemName: step.hasPrefix("Nicht erlaubt") ? "nosign" : current ? "cursorarrow.rays" : "checkmark")
+                        .font(.system(size: 12)).frame(width: 16)
+                        .foregroundStyle(current ? Theme.accentLight : Theme.soft)
+                    Text(step).font(.ui(13.5)).foregroundStyle(current ? Theme.text : Theme.soft)
+                }
+            }
+            if running { TypingDots() }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -874,15 +893,17 @@ struct MarkdownText: View {
                 switch block {
                 case .text(let s):
                     Text(Self.attributed(s))
-                        .font(.plexSans(15))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .font(.ui(15))
+                        .lineSpacing(4)
+                        .foregroundStyle(Theme.text)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 case .code(let s):
                     ScrollView(.horizontal, showsIndicators: false) {
-                        Text(s).font(.plexMono(13)).foregroundStyle(.white).textSelection(.enabled).padding(12)
+                        Text(s).font(.code(13)).foregroundStyle(Theme.text).textSelection(.enabled).padding(12)
                     }
-                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line).allowsHitTesting(false) }
                 }
             }
         }
@@ -901,7 +922,7 @@ struct MarkdownText: View {
     }
 }
 
-/// Keeps the provider, model and thinking settings together in Bluey's model menu.
+/// Keeps the provider, model and thinking settings together in Lotse's model menu.
 struct ChatModelPicker: View {
     var blueyModels: [ChatModelInfo] = []
     @Binding var activeModel: String
@@ -958,7 +979,7 @@ struct ChatModelPicker: View {
                 Spacer()
                 Button("Fertig") { dismiss() }
                     .buttonStyle(.borderedProminent)
-                    .tint(Color(hex: Palette.berry3))
+                    .tint(Theme.accent)
                     #if os(iOS)
                     .controlSize(.large)
                     #else
@@ -967,10 +988,9 @@ struct ChatModelPicker: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
-            .background(Theme.raised)
         }
         .background(Theme.panel)
-        .preferredColorScheme(.dark)
+        .workspaceColorScheme()
         #if os(macOS)
         .frame(width: 620, height: 390)
         #else
@@ -1199,6 +1219,11 @@ private struct ProviderModelIcon: View {
 
 /// Styles the Hub viewer in the app while preserving its connection and control logic.
 enum HermesViewerPresentation {
+    private static func colors(canvas: UInt32, raised: UInt32, edge: UInt32, text: UInt32, muted: UInt32) -> String {
+        [("canvas", canvas), ("raised", raised), ("edge", edge), ("text", text), ("muted", muted)]
+            .map { "--\($0): #\(String(format: "%06X", $1));" }.joined(separator: " ")
+    }
+
     static func apply(to configuration: WKWebViewConfiguration) {
         #if os(iOS)
         let touchRules = "header button, form button, input { min-height: 44px; }"
@@ -1233,15 +1258,17 @@ enum HermesViewerPresentation {
                 translate();
                 const style = document.createElement('style');
                 style.textContent = `
-                    :root { background: #\(String(format: "%06X", Palette.workspaceCanvas)); color: #\(String(format: "%06X", Palette.workspaceText)); font: 13px system-ui; }
-                    body { box-sizing: border-box; padding: 10px 12px; gap: 8px; }
-                    main { border: 1px solid #\(String(format: "%06X", Palette.workspaceEdge)); border-radius: 12px; background: #\(String(format: "%06X", Palette.workspaceRaised)); }
+                    :root { \(Self.colors(canvas: 0xFCFCFC, raised: 0xFFFFFF, edge: 0xE4E4E7, text: 0x18181B, muted: 0x71717A))
+                        color-scheme: light dark; background: var(--canvas); color: var(--text); font: 13px system-ui; }
+                    @media (prefers-color-scheme: dark) { :root { \(Self.colors(canvas: Palette.workspaceCanvas, raised: Palette.workspaceRaised, edge: Palette.workspaceEdge, text: Palette.workspaceText, muted: Palette.workspaceMuted)) } }
+                    body { box-sizing: border-box; padding: 10px 12px; gap: 8px; background: var(--canvas); }
+                    main { border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); }
                     header, form { background: none; padding: 0; flex-wrap: wrap; }
-                    header span { color: #\(String(format: "%06X", Palette.workspaceMuted)); font-size: 12px; }
-                    button, input { background: #\(String(format: "%06X", Palette.workspaceRaised)); border-color: #\(String(format: "%06X", Palette.workspaceEdge)); padding: 6px 9px; }
-                    header button:hover:not(:disabled) { color: white; text-decoration: underline; }
+                    header span { color: var(--muted); font-size: 12px; }
+                    button, input { background: var(--raised); color: var(--text); border-color: var(--edge); padding: 6px 9px; }
+                    header button:hover:not(:disabled) { text-decoration: underline; }
                     #release:disabled, header:has(#release:not(:disabled)) #take { display: none; }
-                    #release:not(:disabled) { background: #264037; }
+                    #release:not(:disabled) { background: #047857; color: white; }
                     \(touchRules)
                 `;
                 document.head.appendChild(style);
@@ -1275,7 +1302,7 @@ struct WorkspaceHermesActivity: View {
                     #endif
             }
         }
-        .font(.plexSans(13))
+        .font(.ui(13))
         .foregroundStyle(Theme.text)
     }
 }
@@ -1326,7 +1353,7 @@ struct WorkspaceHermesPromptCard: View {
             if let issue { Text(issue).foregroundStyle(Theme.red) }
             if sent { Text("An Hermes gesendet").foregroundStyle(Theme.soft) }
         }
-        .font(.plexSans(13))
+        .font(.ui(13))
         .disabled(sending || sent)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)

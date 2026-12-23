@@ -94,7 +94,7 @@ final class FocusCompanion {
             })
         }
     }
-    func shutdown() { pause("Bluey closed"); timer?.invalidate(); cancel() }
+    func shutdown() { pause("Lotse closed"); timer?.invalidate(); cancel() }
     /// A sign of life (phone ping, or the Mac's own 1 s presence timer in notch mode). Republishing the whole
     /// state every second re-encoded the history for nothing, but the phone treats a snapshot older than 5 s as a
     /// lost connection, so an idle or paused state is still resent every few seconds. A running session publishes on its own tick.
@@ -135,7 +135,7 @@ final class FocusCompanion {
         guard minutes.isFinite else { return "Use a duration between 1 and 240 minutes." }
         guard !hasSession else { return "There's already a focus session. End it before starting another." }
         guard freshConnection else { return "Connect the paired phone first." }
-        guard permission() else { return "Screen Recording is off. Enable Bluey in System Settings > Privacy & Security > Screen Recording, then reopen Bluey." }
+        guard permission() else { return "Screen Recording is off. Enable Lotse in System Settings > Privacy & Security > Screen Recording, then reopen Lotse." }
         guard hasKey() else { return AIServices.missingFocusMessage }
         cancel()
         lastOnTaskFingerprint = nil; lastOnTaskTime = -Double.infinity
@@ -160,7 +160,7 @@ final class FocusCompanion {
     @discardableResult func resume() -> String {
         guard current?.status == .paused else { return "There's no paused focus session." }
         guard freshConnection else { return "Reconnect the paired phone before resuming." }
-        guard permission() else { return "Screen Recording permission is missing. Enable it in System Settings, then reopen Bluey." }
+        guard permission() else { return "Screen Recording permission is missing. Enable it in System Settings, then reopen Lotse." }
         current?.resume(); policy.reset(); cancel()
         lastTick = now(); lastCheck = current?.elapsed ?? 0
         publish(); persist(); return "Focus resumed."
@@ -190,7 +190,7 @@ final class FocusCompanion {
         guard monitoring else { return }
         guard freshConnection else { pause("Phone disconnected. Reconnect, then resume."); return }
         guard unlocked else { pause("Mac locked. Resume when ready."); return }
-        guard permission() else { pause("Screen Recording permission lost. Enable it, then reopen Bluey."); return }
+        guard permission() else { pause("Screen Recording permission lost. Enable it, then reopen Lotse."); return }
         if now() - lastTick > 3 { pause("Mac was inactive. Resume when ready."); return }
         advanceClock()
         if current?.status == .ended { finish(timeUp: true); return }
@@ -274,7 +274,7 @@ final class FocusCompanion {
                     guard self.allowed, self.generation == token, !Task.isCancelled else { return }
                     self.onNudge?(nudge.message, target)
                     if answer.probability >= 0.8, let context { self.steering?.interrupt(context) }
-                    self.current?.detail = "Off task · Bluey nudged you"
+                    self.current?.detail = "Off task · Lotse nudged you"
                     check.nudged = true
                     if let index = self.current?.checks.firstIndex(where: { $0.id == check.id }) { self.current?.checks[index] = check }
                     self.publish(); self.persist()
@@ -305,10 +305,10 @@ final class FocusCompanion {
             if pomodoro.autoStartBreaks {
                 startBreak(kind: kind, task: session.task)
                 onPomodoro?(kind == .long
-                    ? "Round \(completedRounds) done, that's the set! Proper \(minutes)-minute break now: get up, move about, no screens."
-                    : "Time's up, round \(completedRounds) done. Off you pop for \(minutes) minutes: stand up, stretch, have some water.")
+                    ? "Runde \(completedRounds) geschafft, das war der ganze Satz! Jetzt richtig Pause, \(minutes) Minuten: aufstehen, bewegen, kein Bildschirm."
+                    : "Zeit um, Runde \(completedRounds) geschafft. Ab in die Pause, \(minutes) Minuten: aufstehen, strecken, was trinken.")
             } else {
-                onPomodoro?("Round \(completedRounds) done. Fancy a \(minutes)-minute break? Say \"break\" or tap Break.")
+                onPomodoro?("Runde \(completedRounds) geschafft. Lust auf \(minutes) Minuten Pause? Sag „Pause“ oder tipp auf Pause.")
             }
         }
         publish(); persist()
@@ -334,7 +334,7 @@ final class FocusCompanion {
         let kind = pomodoro.breakKind(afterRound: max(completedRounds, 1))
         startBreak(kind: kind, task: task)
         publish()
-        return "\(rest?.title ?? "Break") started: \(Int(pomodoro.breakMinutes(kind))) minutes. No screen checks until it's over."
+        return "\(kind == .long ? "Long break" : "Break") started: \(Int(pomodoro.breakMinutes(kind))) minutes. No screen checks until it's over."
     }
 
     @discardableResult func skipBreak() -> String {
@@ -365,11 +365,11 @@ final class FocusCompanion {
         if pomodoro.autoStartFocus, let task {
             let result = start(task: task)
             onPomodoro?(result.hasPrefix("Focus started")
-                ? "Break's over! Round \(next) on \"\(task.prefix(60))\" starts now."
-                : "Break's over! I couldn't start round \(next): \(result)")
+                ? "Pause vorbei! Runde \(next) mit „\(task.prefix(60))“ läuft."
+                : "Pause vorbei! Runde \(next) ließ sich nicht starten: \(result)")
         } else {
-            onPomodoro?(task.map { "Break's over! Ready for round \(next) on \"\($0.prefix(60))\"? Say \"go\" or tap Focus." }
-                        ?? "Break's over! Ready for the next round?")
+            onPomodoro?(task.map { "Pause vorbei! Bereit für Runde \(next) mit „\($0.prefix(60))“? Sag „los“ oder tipp auf Fokus." }
+                        ?? "Pause vorbei! Bereit für die nächste Runde?")
         }
         publish()
     }

@@ -103,7 +103,7 @@ private struct ReportCard: View {
     var onClose: () -> Void
 
     private let ink = Color(nsColor: NSColor(hex: Palette.ink))
-    private let berry = Color(nsColor: NSColor(hex: Palette.berry2))
+    private let berry = Color(nsColor: NSColor(hex: Palette.blue2))
     private let soft = Color(nsColor: NSColor(hex: 0x5D5873))
 
     var body: some View {

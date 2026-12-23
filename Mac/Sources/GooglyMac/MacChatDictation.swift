@@ -24,7 +24,7 @@ final class MacChatDictation: ObservableObject {
         guard speech == .authorized else { onError("Erlaube die Spracherkennung in den macOS-Einstellungen."); return }
         let microphone = await AVCaptureDevice.requestAccess(for: .audio)
         guard id == generation else { return }
-        guard microphone else { onError("Erlaube den Mikrofonzugriff für Bluey."); return }
+        guard microphone else { onError("Erlaube den Mikrofonzugriff für Lotse."); return }
         guard let recognizer = SFSpeechRecognizer(locale: .current),
               recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
             onError("Für deine Systemsprache ist gerade keine lokale Spracherkennung verfügbar.")

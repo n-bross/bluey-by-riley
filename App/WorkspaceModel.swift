@@ -97,34 +97,47 @@ final class WorkspaceModel: ObservableObject {
     var onPomodoro: (() -> Void)?
     @Published var chatDrafts: [UUID?: WorkspaceChatDraft] = [:]
     @Published private(set) var connected = false
-    /// Bluey's screen-watching focus sessions, for statistics.
+    /// Lotse's screen-watching focus sessions, for statistics.
     @Published var focusHistory: [FocusSession] = []
     @Published var currentFocus: FocusSession?
     /// The live answer text while it streams, by message id.
     @Published private(set) var streaming: [UUID: String] = [:]
     @Published private(set) var liveTools: [UUID: HermesLiveTool] = [:]
     weak var backend: WorkspaceBackend?
+    /// Asks Hermes again to sort what's left. Nil where only the Mac can.
+    var retrySorting: (() -> Void)?
     /// Called after every change, e.g. to keep an offline copy on the phone.
     var onChange: ((WorkspaceSnapshot) -> Void)?
     /// Called when a pomodoro phase runs out on this device.
     var onPhaseFinished: ((PomodoroState.Phase) -> Void)?
-    /// Starts/pauses/ends a Bluey focus session (screen checks on the Mac). Returns a message.
+    /// Starts/pauses/ends a Lotse focus session (screen checks on the Mac). Returns a message.
     var focusCommand: ((String, String, Double) async -> String)?
-    /// Starts a voice call with Bluey for a chat (iPhone only). Nil where calls aren't available.
+    /// Starts a voice call with Lotse for a chat (iPhone only). Nil where calls aren't available.
     var startCall: ((UUID?) -> Void)?
     #if os(macOS)
     @Published var selectedWorkspaceThread: UUID?
+    /// Put the cursor into the field for a new task.
+    @Published var wantsNewTask = false
     @Published var hermesScreenDetached = false
     var detachHermesScreen: (() -> Void)?
     #endif
     @Published var hermesApprovals: [WorkspaceHermesApproval] = []
     var answerHermesApproval: ((WorkspaceHermesApproval, String) async throws -> Void)?
     var openHermesScreen: ((UUID?) -> Void)?
-    /// Mac: the meetings section of Notes (recording, live transcript, summary, audio). Gets the
-    /// Notes header to show on top and the Notes search text. Nil where meetings aren't available.
-    var meetingsPane: ((_ header: AnyView, _ search: String) -> AnyView)?
-    /// Set to open Notes on the meetings section (consumed by the Notes tab).
-    @Published var pendingShowMeetings = false
+    #if os(macOS)
+    enum MeetingsPart { case list, content }
+    /// The meetings section: its list for the sidebar and the open meeting. Nil where meetings aren't available.
+    var meetingsPane: ((_ part: MeetingsPart, _ search: String) -> AnyView)?
+    /// ⌘N in the meetings section: a meeting that only tracks time and notes.
+    var newMeeting: (() -> Void)?
+    #endif
+    /// "GPT-5" instead of the raw id "gpt-5".
+    func modelName(_ id: String) -> String {
+        if id == "hermes" { return "Hermes" }
+        if let name = models.first(where: { $0.id == id })?.name, name != id { return name }
+        guard id.lowercased().hasPrefix("gpt-") else { return id }
+        return "GPT-" + id.dropFirst(4).replacingOccurrences(of: "-", with: " ")
+    }
     var loadHermesModels: (() async throws -> HermesModelCatalog)?
     /// The phone advances finished pomodoro phases itself so it works offline; the Mac store does it there.
     var advancesPomodoro = false
@@ -195,10 +208,10 @@ final class WorkspaceModel: ObservableObject {
     var defaultModel: String { snapshot.defaultModel ?? snapshot.models.first?.id ?? "gpt-5.5" }
 
     @discardableResult
-    func addTodo(_ title: String, important: Bool = false, due: Date? = nil) -> UUID? {
+    func addTodo(_ title: String, notes: String = "", important: Bool = false, due: Date? = nil) -> UUID? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
-        let todo = TodoItem(title: title, important: important, due: due)
+        let todo = TodoItem(title: title, notes: notes, important: important, due: due)
         var partial = WorkspaceSnapshot()
         partial.todos = [todo]
         commit(partial)
@@ -211,6 +224,27 @@ final class WorkspaceModel: ObservableObject {
         var partial = WorkspaceSnapshot()
         partial.todos = [todo]
         commit(partial)
+    }
+
+    /// You decide who does it. The Mac tells Hermes, which learns from it.
+    func route(_ todo: TodoItem, to place: TaskRoute.Place, project: TaskProject? = nil) {
+        var todo = todo
+        if let route = todo.route {
+            guard route.place != place || route.project != project else { return }
+            todo.route = route.changed(to: place, project: project)
+        } else {
+            todo.route = TaskRoute(place: place, project: project)
+        }
+        update(todo)
+    }
+
+    /// Your go: the Mac hands it over to Hermes or T3 Code.
+    func start(_ todo: TodoItem) {
+        guard todo.route?.canStart == true else { return }
+        var todo = todo
+        todo.route?.state = .requested
+        todo.route?.result = nil
+        update(todo)
     }
 
     func toggle(_ todo: TodoItem) {
@@ -309,7 +343,7 @@ final class WorkspaceModel: ObservableObject {
     }
 
     func send(threadID: UUID?, text: String, attachments: [ChatAttachment], model: String, webSearch: Bool, hermesOptions: HermesChatOptions? = nil) async throws -> UUID {
-        guard let backend, backend.isConnected else { throw WorkspaceError("Bluey braucht den Mac zum Chatten. Verbinde dich mit deinem gekoppelten Mac.") }
+        guard let backend, backend.isConnected else { throw WorkspaceError("Lotse braucht den Mac zum Chatten. Verbinde dich mit deinem gekoppelten Mac.") }
         return try await backend.send(ChatRequest(threadID: threadID, text: text, attachments: attachments, model: model, webSearch: webSearch, hermesOptions: hermesOptions))
     }
 

@@ -1,12 +1,11 @@
 import Foundation
 
-/// Which character the phone shows (and the Mac's optional avatar window uses).
+/// Which look of the user's own Keramik avatar the phone shows (and the Mac's optional avatar window uses).
 public enum AvatarStyle: String, CaseIterable, Sendable {
-    case bluey, keramik, keramik3D
+    case keramik, keramik3D
 
     public var title: String {
         switch self {
-        case .bluey: return "Bluey"
         case .keramik: return "Keramik"
         case .keramik3D: return "Keramik 3D"
         }
@@ -38,7 +37,7 @@ public enum KeramikTest {
     public static let power: [(id: String, title: String)] = [("shutdown", "Ausschalten"), ("boot", "Einschalten")]
 }
 
-/// Maps Bluey's moods onto the Keramik avatar's expressions. The avatar's HUD activities show sample
+/// Maps Lotse's moods onto the Keramik avatar's expressions. The avatar's HUD activities show sample
 /// data, so only moods and reactions are used.
 public enum KeramikMapping {
     public static func mood(_ mood: Mood) -> String {
@@ -90,7 +89,7 @@ public struct KeramikReaction: Equatable, Sendable {
 /// Purely visual: it ignores touches, so gestures on the face keep working.
 public struct KeramikAvatarView {
     public var mood: String
-    /// Where the eyes look, -1…1 (y down), like Bluey's gaze. Nil lets them wander on their own.
+    /// Where the eyes look, -1…1 (y down), like Lotse's gaze. Nil lets them wander on their own.
     public var gaze: CGPoint?
     public var reaction: KeramikReaction?
     /// Size relative to the view's shorter fit; above 1 crops the empty margin around him.

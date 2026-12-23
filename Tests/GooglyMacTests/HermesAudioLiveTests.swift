@@ -3,7 +3,7 @@ import AVFoundation
 import GooglyShared
 @testable import GooglyMac
 
-/// End to end against the real Bluey Hub and a real file on the Hermes server. Skipped unless asked for:
+/// End to end against the real Lotse Hub and a real file on the Hermes server. Skipped unless asked for:
 ///   BLUEY_LIVE_HUB=https://<host>:8790 BLUEY_LIVE_AUDIO_PATH=/home/hermes/artifacts/<file>.mp3 \
 ///     swift test --filter HermesAudioLiveTests
 /// Authenticates like the app (Tailscale identity; BLUEY_LIVE_HUB_KEY only if the hub needs a key).
@@ -19,7 +19,7 @@ final class HermesAudioLiveTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bluey-live-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        // 1. Hermes' reply mentions the server path; Bluey turns it into an attachment through the hub.
+        // 1. Hermes' reply mentions the server path; Lotse turns it into an attachment through the hub.
         let store = WorkspaceStore(folder: folder)
         store.artifactsAPI = { api }
         let (text, attachments) = await store.collectHermesAudio(in: "Hier ist die Sprachprobe:\nMEDIA:\(path)")

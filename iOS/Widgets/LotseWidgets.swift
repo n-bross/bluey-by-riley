@@ -3,10 +3,10 @@ import SwiftUI
 import ActivityKit
 
 @main
-struct BlueyWidgets: WidgetBundle {
+struct LotseWidgets: WidgetBundle {
     var body: some Widget {
-        BlueyCallLiveActivity()
-        BlueyPomodoroLiveActivity()
+        LotseCallLiveActivity()
+        LotsePomodoroLiveActivity()
     }
 }
 
@@ -19,28 +19,19 @@ extension Color {
     }
 }
 
-/// Tiny Bluey for the Lock Screen and Dynamic Island.
-struct WidgetBluey: View {
+/// The app's mark for the Lock Screen and Dynamic Island.
+struct WidgetMark: View {
     var size: CGFloat
-    var listening = false
     var body: some View {
-        ZStack {
-            Ellipse().fill(berry).frame(width: size, height: size * 0.9)
-            HStack(spacing: size * 0.1) {
-                ForEach(0..<2, id: \.self) { _ in
-                    Circle().fill(.white).frame(width: size * 0.27)
-                        .overlay(Circle().fill(Color(hex: Palette.ink)).frame(width: size * 0.12).offset(x: size * 0.02, y: size * 0.02))
-                }
-            }
-            .offset(y: -size * 0.04)
-        }
-        .frame(width: size, height: size)
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Color(hex: 0x346BF1))
+            .frame(width: size, height: size)
+            .overlay { Image(systemName: "arrow.triangle.branch").font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(.white) }
     }
 }
 
-struct BlueyCallLiveActivity: Widget {
+struct LotseCallLiveActivity: Widget {
     var body: some WidgetConfiguration {
-        ActivityConfiguration(for: BlueyCallAttributes.self) { context in
+        ActivityConfiguration(for: LotseCallAttributes.self) { context in
             LockScreenView(state: context.state)
                 .activityBackgroundTint(Color.black.opacity(0.75))
                 .activitySystemActionForegroundColor(.white)
@@ -48,14 +39,14 @@ struct BlueyCallLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    WidgetBluey(size: 44).padding(.leading, 4)
+                    WidgetMark(size: 44).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if let started = context.state.callStarted, context.state.isCall {
                         Text(started, style: .timer).monospacedDigit().font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
                             .frame(width: 60, alignment: .trailing)
                     } else {
-                        Image(systemName: "phone.fill").foregroundStyle(Color(hex: Palette.berry1)).font(.system(size: 22))
+                        Image(systemName: "phone.fill").foregroundStyle(Color(hex: Palette.blue1)).font(.system(size: 22))
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
@@ -68,21 +59,21 @@ struct BlueyCallLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.state.caption.isEmpty ? (context.state.isCall ? "Sprich einfach los." : "Tippen, um mit Bluey zu telefonieren.") : context.state.caption)
+                    Text(context.state.caption.isEmpty ? (context.state.isCall ? "Sprich einfach los." : "Tippen, um mit Lotse zu telefonieren.") : context.state.caption)
                         .font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
                 }
             } compactLeading: {
-                WidgetBluey(size: 22)
+                WidgetMark(size: 22)
             } compactTrailing: {
                 if let started = context.state.callStarted, context.state.isCall {
                     Text(started, style: .timer).monospacedDigit().font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(context.state.sharingScreen ? Color(hex: 0x5BE49B) : Color(hex: Palette.berry1))
+                        .foregroundStyle(context.state.sharingScreen ? Color(hex: 0x5BE49B) : Color(hex: Palette.blue1))
                         .frame(maxWidth: 44)
                 } else {
-                    Image(systemName: "phone.fill").foregroundStyle(Color(hex: Palette.berry1))
+                    Image(systemName: "phone.fill").foregroundStyle(Color(hex: Palette.blue1))
                 }
             } minimal: {
-                WidgetBluey(size: 20)
+                WidgetMark(size: 20)
             }
             .widgetURL(URL(string: "bluey://call"))
         }
@@ -90,13 +81,13 @@ struct BlueyCallLiveActivity: Widget {
 }
 
 private struct LockScreenView: View {
-    var state: BlueyCallAttributes.ContentState
+    var state: LotseCallAttributes.ContentState
     var body: some View {
         HStack(spacing: 14) {
-            WidgetBluey(size: 48)
+            WidgetMark(size: 48)
             VStack(alignment: .leading, spacing: 3) {
                 Text(state.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-                Text(state.caption.isEmpty ? (state.isCall ? (state.sharingScreen ? "Bluey sieht deinen Bildschirm." : "Sprich einfach los.") : "Tippen und zeigen, was du vorhast.") : state.caption)
+                Text(state.caption.isEmpty ? (state.isCall ? (state.sharingScreen ? "Lotse sieht deinen Bildschirm." : "Sprich einfach los.") : "Tippen und zeigen, was du vorhast.") : state.caption)
                     .font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)).lineLimit(2)
             }
             Spacer()
@@ -120,7 +111,7 @@ private let breakGreen = Color(hex: 0x5BE49B)
 
 /// Countdown that keeps running on the Lock Screen by itself (the app may be asleep).
 private struct PomodoroClock: View {
-    var state: BlueyPomodoroAttributes.ContentState
+    var state: LotsePomodoroAttributes.ContentState
     var size: CGFloat
     var body: some View {
         Group {
@@ -137,7 +128,7 @@ private struct PomodoroClock: View {
 }
 
 private struct PomodoroBar: View {
-    var state: BlueyPomodoroAttributes.ContentState
+    var state: LotsePomodoroAttributes.ContentState
     var body: some View {
         let tint = state.isBreak ? breakGreen : focusRed
         if let interval = state.interval {
@@ -150,9 +141,9 @@ private struct PomodoroBar: View {
     }
 }
 
-struct BlueyPomodoroLiveActivity: Widget {
+struct LotsePomodoroLiveActivity: Widget {
     var body: some WidgetConfiguration {
-        ActivityConfiguration(for: BlueyPomodoroAttributes.self) { context in
+        ActivityConfiguration(for: LotsePomodoroAttributes.self) { context in
             PomodoroLockScreen(state: context.state, stale: context.isStale)
                 .activityBackgroundTint(Color.black.opacity(0.75))
                 .activitySystemActionForegroundColor(.white)
@@ -162,7 +153,7 @@ struct BlueyPomodoroLiveActivity: Widget {
             let tint = state.isBreak ? breakGreen : focusRed
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    WidgetBluey(size: 44).padding(.leading, 4)
+                    WidgetMark(size: 44).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     PomodoroClock(state: state, size: 26).frame(width: 84, alignment: .trailing)
@@ -190,13 +181,13 @@ struct BlueyPomodoroLiveActivity: Widget {
 }
 
 private struct PomodoroLockScreen: View {
-    var state: BlueyPomodoroAttributes.ContentState
+    var state: LotsePomodoroAttributes.ContentState
     var stale: Bool
     var body: some View {
         let tint = state.isBreak ? breakGreen : focusRed
         VStack(spacing: 12) {
             HStack(spacing: 14) {
-                WidgetBluey(size: 44)
+                WidgetMark(size: 44)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(stale ? "Runde vorbei" : state.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint)
                     Text(state.todo).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).lineLimit(2)

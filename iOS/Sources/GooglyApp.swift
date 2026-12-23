@@ -29,7 +29,7 @@ final class OrientationDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-/// The Bluey app on the iPhone: workspace in portrait, face in landscape.
+/// The Lotse app on the iPhone: workspace in portrait, face in landscape.
 /// Owns the Mac link, voice, focus and workspace so they keep running whichever screen is showing.
 struct AppShell: View {
     @StateObject private var link = MacLink()
@@ -61,7 +61,6 @@ struct AppShell: View {
                     model: workspace.model,
                     tab: Binding(get: { workspaceTab }, set: { tabRaw = $0.rawValue }),
                     connectionName: link.macName ?? link.currentMac,
-                    face: { Color.black },
                     settings: { settings },
                     showSettings: $showSettings)
             } else {
@@ -150,11 +149,11 @@ struct AppShell: View {
             if phase == .active {
                 link.start()
                 updateFaceForOrientation()
-                if !call.isActive { BlueyLiveActivity.endAll() }
+                if !call.isActive { LotseLiveActivity.endAll() }
             } else {
-                // Leaving the app: Bluey waits on the Lock Screen and in the Dynamic Island.
+                // Leaving the app: Lotse waits on the Lock Screen and in the Dynamic Island.
                 // A running pomodoro has its own Live Activity; one is enough.
-                if !call.isActive, !PomodoroLiveActivity.isShowing { BlueyLiveActivity.show(.ready) }
+                if !call.isActive, !PomodoroLiveActivity.isShowing { LotseLiveActivity.show(.ready) }
                 // A call keeps running (voice, screen sharing and the Mac link) while you're in other apps.
                 guard !call.isActive else { return }
                 focus.command("focusPause")
@@ -165,8 +164,7 @@ struct AppShell: View {
     }
 
     private var workspaceTab: WorkspaceTab {
-        let tab = WorkspaceTab(rawValue: tabRaw) ?? .chat
-        return tab == .face ? .chat : tab
+        WorkspaceTab(rawValue: tabRaw) ?? .chat
     }
 
     private func updateFaceForOrientation() {
@@ -180,7 +178,7 @@ struct AppShell: View {
     }
 
     private var settings: some View {
-        BlueyAppView(store: store, live: live, link: link, focus: focus,
+        LotseAppView(store: store, live: live, link: link, focus: focus,
                      openHermes: { showSettingsThen { showHermes = true } },
                      openHub: { showSettingsThen { showHub = true } },
                      openFocus: { showSettingsThen { showFocus = true } },
@@ -199,7 +197,7 @@ struct AppShell: View {
         guard !call.isActive else { return }
         if live.state != .asleep { live.sleep() }
         let context = workspace?.model.thread(threadID).map { thread in
-            thread.messages.suffix(12).map { ($0.role == .user ? "User: " : "Bluey: ") + $0.text.prefix(600) }.joined(separator: "\n")
+            thread.messages.suffix(12).map { ($0.role == .user ? "User: " : "Lotse: ") + $0.text.prefix(600) }.joined(separator: "\n")
         }
         call.start(threadID: threadID, context: context)
     }
@@ -226,10 +224,10 @@ struct AppShell: View {
                 done(reply?.text ?? "The Mac didn't answer.", reply?.image)
             }
         }
-        call.onChange = { [call] in BlueyLiveActivity.update(from: call) }
+        call.onChange = { [call] in LotseLiveActivity.update(from: call) }
         call.onEnded = { [weak model = workspace.model, call] threadID, lines in
             model?.appendCall(threadID: threadID, lines: lines.map { ($0.fromUser, $0.text) }, started: call.startedAt ?? Date())
-            BlueyLiveActivity.endAll()
+            LotseLiveActivity.endAll()
         }
         workspace.model.startCall = { threadID in startCall(threadID: threadID) }
     }
@@ -379,7 +377,6 @@ struct FaceScreen: View {
         ZStack {
             Group {
                 switch avatar {
-                case .bluey: FaceView(animator: animator)
                 case .keramik: KeramikFace(animator: animator, reaction: avatarReaction, moodOverride: testMood)
                 case .keramik3D: KeramikFace(animator: animator, reaction: avatarReaction, moodOverride: testMood, model3D: true)
                 }
@@ -390,7 +387,7 @@ struct FaceScreen: View {
                 .onTapGesture(count: 2) { live.toggle() }  // double tap: wake up / back to follow mode
                 .simultaneousGesture(holdToAsk)
 
-            if testingAvatar && avatar != .bluey {
+            if testingAvatar {
                 AvatarTestBar(mood: $testMood, react: react) {
                     testingAvatar = false
                     testMood = nil
@@ -491,7 +488,7 @@ struct FaceScreen: View {
     }
 }
 
-/// The user's Keramik avatar, driven by the same animator moods as Bluey's face.
+/// The user's Keramik avatar, driven by the same animator moods as Lotse's face.
 struct KeramikFace: View {
     let animator: FaceAnimator
     var reaction: KeramikReaction?

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import GooglyShared
 
-/// A small floating window with the user's Keramik avatar, mirroring the mood Bluey shows on the phone.
+/// A small floating window with the user's Keramik avatar, mirroring the mood Lotse shows on the phone.
 /// Drag it anywhere; it stays above other windows and never takes focus.
 @MainActor
 final class AvatarWindow {

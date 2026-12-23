@@ -15,13 +15,18 @@ final class WorkspaceStore {
     private var saveWork: DispatchWorkItem?
     private var publishWork: DispatchWorkItem?
     private var timer: Timer?
-    /// Called with the old and new pomodoro whenever it changes (to drive Bluey's screen checks).
+    /// Called with the old and new pomodoro whenever it changes (to drive Lotse's screen checks).
     var onPomodoroChange: ((PomodoroState?, PomodoroState?) -> Void)?
     /// Extra context for chats, like the current focus session.
     private var hermes: HermesGateway?
     private static let hermesModel = ChatModelInfo(id: "hermes", name: "Hermes")
     var chatContext: () -> String = { "" }
-    /// Bluey Hub's artifact API (replaced in tests).
+    /// Does a task in the Mac's apps: what to do, its chat, what was said before, and what to call with each step.
+    /// Nil while this Mac can't.
+    var computer: ((String, UUID, String, @escaping (String) -> Void) async throws -> String)? {
+        didSet { offerComputer() }
+    }
+    /// Lotse Hub's artifact API (replaced in tests).
     var artifactsAPI: () -> HubArtifactsAPI? = { HubSettings.configured ? HubArtifactsAPI() : nil }
     private var artifactDownloads: [UUID: Task<Data?, Never>] = [:]
 
@@ -34,7 +39,7 @@ final class WorkspaceStore {
         if let data = try? Data(contentsOf: file), let saved = try? WorkspaceCoding.decoder.decode(WorkspaceSnapshot.self, from: data) {
             snapshot = saved
         }
-        // Answers that were streaming when Bluey quit can't continue.
+        // Answers that were streaming when Lotse quit can't continue.
         for t in snapshot.threads.indices {
             for m in snapshot.threads[t].messages.indices where snapshot.threads[t].messages[m].status == .streaming {
                 snapshot.threads[t].messages[m].status = .stopped
@@ -120,11 +125,38 @@ final class WorkspaceStore {
         var incoming = partial
         incoming.models = []
         incoming.defaultModel = nil
+        incoming.sorting = nil
         let before = snapshot.pomodoro
         // Streaming answers belong to the Mac; a client's stale copy must not overwrite them.
         incoming.threads.removeAll { chats[$0.id] != nil && !$0.deleted }
         for thread in incoming.threads where thread.deleted { stop(thread.id) }
         if snapshot.merge(incoming) { changed(pomodoroBefore: before) }
+    }
+
+    /// Changes one task on the Mac's own account (sorting it, starting it, following it).
+    func updateTodo(_ id: UUID, _ change: (inout TodoItem) -> Void) {
+        guard let i = snapshot.todos.firstIndex(where: { $0.id == id }) else { return }
+        var todo = snapshot.todos[i]
+        change(&todo)
+        guard todo != snapshot.todos[i] else { return }
+        todo.updatedAt = max(Date(), todo.updatedAt.addingTimeInterval(0.001))
+        snapshot.todos[i] = todo
+        changed(pomodoroBefore: snapshot.pomodoro)
+    }
+
+    /// A better name for a chat, without moving it up in the list.
+    func rename(_ id: UUID, to title: String) {
+        guard let i = snapshot.threads.firstIndex(where: { $0.id == id && !$0.deleted }), chats[id] == nil,
+              snapshot.threads[i].title != title else { return }
+        snapshot.threads[i].title = title
+        snapshot.threads[i].updatedAt = snapshot.threads[i].updatedAt.addingTimeInterval(0.001)
+        changed(pomodoroBefore: snapshot.pomodoro)
+    }
+
+    func setSorting(_ sorting: TaskSorting) {
+        guard snapshot.sorting != sorting else { return }
+        snapshot.sorting = sorting
+        publishSoon()
     }
 
     func setDefaultModel(_ model: String) {
@@ -156,15 +188,23 @@ final class WorkspaceStore {
             if let current = snapshot.defaultModel, !snapshot.models.contains(where: { $0.id == current }) {
                 snapshot.defaultModel = snapshot.models.first(where: { $0.id == preferred })?.id ?? snapshot.models.first?.id
             }
+            offerComputer()
             publishSoon()
         }
     }
 
+    private func offerComputer() {
+        snapshot.models.removeAll { $0.id == ChatModelInfo.computer.id }
+        if computer != nil { snapshot.models.append(.computer) }
+        publishSoon()
+    }
+
     // MARK: Chat
 
-    /// Starts an answer. Returns the thread id, or throws a message to show.
+    /// Starts an answer. Returns the thread id, or throws a message to show. `background` work doesn't change the
+    /// model for your next chat.
     @discardableResult
-    func send(_ request: ChatRequest) throws -> UUID {
+    func send(_ request: ChatRequest, background: Bool = false) throws -> UUID {
         let text = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !request.attachments.isEmpty else { throw ChatEngine.Failure.message("Schreib zuerst eine Nachricht.") }
         let now = Date()
@@ -176,9 +216,17 @@ final class WorkspaceStore {
                 throw ChatEngine.Failure.message("Der Hermes-Chat unterstützt hier Text. Wähle für Anhänge ein anderes Modell.")
             }
         }
+        let useComputer = model == ChatModelInfo.computer.id
+        if useComputer {
+            guard computer != nil else { throw ChatEngine.Failure.message("Die Computersteuerung ist aus. Du findest sie auf dem Mac unter Einstellungen ▸ Allgemein.") }
+            guard request.attachments.isEmpty else { throw ChatEngine.Failure.message("Aufgaben am Mac gehen nur ohne Anhang.") }
+            guard !snapshot.threads.contains(where: { chats[$0.id] != nil && $0.model == model }) else {
+                throw ChatEngine.Failure.message("Am Mac läuft schon eine Aufgabe. Stopp sie zuerst oder warte kurz.")
+            }
+        }
         var thread: ChatThread
         if let id = request.threadID, let existing = snapshot.threads.first(where: { $0.id == id && !$0.deleted }) {
-            guard chats[id] == nil else { throw ChatEngine.Failure.message("Bluey antwortet in diesem Chat noch.") }
+            guard chats[id] == nil else { throw ChatEngine.Failure.message("Lotse antwortet in diesem Chat noch.") }
             thread = existing
         } else {
             thread = ChatThread(id: request.threadID ?? UUID(), title: ChatThread.title(from: text.isEmpty ? request.attachments.first?.name ?? "" : text),
@@ -194,7 +242,8 @@ final class WorkspaceStore {
         thread.messages.append(answer)
         thread.updatedAt = now
         put(thread)
-        if snapshot.defaultModel != model { snapshot.defaultModel = model }
+        // Working on the Mac is something you ask for each time, never the default for new chats.
+        if snapshot.defaultModel != model, !useComputer, !background { snapshot.defaultModel = model }
 
         let input = ChatEngine.Input(messages: Array(thread.messages.dropLast()), model: model, webSearch: thread.webSearch,
                                      context: context(), attachmentData: { [folder = attachmentsFolder] id in
@@ -216,8 +265,17 @@ final class WorkspaceStore {
                 var final: String
                 var produced: [ChatAttachment] = []
                 if useHermes, let hermes = self?.hermes {
-                    final = try await hermes.streamWorkspace(text, threadID: threadID, options: hermesOptions, onEvent: publish)
+                    final = try await hermes.streamWorkspace(text, threadID: threadID, earlier: Array(input.messages.dropLast()), options: hermesOptions, onEvent: publish)
                     if let self { (final, produced) = await self.collectHermesAudio(in: final) }
+                } else if useComputer, let computer = self?.computer {
+                    let earlier = input.messages.dropLast().suffix(8).filter { !$0.text.isEmpty }
+                        .map { ($0.role == .user ? "Nutzer: " : "Lotse: ") + $0.text }.joined(separator: "\n")
+                    var log = StepLog()
+                    final = try await computer(text, threadID, earlier) { step in
+                        log.add(step)
+                        lastSent = .distantPast  // steps are rare, and each one counts
+                        publish(log.text, nil)
+                    }
                 } else {
                     final = try await ChatEngine.stream(input) { publish($0, nil) }
                 }
@@ -238,6 +296,26 @@ final class WorkspaceStore {
         chats[threadID]?.cancel()
     }
 
+    /// Waits for the answer that's being written in a chat.
+    func answer(in threadID: UUID) async -> ChatMessage? {
+        await chats[threadID]?.value
+        return snapshot.threads.first { $0.id == threadID }?.messages.last
+    }
+
+    /// The last few steps of a task on the Mac, for the answer while it's still running.
+    struct StepLog {
+        private var steps: [(text: String, count: Int)] = []
+
+        mutating func add(_ step: String) {
+            if let last = steps.last, last.text == step { steps[steps.count - 1].count += 1 }
+            else { steps.append((step, 1)) }
+        }
+
+        var text: String {
+            steps.suffix(5).map { $0.count > 1 ? "\($0.text) (\($0.count)×)" : $0.text }.joined(separator: "\n")
+        }
+    }
+
     private func context() -> String {
         var lines: [String] = []
         let formatter = DateFormatter()
@@ -246,7 +324,7 @@ final class WorkspaceStore {
         lines.append("Jetzt: \(formatter.string(from: Date()))")
         let open = snapshot.visibleTodos.filter { !$0.done }.prefix(15)
         if !open.isEmpty {
-            lines.append("Offene Todos: " + open.map { $0.title + ($0.important ? " (wichtig)" : "") }.joined(separator: "; "))
+            lines.append("Offene Aufgaben: " + open.map { $0.title + ($0.important ? " (wichtig)" : "") }.joined(separator: "; "))
         }
         if let p = snapshot.pomodoro, p.phase != .idle {
             lines.append("Pomodoro: \(p.phase.title)\(p.label.isEmpty ? "" : " – \(p.label)"), noch \(Int(p.remaining(at: Date()) / 60)) Min.")
@@ -283,7 +361,7 @@ final class WorkspaceStore {
 
     func attachmentData(_ id: UUID) -> Data? { try? Data(contentsOf: attachmentURL(id)) }
 
-    /// The attachment's bytes: from this Mac, or fetched once from Bluey Hub for files Hermes made on its server
+    /// The attachment's bytes: from this Mac, or fetched once from Lotse Hub for files Hermes made on its server
     /// and kept here, so reopening the chat (on any device) doesn't need the server again.
     func loadAttachment(_ id: UUID) async -> Data? {
         if let data = attachmentData(id) { return data }

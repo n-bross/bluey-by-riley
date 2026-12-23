@@ -107,14 +107,14 @@ final class FocusClient: ObservableObject {
 
     func command(_ command: String, task: String? = nil, minutes: Double? = nil, developerMode: Bool? = nil,
                  extra: [String: Any] = [:]) {
-        guard let link, link.connected else { message = "Connect your paired Mac first."; return }
+        guard let link, link.connected else { message = "Verbinde zuerst deinen Mac."; return }
         var args: [String: Any] = ["task": task ?? ""]
         if let minutes { args["minutes"] = minutes }
         args.merge(extra) { $1 }
         if let developerMode { args["developerMode"] = developerMode }
         let data = try? JSONSerialization.data(withJSONObject: args)
         link.request(Packet(command: command, text: data.flatMap { String(data: $0, encoding: .utf8) })) { [weak self] reply in
-            self?.message = reply?.text ?? "The Mac didn't answer. Monitoring will pause if disconnected."
+            self?.message = reply?.text ?? "Der Mac hat nicht geantwortet. Ohne Verbindung pausiert die Prüfung."
         }
     }
 }

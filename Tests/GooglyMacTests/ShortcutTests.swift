@@ -17,15 +17,15 @@ final class ShortcutTests: XCTestCase {
 
     func testChangeTurnOffAndReset() {
         let custom = Shortcut(keyCode: kVK_ANSI_J, modifiers: cmdKey | shiftKey, key: "J")
-        ShortcutStore.set(.typeToBluey, custom)
-        XCTAssertEqual(ShortcutStore.get(.typeToBluey), custom)
+        ShortcutStore.set(.typeToLotse, custom)
+        XCTAssertEqual(ShortcutStore.get(.typeToLotse), custom)
         XCTAssertEqual(custom.display, "⇧⌘J")
         XCTAssertEqual(custom.menuKey.key, "j")
         XCTAssertEqual(custom.menuKey.modifiers, [.shift, .command])
-        ShortcutStore.set(.typeToBluey, nil)
-        XCTAssertNil(ShortcutStore.get(.typeToBluey), "Off stays off, it doesn't fall back to the default")
+        ShortcutStore.set(.typeToLotse, nil)
+        XCTAssertNil(ShortcutStore.get(.typeToLotse), "Off stays off, it doesn't fall back to the default")
         ShortcutStore.resetAll()
-        XCTAssertEqual(ShortcutStore.get(.typeToBluey)?.key, "B")
+        XCTAssertEqual(ShortcutStore.get(.typeToLotse)?.key, "B")
     }
 
     func testConflictDetection() {

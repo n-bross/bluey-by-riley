@@ -39,7 +39,7 @@ enum WebResearch {
             """
             let raw = try await LLMService.complete(
                 prompt: prompt, instructions: instructions, provider: provider,
-                hermesSession: "bluey-research-\(UUID().uuidString.prefix(8).lowercased())", timeout: 90
+                hermesSession: "lotse-research-\(UUID().uuidString.prefix(8).lowercased())", timeout: 90
             )
             let cleaned = raw.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "#", with: "")
             let blocks = cleaned.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

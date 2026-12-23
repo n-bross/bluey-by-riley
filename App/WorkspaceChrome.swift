@@ -15,6 +15,25 @@ final class WorkspaceUI: ObservableObject {
     @Published var inDetail = false
     /// A tab asks to show another one (e.g. a todo starts a pomodoro).
     @Published var requestedTab: WorkspaceTab?
+    /// A task shows the chat Hermes works on it in.
+    @Published var requestedChat: UUID?
+
+    #if os(macOS)
+    /// The one sidebar on the Mac.
+    @Published var sidebarVisible = UserDefaults.standard.object(forKey: "workspaceSidebar") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(sidebarVisible, forKey: "workspaceSidebar") }
+    }
+    /// Bumped by ⌘F to put the cursor into the sidebar's search field.
+    @Published var focusSearchCount = 0
+    @Published var selectedNote: UUID?
+    /// A note that was just created: its title gets the cursor.
+    @Published var newNote: UUID?
+
+    func openNote(_ id: UUID, new: Bool = false) {
+        newNote = new ? id : nil
+        selectedNote = id
+    }
+    #endif
 
     func endSearch() { search = ""; searching = false }
 
@@ -31,6 +50,9 @@ extension WorkspaceTab {
     var searchable: Bool { self == .chat || self == .todos || self == .notes }
     var composeIcon: String? {
         switch self {
+        #if os(macOS)
+        case .meetings: return "stopwatch"
+        #endif
         case .chat, .notes: return "square.and.pencil"
         case .todos: return "plus"
         default: return nil
@@ -38,23 +60,25 @@ extension WorkspaceTab {
     }
     var composeTitle: String {
         switch self {
-        case .chat: return "Neuer Chat"
-        case .todos: return "Neues Todo"
+        #if os(macOS)
+        case .meetings: return "Neues Meeting"
+        #endif
+        case .todos: return "Neue Aufgabe"
         case .notes: return "Neue Notiz"
-        default: return "Neu"
+        default: return "Neuer Chat"
         }
     }
     var searchPrompt: String {
         switch self {
         case .chat: return "Chats durchsuchen"
-        case .todos: return "Todos durchsuchen"
+        case .todos: return "Aufgaben durchsuchen"
         case .notes: return "Notizen durchsuchen"
         default: return "Suchen"
         }
     }
 }
 
-/// The big title row, like T3 Code: title and status on the left, a round search button on the right.
+/// iPhone: the big title row with status and a round search button. Mac: the pane's top bar with the filters on the right.
 struct TabHeader<Chips: View>: View {
     @ObservedObject var ui: WorkspaceUI
     @ObservedObject var model: WorkspaceModel
@@ -66,44 +90,8 @@ struct TabHeader<Chips: View>: View {
 
     var body: some View {
         #if os(macOS)
-        VStack(alignment: .leading, spacing: 0) {
-            WorkspacePaneHeader(title: tab.title, leading: {
-                Image(systemName: tab.icon).foregroundStyle(Theme.accentLight)
-            }, actions: {
-                status
-                if let icon = tab.composeIcon {
-                    Button { ui.composeCount += 1 } label: {
-                        Image(systemName: icon).frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut("n", modifiers: .command)
-                    .help(tab.composeTitle).accessibilityLabel(tab.composeTitle)
-                }
-                if tab.searchable {
-                    Button {
-                        if ui.searching { ui.endSearch() }
-                        else { ui.searching = true }
-                    } label: {
-                        Image(systemName: "magnifyingglass").frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut("f", modifiers: .command)
-                    .help("Suchen").accessibilityLabel("Suchen")
-                    .accessibilityAddTraits(ui.searching ? .isSelected : [])
-                }
-            })
-            if ui.searching {
-                HStack {
-                    TextField(tab.searchPrompt, text: $ui.search)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($searchFocused)
-                    Button("Fertig") { ui.endSearch() }.keyboardShortcut(.cancelAction)
-                }
-                .padding(12)
-                .onAppear { searchFocused = true }
-            }
-            chips().padding(12)
-        }
+        // Search, "new" and the connection live in the sidebar.
+        WorkspacePaneHeader(title: tab.title, leading: { EmptyView() }, actions: chips)
         #else
         VStack(alignment: .leading, spacing: 14) {
             if ui.searching { searchField }
@@ -122,7 +110,7 @@ struct TabHeader<Chips: View>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(tab.title)
                     .font(.system(size: 32, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.text)
                 status
             }
             Spacer()
@@ -150,14 +138,14 @@ struct TabHeader<Chips: View>: View {
                 ProgressView().controlSize(.mini).tint(Theme.soft)
                 Text("Suche deinen Mac…")
             } else if busy {
-                BlueyAvatar(mood: .thinking).frame(width: 16, height: 14)
-                Text("Bluey schreibt…")
+                AppMark(size: 16, busy: true)
+                Text("Lotse schreibt…")
             } else {
                 Circle().fill(Theme.green).frame(width: 7, height: 7)
                 Text(connectionName ?? "Verbunden")
             }
         }
-        .font(.plexSans(13))
+        .font(.ui(13))
         .foregroundStyle(Theme.soft)
         .lineLimit(1)
     }
@@ -168,7 +156,7 @@ struct TabHeader<Chips: View>: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.soft)
                 TextField(tab.searchPrompt, text: $ui.search)
                     .textFieldStyle(.plain)
-                    .font(.plexSans(16))
+                    .font(.ui(16))
                     .focused($searchFocused)
                     .submitLabel(.search)
                 if !ui.search.isEmpty {
@@ -180,7 +168,7 @@ struct TabHeader<Chips: View>: View {
             .frame(height: 56)
             .glassCapsule()
             Button("Fertig") { ui.endSearch() }
-                .font(.plexSans(15).weight(.semibold))
+                .font(.ui(15).weight(.semibold))
                 .foregroundStyle(Theme.accentLight)
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
@@ -189,7 +177,7 @@ struct TabHeader<Chips: View>: View {
     }
 }
 
-/// A rounded filter chip like T3's "All environments".
+/// A filter: a glass chip on the iPhone, a compact segment in the Mac's top bar.
 struct FilterChip: View {
     var title: String
     var selected = false
@@ -198,17 +186,40 @@ struct FilterChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)) }
-                Text(title).font(.plexSans(15)).lineLimit(1)
+                if let icon { Image(systemName: icon).font(.system(size: 12, weight: iOS ? .semibold : .regular)) }
+                Text(title).font(.ui(iOS ? 15 : 13)).lineLimit(1)
             }
             .fixedSize()
-            .foregroundStyle(selected ? .white : .white.opacity(0.75))
-            .padding(.horizontal, 18)
-            .frame(height: 42)
+            .foregroundStyle(selected ? Theme.text : iOS ? Theme.text.opacity(0.75) : Theme.soft)
+            .padding(.horizontal, iOS ? 18 : 10)
+            .frame(height: iOS ? 42 : 28)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        #if os(iOS)
         .glassCapsule(tint: selected ? Theme.blue.opacity(0.55) : nil)
+        #else
+        .background(selected ? Theme.cardStrong : .clear, in: RoundedRectangle(cornerRadius: 6))
+        #endif
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    #if os(iOS)
+    private let iOS = true
+    #else
+    private let iOS = false
+    #endif
+}
+
+/// Compact ages like "2m", "5h", "1d".
+enum RelativeAge {
+    static func short(_ date: Date) -> String {
+        let s = max(0, Date().timeIntervalSince(date))
+        if s < 60 { return "jetzt" }
+        if s < 3600 { return "\(Int(s / 60))m" }
+        if s < 86400 { return "\(Int(s / 3600))h" }
+        if s < 86400 * 7 { return "\(Int(s / 86400))d" }
+        return "\(Int(s / (86400 * 7)))w"
     }
 }
 
@@ -225,7 +236,7 @@ struct FloatingTabBar: View {
         GlassGroup(spacing: 8) {
             HStack(spacing: 8) {
                 HStack(spacing: 0) {
-                    ForEach(WorkspaceTab.allCases.filter { $0 != .face }) { item in
+                    ForEach(WorkspaceTab.allCases) { item in
                         Button {
                             tab = item
                         } label: {

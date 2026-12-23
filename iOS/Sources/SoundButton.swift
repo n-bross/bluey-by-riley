@@ -55,7 +55,7 @@ struct SoundButton: View {
                     .foregroundStyle(.white)
             }
             Slider(value: Binding(get: { volume }, set: { volume = $0; live.volume = $0; lastTouch = Date() }), in: 0...1)
-                .tint(Color(hex: Palette.berry2))
+                .tint(Color(hex: Palette.blue2))
             Button {
                 live.sayHi()
                 lastTouch = Date()
@@ -64,7 +64,7 @@ struct SoundButton: View {
                     .font(.plexSans(15).weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(BlobShape.linear, in: RoundedRectangle(cornerRadius: 12))
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
             .disabled(!link.connected)
@@ -84,7 +84,7 @@ struct SoundButton: View {
                             Spacer()
                             if name == link.currentMac {
                                 Image(systemName: link.connected ? "checkmark" : "ellipsis")
-                                    .foregroundStyle(Color(hex: Palette.berry2))
+                                    .foregroundStyle(Color(hex: Palette.blue2))
                             }
                         }
                         .frame(minHeight: 36)

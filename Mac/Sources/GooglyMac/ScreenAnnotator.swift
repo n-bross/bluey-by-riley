@@ -4,7 +4,7 @@ import ScreenCaptureKit
 import GooglyShared
 
 /// Full-screen transparent annotation overlay so you can draw directly on your monitor with the Huion pen
-/// (or mouse/trackpad) while screen-sharing, AND send the annotated screen straight to Bluey or Hermes.
+/// (or mouse/trackpad) while screen-sharing, AND send the annotated screen straight to Lotse or Hermes.
 @MainActor
 final class ScreenAnnotator: NSObject {
     @MainActor
@@ -28,7 +28,7 @@ final class ScreenAnnotator: NSObject {
         }
 
         static let palette: [(name: String, hex: String)] = [
-            ("Bluey Cyan", "#38BDF8"),
+            ("Cyan", "#38BDF8"),
             ("Rot", "#F87171"),
             ("Gelb", "#FACC15"),
             ("Grün", "#4ADE80"),
@@ -107,11 +107,11 @@ final class ScreenAnnotator: NSObject {
     private var activeScreen: NSScreen?
     private var keyMonitor: Any?
 
-    /// Sends the annotated screen PNG + optional question to Bluey's Chat tab.
-    var onSendToBluey: ((Data, String) -> Void)?
+    /// Sends the annotated screen PNG + optional question to Lotse's Chat tab.
+    var onSendToLotse: ((Data, String) -> Void)?
     /// Sends the annotated screen PNG file path + optional question to Hermes.
     var onSendToHermes: ((URL, String) -> Void)?
-    /// Saves the screen drawing (and optional screenshot) as a Bluey Note.
+    /// Saves the screen drawing (and optional screenshot) as a Lotse Note.
     var onSaveAsNote: ((InkDrawing, Data?) -> Void)?
     /// Automatically invoked during an active meeting/video recording whenever screen annotations are finished/cleared.
     var onMeetingDrawingSnapshot: ((Double, InkDrawing, Data?) -> Void)?
@@ -197,7 +197,7 @@ final class ScreenAnnotator: NSObject {
                     self?.snapshotForRecordingIfNeeded()
                     self?.model.clear()
                 },
-                onSendBluey: { [weak self] in self?.captureAndSend(target: .bluey) },
+                onSendLotse: { [weak self] in self?.captureAndSend(target: .bluey) },
                 onSendHermes: { [weak self] in self?.captureAndSend(target: .hermes) },
                 onSaveNote: { [weak self] in self?.captureAndSend(target: .note) },
                 onClose: { [weak self] in self?.hide() }
@@ -291,7 +291,7 @@ final class ScreenAnnotator: NSObject {
                 self.model.prompt = ""
                 self.model.clear()
                 self.hide()
-                self.onSendToBluey?(png, text)
+                self.onSendToLotse?(png, text)
 
             case .hermes:
                 guard let png = compositePNG else {
@@ -321,7 +321,7 @@ final class ScreenAnnotator: NSObject {
         }
     }
 
-    /// Captures the underlying display via ScreenCaptureKit (excluding Bluey's toolbar) and composites the vector strokes cleanly on top.
+    /// Captures the underlying display via ScreenCaptureKit (excluding Lotse's toolbar) and composites the vector strokes cleanly on top.
     private func captureAnnotatedDisplay(screen: NSScreen?, strokes: [InkStroke]) async -> Data? {
         guard let screen,
               let screenNum = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else {
@@ -462,7 +462,7 @@ private struct ScreenAnnotationToolbarView: View {
     var huionConnected: () -> Bool
     var onTogglePassThrough: () -> Void
     var onClear: () -> Void
-    var onSendBluey: () -> Void
+    var onSendLotse: () -> Void
     var onSendHermes: () -> Void
     var onSaveNote: () -> Void
     var onClose: () -> Void
@@ -520,8 +520,8 @@ private struct ScreenAnnotationToolbarView: View {
 
             Divider().frame(height: 20).overlay(.white.opacity(0.2))
 
-            // Optional question + Send to Bluey / Hermes / Note
-            TextField("Frage an Bluey…", text: $model.prompt)
+            // Optional question + Send to Lotse / Hermes / Note
+            TextField("Frage an Lotse…", text: $model.prompt)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .foregroundStyle(.white)
@@ -529,12 +529,12 @@ private struct ScreenAnnotationToolbarView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
-                .onSubmit { onSendBluey() }
+                .onSubmit { onSendLotse() }
 
             Button {
-                onSendBluey()
+                onSendLotse()
             } label: {
-                Label("Bluey", systemImage: "paperplane.fill")
+                Label("Lotse", systemImage: "paperplane.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
@@ -543,7 +543,7 @@ private struct ScreenAnnotationToolbarView: View {
             }
             .buttonStyle(.plain)
             .disabled(model.busy)
-            .help("Markierten Bildschirm direkt an Bluey Chat senden")
+            .help("Markierten Bildschirm direkt an Lotse Chat senden")
 
             Button {
                 onSendHermes()

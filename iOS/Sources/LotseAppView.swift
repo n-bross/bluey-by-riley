@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Bluey's own app screen: start or end a session, see past sessions and their transcripts, and settings.
+/// Lotse's own app screen: start or end a session, see past sessions and their transcripts, and settings.
 /// Opened from the faint button in the top-right corner of his face.
-struct BlueyAppView: View {
+struct LotseAppView: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var live: LiveVoice
     @ObservedObject var link: MacLink
@@ -66,10 +66,9 @@ struct BlueyAppView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 12) {
-                    MiniBluey()
-                        .frame(width: 54, height: 48)
+                    AppMark(size: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Bluey")
+                        Text("Lotse")
                             .font(.fredoka(28))
                             .foregroundStyle(.white)
                         HStack(spacing: 6) {
@@ -103,7 +102,7 @@ struct BlueyAppView: View {
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background {
                         if live.state == .asleep {
-                            RoundedRectangle(cornerRadius: 16).fill(BlobShape.linear)
+                            RoundedRectangle(cornerRadius: 16).fill(Theme.accent)
                         } else {
                             RoundedRectangle(cornerRadius: 16).fill(Color(hex: 0xE5547A))
                         }
@@ -114,8 +113,8 @@ struct BlueyAppView: View {
                 .opacity(!link.connected && live.state == .asleep ? 0.5 : 1)
 
                 Text(live.state == .asleep
-                     ? "Bluey hört während der Session zu. Halte sein Gesicht zum Fragen gedrückt und lass es für die Antwort los."
-                     : "Bluey hört zu. Halte sein Gesicht zum Fragen gedrückt. Timer und Aufgaben findest du unter Fokus-Sessions.")
+                     ? "Lotse hört während der Session zu. Halte sein Gesicht zum Fragen gedrückt und lass es für die Antwort los."
+                     : "Lotse hört zu. Halte sein Gesicht zum Fragen gedrückt. Timer und Aufgaben findest du unter Fokus-Sessions.")
                     .font(.plexSans(12))
                     .foregroundStyle(Theme.soft)
 
@@ -132,9 +131,7 @@ struct BlueyAppView: View {
                         ForEach(AvatarStyle.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    if avatar != .bluey {
-                        Button("Stimmungen und Reaktionen testen", action: testAvatar).buttonStyle(.bordered)
-                    }
+                    Button("Stimmungen und Reaktionen testen", action: testAvatar).buttonStyle(.bordered)
                 }
 
                 if link.macs.count > 1 {
@@ -206,7 +203,7 @@ struct BlueyAppView: View {
                     Text("Noch keine Gespräche")
                         .font(.fredoka(18))
                         .foregroundStyle(.white)
-                    Text("Hier erscheinen deine Transkripte und Blueys Antworten.")
+                    Text("Hier erscheinen deine Transkripte und Lotses Antworten.")
                         .font(.plexSans(13))
                         .foregroundStyle(Theme.soft)
                 }
@@ -231,7 +228,7 @@ struct BlueyAppView: View {
 }
 
 private struct SessionRow: View {
-    let session: BlueySession
+    let session: LotseSession
     let live: Bool
 
     var body: some View {
@@ -260,7 +257,7 @@ private struct SessionRow: View {
                 Text(Self.duration(session.duration))
                     .font(.plexMono(12))
                     .foregroundStyle(Theme.soft)
-                Text("\(session.questionCount) asked")
+                Text("\(session.questionCount) \(session.questionCount == 1 ? "Frage" : "Fragen")")
                     .font(.plexMono(11))
                     .foregroundStyle(Theme.accentLight)
             }
@@ -282,23 +279,22 @@ struct SessionDetailView: View {
     @State private var copied = false
 
     /// A prompt for an agent on the Mac that points it at this session's notes files.
-    private func copyPrompt(_ session: BlueySession) {
-        let root = "~/Documents/Bluey Notes"
+    private func copyPrompt(_ session: LotseSession) {
         let path = session.notesPath.map { p -> String in
             // Show the Mac path with ~ for the home folder.
-            if let range = p.range(of: "/Documents/Bluey Notes") { return "~" + p[range.lowerBound...] }
+            if let range = p.range(of: "/Documents/") { return "~" + p[range.lowerBound...] }
             return p
-        } ?? "\(root)/ (the folder starting \(session.started.formatted(.iso8601.year().month().day())))"
+        } ?? "the notes folder in ~/Documents (the folder starting \(session.started.formatted(.iso8601.year().month().day())))"
         let prompt = """
-        I recorded a meeting with my Bluey app on \(session.started.formatted(date: .complete, time: .shortened)). \
+        I recorded a meeting with my Lotse app on \(session.started.formatted(date: .complete, time: .shortened)). \
         The notes are on my Mac in \(path)
 
         - notes.md: the full transcript with timestamps and speaker labels (A, B, … per five-minute chunk), plus \
-        my questions to Bluey, its replies and research reports. Start here.
+        my questions to Lotse, its replies and research reports. Start here.
         - session.json: the same data, structured.
         - audio/: the original recording in five-minute chunks.
 
-        All my sessions are in \(root)/, one folder per session (see README.md there). Read the notes, then help me \
+        All my sessions are next to it, one folder per session (see README.md there). Read the notes, then help me \
         with: 
         """
         #if canImport(UIKit)
@@ -309,7 +305,7 @@ struct SessionDetailView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
     }
 
-    private var session: BlueySession? { store.sessions.first { $0.id == id } }
+    private var session: LotseSession? { store.sessions.first { $0.id == id } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -326,8 +322,8 @@ struct SessionDetailView: View {
                         .font(.fredoka(20))
                         .foregroundStyle(.white)
                     if let session {
-                        Text("\(SessionRow.duration(session.duration)) · \(session.questionCount) asked"
-                             + (session.transcribing > 0 ? " · transcribing \(session.transcribing) chunk\(session.transcribing == 1 ? "" : "s")…" : ""))
+                        Text("\(SessionRow.duration(session.duration)) · \(session.questionCount) \(session.questionCount == 1 ? "Frage" : "Fragen")"
+                             + (session.transcribing > 0 ? " · transkribiert noch \(session.transcribing) \(session.transcribing == 1 ? "Abschnitt" : "Abschnitte") …" : ""))
                             .font(.plexMono(11))
                             .foregroundStyle(Theme.soft)
                     }
@@ -337,12 +333,12 @@ struct SessionDetailView: View {
                     Button { copyPrompt(session) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                            Text(copied ? "Copied" : "Copy prompt for agent")
+                            Text(copied ? "Kopiert" : "Prompt für Agent kopieren")
                         }
                         .font(.plexSans(13).weight(.semibold))
                         .padding(.horizontal, 14)
                         .frame(height: 40)
-                        .background(Color(hex: Palette.berry3), in: Capsule())
+                        .background(Color(hex: Palette.blue3), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     ShareLink(item: session.exportText) {
@@ -392,7 +388,7 @@ private struct EntryView: View {
         switch entry.kind {
         case .transcript:
             HStack(alignment: .top, spacing: 10) {
-                Text(entry.speaker.map { "Speaker \($0)" } ?? "Speaker")
+                Text(entry.speaker.map { "Person \($0)" } ?? "Person")
                     .font(.plexMono(11).weight(.medium))
                     .foregroundStyle(Self.speakerColor(entry.speaker))
                     .frame(width: 78, alignment: .leading)
@@ -416,7 +412,7 @@ private struct EntryView: View {
             HStack {
                 Spacer(minLength: 120)
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text("You asked")
+                    Text("Deine Frage")
                         .font(.plexMono(10))
                         .foregroundStyle(Theme.accentLight)
                     Text(entry.text)
@@ -424,12 +420,12 @@ private struct EntryView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .background(BlobShape.linear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
             }
         case .reply:
             HStack(alignment: .bottom, spacing: 8) {
-                MiniBluey().frame(width: 28, height: 25)
+                AppMark(size: 26)
                 Text(entry.text)
                     .font(.fredoka(16))
                     .foregroundStyle(Color(hex: Palette.ink))
@@ -457,7 +453,7 @@ private struct EntryView: View {
                 Button { withAnimation(.spring(duration: 0.3)) { open.toggle() } } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "doc.text.magnifyingglass").foregroundStyle(Theme.accentLight)
-                        Text(lines.first ?? "Research")
+                        Text(lines.first ?? "Recherche")
                             .font(.fredoka(16))
                             .foregroundStyle(Color(hex: Palette.ink))
                             .multilineTextAlignment(.leading)

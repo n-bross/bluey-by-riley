@@ -40,7 +40,7 @@ final class HermesBridge: NSObject {
             return self.focus.history + (self.focus.current.map { [$0] } ?? [])
         }
         host.journal = { [weak self] day, from, to in
-            guard let self else { return "Bluey is closing." }
+            guard let self else { return "Lotse is closing." }
             guard let date = ActivityJournal.resolveDay(day) else { return "I couldn't tell which day that is. Use today, yesterday, a weekday or YYYY-MM-DD." }
             do { return try await self.journal.markdown(for: date, from: from, to: to) }
             catch { return "ActivityWatch isn't running on the Mac, so I can't see that. (\(error.localizedDescription))" }
@@ -55,7 +55,7 @@ final class HermesBridge: NSObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        // Bluey's own presence heartbeat (reliable active time), every 30 seconds.
+        // Lotse's own presence heartbeat (reliable active time), every 30 seconds.
         let presence = Timer(timeInterval: 30, repeats: true) { _ in Task { await ActivityWatch.presenceHeartbeat() } }
         RunLoop.main.add(presence, forMode: .common)
         presenceTimer = presence
@@ -164,10 +164,10 @@ final class HermesBridge: NSObject {
         if let meeting = meetingContext?(), !meeting.isEmpty {
             lines.append(meeting)
         } else {
-            lines.append("Meeting notes & transcripts folder: ~/Documents/Bluey Notes/.")
+            lines.append("Meeting notes & transcripts folder: \(AppFolders.shown(MeetingNotes.root))/.")
         }
-        lines.append("Daily journals of what the user worked on (timeline, focus sessions, apps): ~/Documents/Bluey Journal/YYYY-MM-DD.md (today's is refreshed every 10 minutes).")
-        lines.append("Full focus history (JSON): ~/Library/Application Support/Googly/focus-history.json. ActivityWatch API: http://localhost:5600/api/0/ (bucket \(ActivityWatch.focusBucket) holds Bluey's focus sessions).")
+        lines.append("Daily journals of what the user worked on (timeline, focus sessions, apps): \(AppFolders.shown(ActivityJournal.folder))/YYYY-MM-DD.md (today's is refreshed every 10 minutes).")
+        lines.append("Full focus history (JSON): ~/Library/Application Support/Googly/focus-history.json. ActivityWatch API: http://localhost:5600/api/0/ (bucket \(ActivityWatch.focusBucket) holds Lotse's focus sessions).")
         return lines.joined(separator: "\n")
     }
 
@@ -196,23 +196,23 @@ final class HermesBridge: NSObject {
     func menuItem(target: AnyObject) -> NSMenuItem {
         let menu = NSMenu()
         let headline: String
-        if HermesGateway.config() == nil { headline = "Not connected" }
-        else if hermes.available { headline = "Connected" }
-        else { headline = hermes.problem ?? "Not reachable" }
+        if HermesGateway.config() == nil { headline = "Nicht verbunden" }
+        else if hermes.available { headline = "Verbunden" }
+        else { headline = hermes.problem ?? "Nicht erreichbar" }
         let status = NSMenuItem(title: headline, action: nil, keyEquivalent: "")
         status.isEnabled = false
         menu.addItem(status)
         if let today {
-            let t = NSMenuItem(title: "Today: active \(ActivitySummary.duration(today.activeSeconds))" +
-                               (today.apps.first.map { " · most in \($0.name)" } ?? ""), action: nil, keyEquivalent: "")
+            let t = NSMenuItem(title: "Heute aktiv: \(ActivitySummary.duration(today.activeSeconds))" +
+                               (today.apps.first.map { " · am meisten in \($0.name)" } ?? ""), action: nil, keyEquivalent: "")
             t.isEnabled = false
             menu.addItem(t)
         } else if !activityRunning {
-            menu.addItem(action("Start ActivityWatch", #selector(startActivityWatch)))
+            menu.addItem(action("ActivityWatch starten", #selector(startActivityWatch)))
         }
         menu.addItem(.separator())
         for (run, prompt) in hermes.waitingForYou.prefix(3) {
-            let title = NSMenuItem(title: (prompt.kind == .approval ? "Wants to run: " : "Asks: ") + String(prompt.text.prefix(60)), action: nil, keyEquivalent: "")
+            let title = NSMenuItem(title: (prompt.kind == .approval ? "Möchte ausführen: " : "Fragt: ") + String(prompt.text.prefix(60)), action: nil, keyEquivalent: "")
             title.isEnabled = false
             menu.addItem(title)
             let choices = prompt.kind == .approval ? prompt.choices : (prompt.choices.isEmpty ? [] : prompt.choices)
@@ -222,13 +222,13 @@ final class HermesBridge: NSObject {
                 menu.addItem(c)
             }
             if prompt.kind == .clarify {
-                let c = action("   Answer…", #selector(answerFromMenu(_:)))
+                let c = action("   Antworten …", #selector(answerFromMenu(_:)))
                 c.representedObject = [run.id, prompt.id]
                 menu.addItem(c)
             }
         }
         if !hermes.waitingForYou.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(action("Ask Hermes…", #selector(askFromMenu)))
+        menu.addItem(action("Hermes fragen …", #selector(askFromMenu)))
         for run in hermes.runs.suffix(6).reversed() {
             let icon: String
             switch run.status {
@@ -249,11 +249,11 @@ final class HermesBridge: NSObject {
             m.state = hermes.mode == mode ? .on : .off
             approvals.addItem(m)
         }
-        let approvalsItem = NSMenuItem(title: "Risky Steps: \(hermes.mode.title)", action: nil, keyEquivalent: "")
+        let approvalsItem = NSMenuItem(title: "Riskante Schritte: \(hermes.mode.title)", action: nil, keyEquivalent: "")
         approvalsItem.submenu = approvals
         menu.addItem(approvalsItem)
-        menu.addItem(action("Connect…", #selector(connect)))
-        let item = NSMenuItem(title: hermes.waitingForYou.isEmpty ? "Hermes" : "Hermes (waiting for you)", action: nil, keyEquivalent: "")
+        menu.addItem(action("Verbinden …", #selector(connect)))
+        let item = NSMenuItem(title: hermes.waitingForYou.isEmpty ? "Hermes" : "Hermes wartet auf dich", action: nil, keyEquivalent: "")
         item.submenu = menu
         Task { await refreshAll() }
         return item
@@ -272,12 +272,12 @@ final class HermesBridge: NSObject {
 
     @objc private func answerFromMenu(_ item: NSMenuItem) {
         guard let parts = item.representedObject as? [String], parts.count == 2,
-              let answer = ask("Answer Hermes", info: hermes.waitingForYou.first { $0.prompt.id == parts[1] }?.prompt.text ?? "") else { return }
+              let answer = ask("Hermes antworten", info: hermes.waitingForYou.first { $0.prompt.id == parts[1] }?.prompt.text ?? "") else { return }
         Task { _ = await hermes.respond(runID: parts[0], promptID: parts[1], choice: answer) }
     }
 
     @objc private func askFromMenu() {
-        guard let text = ask("Ask Hermes", info: "Messages, browser, computer, calendar, to-dos… Hermes does it with its own tools.") else { return }
+        guard let text = ask("Hermes fragen", info: "Nachrichten, Browser, Kalender, Aufgaben … Hermes erledigt das mit seinen eigenen Werkzeugen.") else { return }
         Task { await hermes.send(text) }
     }
 
@@ -286,9 +286,9 @@ final class HermesBridge: NSObject {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = String(run.prompt.prefix(200))
-        alert.informativeText = run.output ?? (run.isActive ? "Hermes is still working on this." : run.status.rawValue)
+        alert.informativeText = run.output ?? (run.isActive ? "Hermes arbeitet noch daran." : run.status.rawValue)
         alert.addButton(withTitle: "OK")
-        if run.isActive { alert.addButton(withTitle: "Stop") }
+        if run.isActive { alert.addButton(withTitle: "Stoppen") }
         if alert.runModal() == .alertSecondButtonReturn { Task { _ = await hermes.stop(run.id) } }
     }
 
@@ -304,17 +304,17 @@ final class HermesBridge: NSObject {
     @objc private func connect() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Connect Hermes"
-        alert.informativeText = "Bluey talks to Hermes' API server. Turn it on with `hermes config set API_SERVER_ENABLED true` and `hermes config set API_SERVER_KEY <secret>`, restart the gateway, then paste the same key here. Saved privately on this Mac."
+        alert.messageText = "Hermes verbinden"
+        alert.informativeText = "Lotse spricht mit dem API-Server von Hermes. Schalte ihn mit `hermes config set API_SERVER_ENABLED true` und `hermes config set API_SERVER_KEY <Geheimnis>` ein, starte das Gateway neu und füge denselben Schlüssel hier ein. Er bleibt auf diesem Mac."
         let url = NSTextField(frame: NSRect(x: 0, y: 30, width: 360, height: 24))
         url.stringValue = HermesGateway.config()?.url.absoluteString ?? "http://127.0.0.1:8642"
         let key = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
-        key.placeholderString = HermesGateway.config() == nil ? "API_SERVER_KEY" : "Key saved. Paste a new one to replace it."
+        key.placeholderString = HermesGateway.config() == nil ? "API_SERVER_KEY" : "Gespeichert. Zum Ersetzen neuen einfügen."
         let box = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 54))
         box.addSubview(url); box.addSubview(key)
         alert.accessoryView = box
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Sichern")
+        alert.addButton(withTitle: "Abbrechen")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let newKey = key.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let finalKey = newKey.isEmpty ? HermesGateway.config()?.key : newKey else { return }
@@ -329,8 +329,8 @@ final class HermesBridge: NSObject {
         alert.informativeText = info
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 380, height: 24))
         alert.accessoryView = field
-        alert.addButton(withTitle: "Send")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Senden")
+        alert.addButton(withTitle: "Abbrechen")
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -353,7 +353,7 @@ enum HermesProbe {
         await gateway.refresh()
         guard gateway.available else { print("Hermes: \(gateway.problem ?? "unavailable")"); return 1 }
         print("Hermes: connected. Sending: \(prompt)")
-        gateway.context = { "Probe from Bluey's --hermes-test; no user is watching." }
+        gateway.context = { "Probe from Lotse's --hermes-test; no user is watching." }
         let started = await gateway.send(prompt)
         var run = started
         let deadline = Date().addingTimeInterval(180)

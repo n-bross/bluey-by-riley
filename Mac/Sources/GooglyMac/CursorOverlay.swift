@@ -12,19 +12,6 @@ enum CursorMode: Equatable {
     case pinned(CGPoint)
 }
 
-/// How the cursor's path shows while it flies.
-enum PointerTrail: String, CaseIterable {
-    case comet, string, none
-
-    var title: String {
-        switch self {
-        case .comet: return "Kometenspur"
-        case .string: return "Linie zum iPhone"
-        case .none: return "Ohne Spur"
-        }
-    }
-}
-
 extension NSColor {
     convenience init(hex: UInt32, alpha: CGFloat = 1) {
         let c = Palette.rgb(hex)
@@ -386,20 +373,7 @@ final class CursorEngine {
 
 // MARK: - Drawing
 
-enum Teardrop {
-    /// A square with three fully rounded corners and one sharp one (the tip) at the origin. y down.
-    static func path(size s: CGFloat, tipRadius r: CGFloat) -> CGPath {
-        let path = CGMutablePath()
-        let big = s / 2
-        path.move(to: CGPoint(x: r, y: 0))
-        path.addArc(tangent1End: CGPoint(x: s, y: 0), tangent2End: CGPoint(x: s, y: s), radius: big)
-        path.addArc(tangent1End: CGPoint(x: s, y: s), tangent2End: CGPoint(x: 0, y: s), radius: big)
-        path.addArc(tangent1End: CGPoint(x: 0, y: s), tangent2End: CGPoint(x: 0, y: 0), radius: big)
-        path.addArc(tangent1End: CGPoint(x: 0, y: 0), tangent2End: CGPoint(x: s, y: 0), radius: r)
-        path.closeSubpath()
-        return path
-    }
-
+enum Sparkle {
     static func star(radius: CGFloat) -> CGPath {
         let path = CGMutablePath()
         for i in 0..<8 {
@@ -414,73 +388,14 @@ enum Teardrop {
 }
 
 /// The cursor's body, drawn once (gradient, shine, white rim) and then just moved around.
-final class TeardropLayer: CALayer {
-    var side: CGFloat = 72
-    var padding: CGFloat { side * 0.45 }
-
-    override init() {
-        super.init()
-        needsDisplayOnBoundsChange = true
-    }
-
-    override init(layer: Any) {
-        super.init(layer: layer)
-        if let other = layer as? TeardropLayer {
-            side = other.side
-        }
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    override func draw(in ctx: CGContext) {
-        let s = side, k = s / 96
-        // Draw top-down (y down) so the art matches the rest of the app's coordinates.
-        ctx.translateBy(x: 0, y: bounds.height)
-        ctx.scaleBy(x: 1, y: -1)
-        ctx.translateBy(x: padding, y: padding)
-        let path = Teardrop.path(size: s, tipRadius: 6 * k)
-
-        ctx.saveGState()
-        ctx.addPath(path)
-        ctx.setFillColor(NSColor.white.cgColor)
-        ctx.fillPath()
-        ctx.restoreGState()
-
-        ctx.saveGState()
-        ctx.addPath(path)
-        ctx.clip()
-        let space = CGColorSpace(name: CGColorSpace.sRGB)!
-        let colors = Palette.gradient.map { NSColor(hex: $0).cgColor } as CFArray
-        if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: Palette.gradientStops.map { CGFloat($0) }) {
-            ctx.drawLinearGradient(gradient, start: CGPoint(x: 0.25 * s, y: 0.067 * s), end: CGPoint(x: 0.75 * s, y: 0.933 * s),
-                                   options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-        }
-        let shine = [NSColor(white: 1, alpha: 0.55).cgColor, NSColor(white: 1, alpha: 0).cgColor] as CFArray
-        if let gradient = CGGradient(colorsSpace: space, colors: shine, locations: [0, 1]) {
-            let c = CGPoint(x: 0.3 * s, y: 0.24 * s)
-            ctx.drawRadialGradient(gradient, startCenter: c, startRadius: 0, endCenter: c, endRadius: 0.38 * s, options: [])
-        }
-        ctx.addPath(path)
-        ctx.setStrokeColor(NSColor.white.cgColor)
-        ctx.setLineWidth(8 * k)  // half is clipped away, leaving a 4 pt rim
-        ctx.strokePath()
-        ctx.restoreGState()
-    }
-}
-
 /// Everything on the overlay, as Core Animation layers so the GPU composites it smoothly every frame.
 /// Layer space is y-up (bottom-left origin); the engine works y-down, so positions go through `layerPoint`.
 final class CursorView: NSView {
     let engine = CursorEngine()
 
     private let root = CALayer()
-    private let stringLayer = CAShapeLayer()
-    private let trailLayer = CAShapeLayer()
     private let effects = CALayer()
-    private let cursor = CALayer()
-    private let body = TeardropLayer()
     private let drone = DronePointer()
-    private var eyes: [(socket: CALayer, white: CAShapeLayer, pupil: CAShapeLayer)] = []
     private let bubbles = CALayer()
     /// His speech bubble: a little cloud with a tail that points at his cursor (or down at the phone).
     private let speech = CAShapeLayer()
@@ -491,13 +406,8 @@ final class CursorView: NSView {
     private var speechSize = CGSize.zero
     private var speechBorn = 0.0
 
-    private var builtArt: (side: CGFloat, scale: CGFloat)?
     private var scale: CGFloat = 2
-    private var samples: [(point: CGPoint, time: Double)] = []
-    private var lastTwinkle = 0.0
     private var look = CGPoint(x: -0.7, y: -0.7)
-    private var stringMid: CGPoint?
-    private var stringMidVelocity = CGVector.zero
     private var activeBubbles: [(layer: CALayer, born: Double, life: Double)] = []
 
     /// The thing he's pointing at (overlay coordinates), so his bubble sits above it instead of covering it.
@@ -520,28 +430,9 @@ final class CursorView: NSView {
         wantsLayer = true
         root.masksToBounds = false
 
-        stringLayer.fillColor = nil
-        stringLayer.lineCap = .round
-        stringLayer.lineWidth = 2.5
-        stringLayer.strokeColor = NSColor(hex: Palette.berry1, alpha: 0.7).cgColor
-        trailLayer.fillColor = NSColor(hex: Palette.berry2, alpha: 1).cgColor
-        for l in [stringLayer, trailLayer, effects, drone.ring, drone.cone, cursor, drone.root, bubbles, speech] { root.addSublayer(l) }
+        for l in [effects, drone.ring, drone.cone, drone.root, bubbles, speech] { root.addSublayer(l) }
 
-        cursor.anchorPoint = CGPoint(x: 0, y: 1)  // the tip: top-left corner in y-up space
-        cursor.addSublayer(body)
-        for _ in 0..<2 {
-            let socket = CALayer()
-            let white = CAShapeLayer()
-            let pupil = CAShapeLayer()
-            white.fillColor = NSColor.white.cgColor
-            pupil.fillColor = NSColor(hex: Palette.ink).cgColor
-            socket.addSublayer(white)
-            socket.addSublayer(pupil)
-            cursor.addSublayer(socket)
-            eyes.append((socket, white, pupil))
-        }
-
-        // A clean white cloud with a faint blueberry tint at the bottom and a berry outline. No glow.
+        // A clean white cloud with a cool tint at the bottom and a thin outline. No glow.
         speech.fillColor = NSColor.white.cgColor
         speech.opacity = 0
         speechFill.colors = [NSColor.white.cgColor, NSColor(hex: 0xF2F8FF).cgColor]  // Keramik: white with a cool tint
@@ -567,7 +458,7 @@ final class CursorView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         root.frame = bounds
-        for l in [stringLayer, trailLayer, effects, bubbles] { l.frame = bounds }
+        for l in [effects, bubbles] { l.frame = bounds }
         CATransaction.commit()
         layoutCaption()
     }
@@ -580,9 +471,7 @@ final class CursorView: NSView {
     /// Pixel density for crisp drawing (also used by the preview renderer).
     func setScale(_ newScale: CGFloat) {
         scale = newScale
-        for l in [root, stringLayer, trailLayer, cursor, body, speech, speechFill, speechFillMask, speechBorder, speechText] { l.contentsScale = scale }
-        for eye in eyes { [eye.white, eye.pupil].forEach { $0.contentsScale = scale } }
-        builtArt = nil
+        for l in [root, speech, speechFill, speechFillMask, speechBorder, speechText] { l.contentsScale = scale }
     }
 
     private func layerPoint(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: bounds.height - p.y) }
@@ -597,44 +486,8 @@ final class CursorView: NSView {
         CATransaction.commit()
     }
 
-    private func buildArtIfNeeded() {
-        let side = engine.size
-        if let art = builtArt, art.side == side, art.scale == scale { return }
-        builtArt = (side, scale)
-        let k = side / 96
-        cursor.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        body.side = side
-        body.contentsScale = scale
-        body.frame = CGRect(x: -body.padding, y: -body.padding, width: side + body.padding * 2, height: side + body.padding * 2)
-        body.setNeedsDisplay()
-        body.displayIfNeeded()
-        for (i, eye) in eyes.enumerated() {
-            let d = 18 * k
-            let x = (34 + CGFloat(i) * 24) * k, y = 40 * k  // design position, y down
-            eye.socket.bounds = CGRect(x: 0, y: 0, width: d, height: d)
-            eye.socket.position = CGPoint(x: x + d / 2, y: side - (y + d / 2))
-            eye.white.frame = eye.socket.bounds
-            eye.white.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: d, height: d), transform: nil)
-            let p = 9 * k
-            eye.pupil.bounds = .zero
-            eye.pupil.path = CGPath(ellipseIn: CGRect(x: -p / 2, y: -p / 2, width: p, height: p), transform: nil)
-        }
-    }
-
     private func render(now: Double, dt: Double) {
-        buildArtIfNeeded()
-        let settings = Settings.shared
-        let k = engine.size / 96
-        let visible = settings.showCursor
-
-        // The cursor itself.
-        cursor.position = layerPoint(CGPoint(x: engine.tip.x, y: engine.tip.y + engine.hover(now)))
-        let squish = engine.pressScale(now)
-        cursor.transform = CATransform3DConcat(CATransform3DMakeScale(squish, squish, 1),
-                                               CATransform3DMakeRotation(-engine.angle, 0, 0, 1))
-        cursor.opacity = Float(visible ? engine.opacity : 0)
-        let droneStyle = settings.pointerStyle == .drone
-        if droneStyle { cursor.opacity = 0 }
+        let visible = Settings.shared.showCursor
 
         // Its eyes look where it's heading, and back at the tip when it stops. They blink now and then.
         let v = engine.velocity
@@ -649,85 +502,11 @@ final class CursorView: NSView {
         let follow = CGFloat(min(1, dt * 12))
         look = CGPoint(x: look.x + (wantLook.x - look.x) * follow, y: look.y + (wantLook.y - look.y) * follow)
         let blinking = now < engine.blinkUntil
-        for eye in eyes {
-            let d = 18 * k
-            eye.pupil.position = CGPoint(x: d / 2 + look.x * 3.4 * k, y: d / 2 - look.y * 3.4 * k)
-            eye.socket.transform = CATransform3DMakeScale(1, blinking ? 0.12 : 1, 1)
-        }
-
-        if droneStyle {
-            drone.update(tip: engine.tip, target: engine.isHome ? nil : speechTarget, pointing: !engine.isHome && speed < 60,
-                         velocity: v, size: engine.size, now: now, dt: dt, blinking: blinking, look: look,
-                         opacity: Float(visible ? engine.opacity : 0), bounds: bounds.size, scale: scale)
-        } else {
-            drone.hide()
-        }
-        renderTrail(now: now, speed: speed, visible: visible && !droneStyle)
-        renderString(now: now, dt: dt, visible: visible && !droneStyle)
+        drone.update(tip: engine.tip, target: engine.isHome ? nil : speechTarget, pointing: !engine.isHome && speed < 60,
+                     velocity: v, size: engine.size, now: now, dt: dt, blinking: blinking, look: look,
+                     opacity: Float(visible ? engine.opacity : 0), bounds: bounds.size, scale: scale)
         renderBubbles(now: now)
         renderSpeech(now: now)
-    }
-
-    private func renderTrail(now: Double, speed: CGFloat, visible: Bool) {
-        let center = engine.bodyCenter
-        samples.append((center, now))
-        samples.removeAll { now - $0.time > 0.2 }
-        guard visible, Settings.shared.trail == .comet, samples.count > 2, speed > 260 else {
-            trailLayer.path = nil
-            return
-        }
-        // A soft tapered comet tail along the path it just flew.
-        let head = engine.size * 0.42
-        var left: [CGPoint] = [], right: [CGPoint] = []
-        for i in 0..<samples.count {
-            let p = samples[i].point
-            let prev = samples[max(0, i - 1)].point, next = samples[min(samples.count - 1, i + 1)].point
-            var n = CGPoint(x: -(next.y - prev.y), y: next.x - prev.x)
-            let length = max(hypot(n.x, n.y), 0.001)
-            n = CGPoint(x: n.x / length, y: n.y / length)
-            let w = head * pow(CGFloat(i) / CGFloat(samples.count - 1), 1.3) / 2
-            left.append(layerPoint(CGPoint(x: p.x + n.x * w, y: p.y + n.y * w)))
-            right.append(layerPoint(CGPoint(x: p.x - n.x * w, y: p.y - n.y * w)))
-        }
-        let path = CGMutablePath()
-        path.addLines(between: left + right.reversed())
-        path.closeSubpath()
-        trailLayer.path = path
-        trailLayer.opacity = Float(min(1, (speed - 260) / 900) * 0.26 * engine.opacity)
-
-        if speed > 900, now - lastTwinkle > 0.05 {
-            lastTwinkle = now
-            let jitter = CGPoint(x: .random(in: -10...10), y: .random(in: -10...10))
-            twinkle(at: CGPoint(x: center.x + jitter.x, y: center.y + jitter.y))
-        }
-    }
-
-    private func renderString(now: Double, dt: Double, visible: Bool) {
-        guard visible, Settings.shared.trail == .string, engine.opacity > 0.02 else {
-            stringLayer.path = nil
-            stringMid = nil
-            return
-        }
-        // Like a balloon string held by the phone: it trails behind with a little slack and sway.
-        let from = engine.homeAtTop ? CGPoint(x: bounds.width * 0.5, y: -4)
-                                    : CGPoint(x: bounds.width * Settings.shared.phonePosition, y: bounds.height + 4)
-        let to = engine.bodyCenter
-        let distance = hypot(to.x - from.x, to.y - from.y)
-        let slack = max(0, 160 - distance * 0.12)
-        let goal = CGPoint(x: (from.x + to.x) / 2 + CGFloat(sin(now * 1.3)) * 6, y: (from.y + to.y) / 2 + slack)
-        var mid = stringMid ?? goal
-        let k: CGFloat = 22, t = CGFloat(dt)
-        stringMidVelocity.dx += (k * (goal.x - mid.x) - 2 * sqrt(k) * 0.55 * stringMidVelocity.dx) * t
-        stringMidVelocity.dy += (k * (goal.y - mid.y) - 2 * sqrt(k) * 0.55 * stringMidVelocity.dy) * t
-        mid.x += stringMidVelocity.dx * t
-        mid.y += stringMidVelocity.dy * t
-        stringMid = mid
-        let control = CGPoint(x: 2 * mid.x - (from.x + to.x) / 2, y: 2 * mid.y - (from.y + to.y) / 2)
-        let path = CGMutablePath()
-        path.move(to: layerPoint(from))
-        path.addQuadCurve(to: layerPoint(to), control: layerPoint(control))
-        stringLayer.path = path
-        stringLayer.opacity = Float(engine.opacity)
     }
 
     // MARK: Effects (fire and forget)
@@ -762,7 +541,7 @@ final class CursorView: NSView {
 
     private func star(at point: CGPoint, radius: CGFloat, travel: CGVector, color: UInt32, duration: Double) {
         let star = CAShapeLayer()
-        star.path = Teardrop.star(radius: radius)
+        star.path = Sparkle.star(radius: radius)
         star.fillColor = NSColor(hex: color).cgColor
         star.position = layerPoint(point)
         star.opacity = 0
@@ -785,37 +564,32 @@ final class CursorView: NSView {
         addTransient(star, life: duration + 0.05)
     }
 
-    private func twinkle(at point: CGPoint) {
-        star(at: point, radius: .random(in: 3...5.5), travel: CGVector(dx: .random(in: -8...8), dy: .random(in: 6...18)),
-             color: [Palette.berry1, Palette.berry2].randomElement()!, duration: 0.5)
-    }
-
     /// Landing on something it's pointing at: a soft ring and a tiny nod.
     private func softLand(at point: CGPoint) {
         engine.press(depth: 0.05)
-        ring(at: point, radius: 30, color: Palette.berry2, alpha: 0.55, duration: 0.7)
+        ring(at: point, radius: 30, color: Palette.blue2, alpha: 0.55, duration: 0.7)
     }
 
     /// Popping out of (or diving back into) the phone at the bottom edge.
     private func puff(at point: CGPoint) {
         guard Settings.shared.showCursor else { return }
-        ring(at: point, radius: 26, color: Palette.berry1, alpha: 0.6, duration: 0.55)
+        ring(at: point, radius: 26, color: Palette.blue1, alpha: 0.6, duration: 0.55)
         for i in 0..<3 {
             let dx = CGFloat(i - 1) * 14
             star(at: CGPoint(x: point.x + dx, y: point.y - 4), radius: 4, travel: CGVector(dx: dx * 0.6, dy: -28),
-                 color: Palette.berry1, duration: 0.6)
+                 color: Palette.blue1, duration: 0.6)
         }
     }
 
     /// A real click: a firm squish, a ring and a little burst of stars.
     func clickEffect(at point: CGPoint, right: Bool = false) {
         engine.press(depth: 0.14)
-        ring(at: point, radius: 38, color: right ? Palette.berry3 : Palette.berry2, alpha: 0.85, duration: 0.65)
+        ring(at: point, radius: 38, color: right ? Palette.blue3 : Palette.blue2, alpha: 0.85, duration: 0.65)
         for i in 0..<6 {
             let a = CGFloat(i) / 6 * 2 * .pi + .random(in: -0.25...0.25)
             let distance = CGFloat.random(in: 34...58)
             star(at: point, radius: .random(in: 4...7), travel: CGVector(dx: cos(a) * distance, dy: sin(a) * distance),
-                 color: [Palette.berry1, Palette.berry2, Palette.berry3].randomElement()!, duration: 0.55)
+                 color: [Palette.blue1, Palette.blue2, Palette.blue3].randomElement()!, duration: 0.55)
         }
     }
 
@@ -827,7 +601,7 @@ final class CursorView: NSView {
             let glyph = CATextLayer()
             glyph.string = NSAttributedString(string: String(ch), attributes: [
                 .font: Fonts.display(22),
-                .foregroundColor: NSColor(hex: Palette.berry3),
+                .foregroundColor: NSColor(hex: Palette.blue3),
                 .strokeColor: NSColor.white,
                 .strokeWidth: -3.5,
             ])
@@ -868,7 +642,7 @@ final class CursorView: NSView {
         let size = attributed.size()
         let box = CALayer()
         box.backgroundColor = NSColor(hex: Palette.ink, alpha: 0.92).cgColor
-        box.borderColor = NSColor(hex: Palette.berry2, alpha: 0.9).cgColor
+        box.borderColor = NSColor(hex: Palette.blue2, alpha: 0.9).cgColor
         box.borderWidth = 2
         box.cornerRadius = 14
         box.bounds = CGRect(x: 0, y: 0, width: ceil(size.width) + 28, height: ceil(size.height) + 14)
@@ -996,7 +770,7 @@ final class CursorView: NSView {
         var tailUp = false
         // Below the cursor (which hangs down-right from its tip), for when there's no room above.
         let belowCursor = CGPoint(x: engine.tip.x + engine.size * 0.5, y: engine.tip.y + engine.size * 1.35)
-        if pointing, Settings.shared.pointerStyle == .drone {
+        if pointing {
             // Above the drone (which hovers above the thing); below the thing when there's no room up there.
             target = CGPoint(x: drone.topCenter.x, y: drone.topCenter.y - 2)
             origin = CGPoint(x: target.x - size.width / 2, y: target.y - tail - size.height)

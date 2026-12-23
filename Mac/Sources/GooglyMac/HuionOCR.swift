@@ -3,7 +3,7 @@ import Foundation
 import GooglyShared
 
 /// Renders `InkDrawing` pages to crisp PNGs, archives SVG/PNG locally, runs OpenAI Vision OCR
-/// for handwriting-to-Markdown + todo extraction, and syncs recognized notes to Bluey Hub.
+/// for handwriting-to-Markdown + todo extraction, and syncs recognized notes to Lotse Hub.
 enum InkRenderer {
     /// Renders an `InkDrawing` to PNG bytes (high contrast light paper by default for OCR & export).
     static func pngData(for drawing: InkDrawing, width: Int = 1500, forceLightPaper: Bool = true) -> Data? {
@@ -103,11 +103,10 @@ enum InkRenderer {
     }
 }
 
-/// Saves local open-format copies (SVG + PNG) to `~/Documents/Bluey Notes/Huion` so notes never depend on Huion.
+/// Saves local open-format copies (SVG + PNG) to the notes folder so notes never depend on Huion.
 enum HuionArchive {
     static var folder: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Bluey Notes/Huion", isDirectory: true)
+        MeetingNotes.root.appendingPathComponent("Huion", isDirectory: true)
     }
 
     @discardableResult
@@ -135,7 +134,7 @@ enum HuionArchive {
     }
 }
 
-/// OpenAI Vision handwriting transcription -> Markdown + extracted Todos, plus Bluey Hub sync.
+/// OpenAI Vision handwriting transcription -> Markdown + extracted Todos, plus Lotse Hub sync.
 enum HuionOCR {
     struct Result: Codable, Equatable, Sendable {
         var title: String
@@ -147,7 +146,7 @@ enum HuionOCR {
         case noKey, renderFailed, apiError(String)
         var errorDescription: String? {
             switch self {
-            case .noKey: return "Füge deinen OpenAI-Schlüssel im Bluey-Menü hinzu, um Handschrift zu erkennen."
+            case .noKey: return "Füge deinen OpenAI-Schlüssel im Lotse-Menü hinzu, um Handschrift zu erkennen."
             case .renderFailed: return "Die Zeichnung konnte nicht gerendert werden."
             case .apiError(let s): return s
             }
@@ -185,7 +184,7 @@ enum HuionOCR {
                     prompt: "\(prompt)\n\nLokal erkannter Text (Apple Vision OCR):\n\(rawText)",
                     instructions: jsonInstructions,
                     provider: .hermes,
-                    hermesSession: "bluey-ocr",
+                    hermesSession: "lotse-ocr",
                     timeout: 45
                 ), let parsed = decodeJSONResult(structured) {
                     return parsed
@@ -280,7 +279,7 @@ enum HuionOCR {
         return nil
     }
 
-    /// Pushes or updates a Bluey Workspace note in Bluey Hub (`~/bluey-hub/notes/*.md`) so iPhone & Hermes see it.
+    /// Pushes or updates a Lotse Workspace note in Lotse Hub (`~/bluey-hub/notes/*.md`) so iPhone & Hermes see it.
     static func syncToHub(note: NoteItem) async throws -> String {
         guard HubSettings.configured else {
             throw HubNotesAPI.Failure.notSetUp

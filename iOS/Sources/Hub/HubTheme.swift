@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Hub controls share Bluey's workspace palette in dark mode and adapt to the system in light mode.
+/// Hub controls share Lotse's workspace palette in dark mode and adapt to the system in light mode.
 enum T3 {
     private static func dynamic(_ light: UInt32, _ dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
         Color(UIColor { trait in
@@ -22,8 +22,8 @@ enum T3 {
     static let border = dynamic(0xE4E4E7, Palette.workspaceEdge)
     static let separator = dynamic(0xE4E4E7, Palette.workspaceEdge, lightAlpha: 0.55, darkAlpha: 0.55)
     static let subtle = dynamic(0xFAFAFA, Palette.workspaceSidebar)
-    static let primary = dynamic(0x1B4ED8, Palette.berry3)
-    static let primaryText = dynamic(0x1B4ED8, Palette.berry1)
+    static let primary = dynamic(0x1B4ED8, Palette.blue3)
+    static let primaryText = dynamic(0x1B4ED8, Palette.blue1)
     static let primaryForeground = Color.white
     static let input = dynamic(0xFFFFFF, Palette.workspaceSidebar)
     static let inputBorder = dynamic(0xD4D4D8, Palette.workspaceEdge)
@@ -43,7 +43,7 @@ enum T3 {
     /// Pressed / active row background (T3's rgb(245 245 245 / 8%) in dark mode).
     static let rowActive = dynamic(0x000000, Palette.workspaceText, lightAlpha: 0.05, darkAlpha: 0.08)
 
-    /// Bluey's compact type scale for Hub content.
+    /// Lotse's compact type scale for Hub content.
     enum Size: CGFloat {
         case xs3 = 11, xs2 = 12, xs = 13, sm = 14, base = 16, lg = 18, xl = 21, xl2 = 26, xl3 = 30
         var lineHeight: CGFloat {

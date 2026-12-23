@@ -41,7 +41,7 @@ final class MeetingBackupTests: XCTestCase {
     func testUnfinishedChunkIsStillPlayableAfterACrash() throws {
         let folder = try tempFolder()
         let track = try MeetingAudio.Track(folder: folder, source: .microphone, firstBuffer: toneBuffer(index: 0))
-        for i in 0..<60 {  // 6 s of audio, never finished (as if Bluey crashed)
+        for i in 0..<60 {  // 6 s of audio, never finished (as if Lotse crashed)
             while !track.isReadyForMore { usleep(1_000) }
             try track.append(toneBuffer(index: i))
             usleep(20_000)

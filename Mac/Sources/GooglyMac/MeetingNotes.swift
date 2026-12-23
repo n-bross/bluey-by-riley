@@ -1,7 +1,21 @@
 import Foundation
 
+/// The app's folders in ~/Documents.
+enum AppFolders {
+    /// `name`, or the folder from before the app was renamed while that one is still there: other programs
+    /// (Hermes, T3 Code, the meetings MCP server) know its path, so it's never moved behind your back.
+    static func documents(_ name: String, before old: String) -> URL {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let existing = documents.appendingPathComponent(old, isDirectory: true)
+        return FileManager.default.fileExists(atPath: existing.path) ? existing : documents.appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// "~/Documents/…" for texts and prompts.
+    static func shown(_ url: URL) -> String { (url.path as NSString).abbreviatingWithTildeInPath }
+}
+
 /// Turns recorded audio into a proper transcript (with speaker labels) and keeps each session's
-/// meeting notes as plain files any agent can read: ~/Documents/Bluey Notes/<date> <id>/.
+/// meeting notes as plain files any agent can read: `MeetingNotes.root`/<date> <id>/.
 enum MeetingNotes {
     static let model = "gpt-4o-transcribe-diarize"
     static let fallbackModel = "gpt-transcribe"
@@ -11,8 +25,7 @@ enum MeetingNotes {
         if let override = ProcessInfo.processInfo.environment["BLUEY_NOTES_DIR"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
-        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Bluey Notes", isDirectory: true)
+        return AppFolders.documents("Lotse Notizen", before: "Bluey Notes")
     }
 
     static let libraryFolderNames: Set<String> = ["Notizen", "Nachrichten", "Aufgaben"]
@@ -87,13 +100,13 @@ enum MeetingNotes {
         let url = root.appendingPathComponent("README.md")
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
         let text = """
-        # Bluey Notes
+        # Lotse Notizen
 
-        Meeting notes, messages, tasks, and tracked meeting time recorded by Bluey.
+        Meeting notes, messages, tasks, and tracked meeting time recorded by Lotse.
 
         Quick-access folders:
         - `Notizen/`: Clean Markdown notes for every meeting.
-        - `Nachrichten/`: Bluey Q&A messages and transcripts for every meeting.
+        - `Nachrichten/`: Lotse Q&A messages and transcripts for every meeting.
         - `Aufgaben/`: Action items and tasks (including items sent to T3 Code).
         - `Zeiterfassung.md`: Tracked time summary across meetings.
 
@@ -191,11 +204,11 @@ enum MeetingNotes {
             "",
         ]
         if !session.messages.isEmpty {
-            msgLines.append("## Bluey-Nachrichten & Rückfragen")
+            msgLines.append("## Lotse-Nachrichten & Rückfragen")
             msgLines.append("")
             for msg in session.messages {
                 let time = msg.createdAt.formatted(date: .omitted, time: .standard)
-                let who = msg.role == .user ? "Du" : "Bluey"
+                let who = msg.role == .user ? "Du" : "Lotse"
                 msgLines.append("**[\(time)] \(who):** \(msg.text)")
                 msgLines.append("")
             }
@@ -265,10 +278,10 @@ enum MeetingNotes {
             }
         }
         if !session.messages.isEmpty {
-            combined += ["## Bluey-Rückfragen", ""]
+            combined += ["## Lotse-Rückfragen", ""]
             for msg in session.messages {
                 let time = msg.createdAt.formatted(date: .omitted, time: .standard)
-                let who = msg.role == .user ? "Du" : "Bluey"
+                let who = msg.role == .user ? "Du" : "Lotse"
                 combined.append("> **[\(time)] \(who):** \(msg.text)")
                 combined.append("")
             }
@@ -312,7 +325,7 @@ enum MeetingNotes {
         }
     }
 
-    /// Writes ~/Documents/Bluey Notes/Zeiterfassung.md summarizing all tracked meetings.
+    /// Writes Zeiterfassung.md in the notes folder, summarizing all tracked meetings.
     static func writeTimeLog(_ entries: [MeetingTimeSummaryEntry], in root: URL = MeetingNotes.root, now: Date = Date()) {
         ensureLibraryFolders(in: root)
         let stats = MeetingTimeStats.compute(from: entries, now: now)
@@ -400,7 +413,7 @@ enum MeetingNotes {
         let clock = DateFormatter()
         clock.dateFormat = "h:mm:ss a"
 
-        var out = ["# Bluey session: \(day.string(from: started))", ""]
+        var out = ["# Lotse session: \(day.string(from: started))", ""]
         if let ended {
             let minutes = Int(ended.timeIntervalSince(started) / 60)
             out.append("Ended \(clock.string(from: ended)) (\(minutes / 60)h \(minutes % 60)m).")
@@ -415,7 +428,7 @@ enum MeetingNotes {
         }
         if pending > 0 { out.append("\(pending) recording chunk(s) still being transcribed; this file updates when they're done.") }
         let asked = entries.filter { $0["kind"] as? String == "asked" }.count
-        if asked > 0 { out.append("Riley asked Bluey \(asked) question(s); they're marked inline below.") }
+        if asked > 0 { out.append("Riley asked Lotse \(asked) question(s); they're marked inline below.") }
         out += ["", "## Transcript", ""]
 
         for entry in entries {
@@ -436,9 +449,9 @@ enum MeetingNotes {
             case "heard":
                 out.append("[\(time)] (live) \(text)")
             case "asked":
-                out.append("> **[\(time)] Riley asked Bluey:** \(text)")
+                out.append("> **[\(time)] Riley asked Lotse:** \(text)")
             case "reply":
-                out.append("> **Bluey:** \(text)")
+                out.append("> **Lotse:** \(text)")
             case "codex":
                 out.append("> **[\(time)] Codex:** \(text)")
             case "report":

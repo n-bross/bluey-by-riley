@@ -4,7 +4,7 @@ import GooglyShared
 #endif
 
 /// Pomodoro: focus and break phases with a big ring, linked to a todo, synced across devices.
-/// With "Bluey schaut mit", every focus phase also runs a Bluey focus session with screen checks on the Mac.
+/// With "Lotse schaut mit", every focus phase also runs a Lotse focus session with screen checks on the Mac.
 struct PomodoroTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
@@ -34,11 +34,18 @@ struct PomodoroTab: View {
         }
         .background(Theme.background)
         .scrollDismissesKeyboard(.interactively)
-        .onAppear { if todoID == nil, let open = model.todo(state.todoID), !open.done { todoID = open.id } }
+        .onAppear(perform: preselect)
+        .onChange(of: openTodos.map(\.id)) { _, _ in preselect() }
         .sheet(isPresented: $showSettings) {
             PomodoroSettingsView(settings: state.settings) { new in model.changePomodoro { $0.settings = new } }
-                .preferredColorScheme(.dark)
+                .workspaceColorScheme()
         }
+    }
+
+    /// The todo of the last round, else the most urgent open one, so one click starts.
+    private func preselect() {
+        guard selectedTodo == nil else { return }
+        todoID = model.todo(state.todoID).flatMap { $0.done ? nil : $0.id } ?? openTodos.first?.id
     }
 
     private var ringColor: Color {
@@ -53,42 +60,47 @@ struct PomodoroTab: View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             let now = context.date
             ZStack {
-                Circle().stroke(Theme.card, lineWidth: 16)
+                Circle().stroke(Theme.cardStrong, lineWidth: Self.ringWidth)
                 Circle()
                     .trim(from: 0, to: state.progress(at: now))
-                    .stroke(ringColor, style: StrokeStyle(lineWidth: 16, lineCap: .round))
+                    .stroke(ringColor, style: StrokeStyle(lineWidth: Self.ringWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 0.5), value: state.progress(at: now))
                 VStack(spacing: 8) {
-                    BlueyAvatar(mood: state.phase == .focus ? (state.isPaused ? .resting : .listening) : state.phase.isBreak ? .happy : .listening)
-                        .frame(width: 70, height: 62)
+                    Image(systemName: state.phase.isBreak ? "cup.and.saucer" : "target")
+                        .font(.system(size: 26, weight: .light))
+                        .foregroundStyle(state.phase == .idle ? Theme.soft : ringColor)
                     Text(FocusSession.clock(state.remaining(at: now)))
-                        .font(.system(size: 54, weight: .bold, design: .rounded))
+                        .font(.system(size: 50, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.text)
                     Text(state.isPaused ? "Pausiert" : state.phase.title)
-                        .font(.plexMono(12))
-                        .textCase(.uppercase)
-                        .foregroundStyle(ringColor)
+                        .font(.ui(13).weight(.medium))
+                        .foregroundStyle(state.phase == .idle ? Theme.soft : ringColor)
                     if state.phase != .idle, let title = model.todo(state.todoID)?.title ?? (state.label.isEmpty ? nil : state.label) {
-                        Label(title, systemImage: "checklist").font(.plexSans(13)).foregroundStyle(Theme.soft).lineLimit(1)
+                        Label(title, systemImage: "checklist").font(.ui(13)).foregroundStyle(Theme.soft).lineLimit(1)
                             .frame(maxWidth: 220)
                     }
                 }
             }
-            .frame(width: 290, height: 290)
+            .frame(width: Self.ringSize, height: Self.ringSize)
         }
     }
+
+    #if os(macOS)
+    private static let ringSize: CGFloat = 240, ringWidth: CGFloat = 8, buttonHeight: CGFloat = 38
+    #else
+    private static let ringSize: CGFloat = 290, ringWidth: CGFloat = 12, buttonHeight: CGFloat = 46
+    #endif
 
     private var controls: some View {
         HStack(spacing: 12) {
             switch state.phase {
             case .idle:
-                bigButton(selectedTodo == nil ? "Erst ein Todo wählen" : state.round > 0 ? "Nächste Runde" : "Fokus starten",
-                          icon: "play.fill", prominent: true) {
+                bigButton(selectedTodo == nil ? "Aufgabe für diese Runde eingeben" : state.round > 0 ? "Nächste Runde" : "Fokus starten",
+                          icon: selectedTodo == nil ? "plus" : "play.fill", prominent: true) {
                     if let todo = selectedTodo { model.startFocus(for: todo) } else { newTodoFocused = true }
                 }
-                .opacity(selectedTodo == nil ? 0.55 : 1)
             default:
                 if state.isPaused {
                     bigButton("Weiter", icon: "play.fill", prominent: true) { model.changePomodoro { $0.resume(now: Date()) } }
@@ -106,15 +118,14 @@ struct PomodoroTab: View {
     private func bigButton(_ title: String, icon: String, prominent: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.plexSans(14).weight(.semibold))
-                .foregroundStyle(.white)
+                .font(.ui(14).weight(.medium))
+                .foregroundStyle(prominent ? .white : Theme.text)
                 .padding(.horizontal, 16)
-                .frame(minHeight: 46)
+                .frame(minHeight: Self.buttonHeight)
                 .frame(maxWidth: prominent ? .infinity : nil)
-                .background {
-                    if prominent { RoundedRectangle(cornerRadius: 14).fill(BlobShape.linear) }
-                    else { RoundedRectangle(cornerRadius: 14).fill(Theme.cardStrong) }
-                }
+                .background(prominent ? Theme.accent : Theme.raised, in: RoundedRectangle(cornerRadius: 10))
+                .overlay { if !prominent { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line) } }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -128,13 +139,13 @@ struct PomodoroTab: View {
 
     /// Every pomodoro belongs to a todo: pick one, or type a new one.
     private var setup: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionLabel("Für welches Todo?")
+        VStack(alignment: .leading, spacing: 6) {
+            SectionLabel("Woran arbeitest du?").padding(.bottom, 2)
             let todos = openTodos
             let shown = showAllTodos ? todos : Array(todos.prefix(5))
             if todos.isEmpty {
-                Text("Noch keine offenen Todos. Schreib unten auf, woran du arbeitest.")
-                    .font(.plexSans(13)).foregroundStyle(Theme.soft)
+                Text("Noch keine offenen Aufgaben. Schreib unten auf, woran du arbeitest.")
+                    .font(.ui(13)).foregroundStyle(Theme.soft)
             }
             ForEach(shown) { todo in
                 Button {
@@ -143,39 +154,39 @@ struct PomodoroTab: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: todoID == todo.id ? "largecircle.fill.circle" : "circle")
-                            .font(.system(size: 18))
-                            .foregroundStyle(todoID == todo.id ? Theme.blue : Theme.soft)
-                        Text(todo.title).font(.plexSans(15)).foregroundStyle(.white).lineLimit(2)
+                            .font(.system(size: 16))
+                            .foregroundStyle(todoID == todo.id ? Theme.accentLight : Theme.soft)
+                        Text(todo.title).font(.ui(15)).foregroundStyle(Theme.text).lineLimit(2)
                         Spacer(minLength: 0)
                         if todo.important { Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Theme.yellow) }
                     }
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(todoID == todo.id ? Theme.blue.opacity(0.18) : Theme.card, in: RoundedRectangle(cornerRadius: 12))
-                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: Self.buttonHeight)
+                    .background(todoID == todo.id ? Theme.accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
             if todos.count > 5 {
                 Button(showAllTodos ? "Weniger zeigen" : "Alle \(todos.count) zeigen") { showAllTodos.toggle() }
-                    .font(.plexSans(13).weight(.semibold)).foregroundStyle(Theme.accentLight).buttonStyle(.plain)
+                    .font(.ui(13).weight(.semibold)).foregroundStyle(Theme.accentLight).buttonStyle(.plain)
             }
             HStack(spacing: 8) {
                 Image(systemName: "plus").foregroundStyle(Theme.soft)
-                TextField("Neues Todo für diese Runde", text: $newTodo)
+                TextField("Neue Aufgabe für diese Runde", text: $newTodo)
                     .textFieldStyle(.plain)
-                    .font(.plexSans(15))
+                    .font(.ui(15))
                     .focused($newTodoFocused)
                     .submitLabel(.done)
                     .onSubmit(addNewTodo)
                 if !newTodo.trimmingCharacters(in: .whitespaces).isEmpty {
                     Button("Hinzufügen", action: addNewTodo)
-                        .font(.plexSans(13).weight(.semibold)).foregroundStyle(Theme.accentLight).buttonStyle(.plain)
+                        .font(.ui(13).weight(.semibold)).foregroundStyle(Theme.accentLight).buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 10)
+            .frame(height: Self.buttonHeight)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
 
             if state.round > 0, let todo = selectedTodo {
                 Button {
@@ -183,18 +194,19 @@ struct PomodoroTab: View {
                     todoID = nil
                 } label: {
                     Label("„\(todo.title)“ ist erledigt", systemImage: "checkmark.circle")
-                        .font(.plexSans(13).weight(.semibold)).foregroundStyle(Theme.green)
+                        .font(.ui(13).weight(.semibold)).foregroundStyle(Theme.green)
                 }
                 .buttonStyle(.plain)
             }
+            Divider().overlay(Theme.line).padding(.vertical, 6)
             HStack {
                 Text("\(Int(state.settings.focusMinutes)) min Fokus · \(Int(state.settings.shortBreakMinutes)) min Pause")
-                    .font(.plexSans(12)).foregroundStyle(Theme.soft)
+                    .font(.ui(12)).foregroundStyle(Theme.soft)
                 if state.settings.watchScreen {
-                    Label("Bluey schaut mit", systemImage: "eye").font(.plexSans(12)).foregroundStyle(Theme.accentLight)
+                    Label("Lotse schaut mit", systemImage: "eye").font(.ui(12)).foregroundStyle(Theme.accentLight)
                 }
                 Spacer()
-                Button("Einstellungen") { if let open = info.onPomodoroSettings { open() } else { showSettings = true } }.font(.plexSans(12).weight(.semibold)).buttonStyle(.plain).foregroundStyle(Theme.accentLight)
+                Button("Einstellungen") { if let open = info.onPomodoroSettings { open() } else { showSettings = true } }.font(.ui(12).weight(.semibold)).buttonStyle(.plain).foregroundStyle(Theme.accentLight)
             }
         }
         .card()
@@ -216,21 +228,21 @@ struct PomodoroTab: View {
                 Spacer()
                 HStack(spacing: 3) {
                     ForEach(0..<max(state.settings.roundsPerLongBreak, 1), id: \.self) { i in
-                        Circle().fill(i < state.round % max(state.settings.roundsPerLongBreak, 1) ? Theme.red : Theme.card).frame(width: 8, height: 8)
+                        Circle().fill(i < state.round % max(state.settings.roundsPerLongBreak, 1) ? Theme.red : Theme.cardStrong).frame(width: 8, height: 8)
                     }
                 }
             }
             if today.isEmpty {
-                Text("Noch keine Runde heute. Eine reicht für den Anfang.").font(.plexSans(13)).foregroundStyle(Theme.soft)
+                Text("Noch keine Runde heute. Eine reicht für den Anfang.").font(.ui(13)).foregroundStyle(Theme.soft)
             } else {
                 Text("\(today.count) \(today.count == 1 ? "Runde" : "Runden") · \(Int(today.map(\.minutes).reduce(0, +))) Minuten Fokus")
-                    .font(.plexSans(14).weight(.semibold)).foregroundStyle(.white)
+                    .font(.ui(14).weight(.semibold)).foregroundStyle(Theme.text)
                 ForEach(today) { record in
                     HStack {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(Theme.green)
-                        Text(record.label.isEmpty ? "Fokus" : record.label).font(.plexSans(13)).foregroundStyle(.white).lineLimit(1)
+                        Text(record.label.isEmpty ? "Fokus" : record.label).font(.ui(13)).foregroundStyle(Theme.text).lineLimit(1)
                         Spacer()
-                        Text(record.completedAt, style: .time).font(.plexMono(11)).foregroundStyle(Theme.soft)
+                        Text(record.completedAt, style: .time).font(.code(11)).foregroundStyle(Theme.soft)
                     }
                 }
             }
@@ -255,9 +267,9 @@ private struct PomodoroSettingsView: View {
                     Stepper("Lange Pause nach \(settings.roundsPerLongBreak) Runden", value: $settings.roundsPerLongBreak, in: 2...8)
                 }
                 Section {
-                    Toggle("Bluey schaut mit", isOn: $settings.watchScreen)
+                    Toggle("Lotse schaut mit", isOn: $settings.watchScreen)
                 } footer: {
-                    Text("Startet in jeder Fokus-Runde eine Bluey-Fokus-Session: Der Mac prüft alle 30 Sekunden den Bildschirm und stupst dich an, wenn du abschweifst. Braucht das gekoppelte iPhone.")
+                    Text("Startet in jeder Fokus-Runde eine Lotse-Fokus-Session: Der Mac prüft alle 30 Sekunden den Bildschirm und stupst dich an, wenn du abschweifst. Braucht das gekoppelte iPhone.")
                 }
             }
             .formStyle(.grouped)

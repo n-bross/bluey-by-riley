@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Bluey as a gateway to Hermes: type or approve things, pick how risky steps are handled,
-/// and see today's real activity from ActivityWatch. Hold Bluey's face to ask Hermes by voice.
+/// Lotse as a gateway to Hermes: type or approve things, pick how risky steps are handled,
+/// and see today's real activity from ActivityWatch. Hold Lotse's face to ask Hermes by voice.
 struct HermesView: View {
     @ObservedObject var hermes: HermesClient
     @ObservedObject var link: MacLink
@@ -89,7 +89,7 @@ struct HermesView: View {
                 Divider().overlay(Color.white.opacity(0.08))
                 ActivityCard(state: hermes.state)
 
-                Text("Tippe einen Auftrag oder halte Blueys Gesicht gedrückt und sag „Frag Hermes …“.")
+                Text("Tippe einen Auftrag oder halte Lotses Gesicht gedrückt und sag „Frag Hermes …“.")
                     .font(.plexSans(11))
                     .foregroundStyle(Theme.soft)
             }
@@ -173,7 +173,7 @@ struct HermesView: View {
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .background(Circle().fill(BlobShape.linear))
+                        .background(Circle().fill(Theme.accent))
                 }
                 .buttonStyle(.plain)
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !link.connected)
@@ -204,7 +204,7 @@ private struct RunView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .background(BlobShape.linear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             ForEach(run.pending) { prompt in
                 WorkspaceHermesPromptCard(prompt: prompt) { value in
@@ -212,7 +212,7 @@ private struct RunView: View {
                 }
             }
             HStack(alignment: .bottom, spacing: 8) {
-                MiniBluey().frame(width: 28, height: 25)
+                HermesModelIcon(size: 24)
                 VStack(alignment: .leading, spacing: 6) {
                     switch run.status {
                     case .completed:
@@ -277,7 +277,7 @@ struct ActivityCard: View {
                             Text(ActivitySummary.duration(app.seconds)).font(.plexMono(11)).foregroundStyle(Theme.soft)
                         }
                         GeometryReader { geo in
-                            Capsule().fill(BlobShape.linear).frame(width: max(4, geo.size.width * app.seconds / most), height: 5)
+                            Capsule().fill(Theme.accent).frame(width: max(4, geo.size.width * app.seconds / most), height: 5)
                         }
                         .frame(height: 5)
                     }

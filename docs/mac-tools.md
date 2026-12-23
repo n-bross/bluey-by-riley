@@ -8,7 +8,7 @@ Einstellungen ▸ **Mac-Tools**, Menüleiste und zwei globale Kurzbefehle:
 | Teams stummschalten | ⌃⌥⇧T | Bedienungshilfen: Mikrofon-Knopf im Anruf drücken (AXPress). Sonst ⌘⇧M direkt an den Teams-Prozess, notfalls Teams kurz aktivieren und die vorige App zurückholen. |
 
 - Gerät: „Systemstandard“ oder ein fester Name (z. B. „Wireless microphone“ wie im alten Daemon).
-- Status: das Mikrofon meldet sich über CoreAudio-Listener (kein Polling). Den Teams-Status liest Bluey
+- Status: das Mikrofon meldet sich über CoreAudio-Listener (kein Polling). Den Teams-Status liest Lotse
   nur bei Bedarf (nach dem Umschalten, beim Öffnen des Menüs, in den Einstellungen), weil das ein
   Durchlauf durch den Bedienungshilfen-Baum ist.
 - Rückmeldung: kurze Zeile in der Notch und ein Ton (abschaltbar).
@@ -21,7 +21,7 @@ Der alte Aufbau ist `com.nbross.mic-control` (Node `~/.hammerspoon/mic_control/s
 plus Hammerspoon (`~/.hammerspoon/init.lua`, `teams_ax.lua` auf 19421) und das Stream-Deck-Plugin
 `com.nbross.onair.sdPlugin`.
 
-| Teil des alten Aufbaus | Bluey ersetzt es? |
+| Teil des alten Aufbaus | Lotse ersetzt es? |
 | --- | --- |
 | CoreAudio-Mute über `mic-ctl` | ja, `MicMute` |
 | Teams-Mute über Hammerspoon-AX (`teams_ax.lua`) | ja, `TeamsMute` mit denselben Erkennungsmerkmalen und drei Stufen |
@@ -30,14 +30,14 @@ plus Hammerspoon (`~/.hammerspoon/init.lua`, `teams_ax.lua` auf 19421) und das S
 | Wave-Link-Kanal-Mute (`ws://127.0.0.1:1884`) | **nein** |
 | Teams-Desktop-WebSocket-API (8124) und Browser-Erweiterung | **nein** |
 | Home-Assistant-„On Air“-Lichter, Sensoren | **nein** |
-| TypeWhisper-Proxy, Mediensteuerung, Sounds | nein (TypeWhisper nutzt Bluey direkt für Meetings) |
+| TypeWhisper-Proxy, Mediensteuerung, Sounds | nein (TypeWhisper nutzt Lotse direkt für Meetings) |
 
-**Deshalb bleibt `com.nbross.mic-control` an.** Bluey ist kein 1:1-Ersatz; Stream Deck, Wave Link und
+**Deshalb bleibt `com.nbross.mic-control` an.** Lotse ist kein 1:1-Ersatz; Stream Deck, Wave Link und
 Home Assistant hängen am Daemon. Beide greifen auf dasselbe CoreAudio-Gerät zu und vertragen sich:
-schaltet Bluey stumm, sieht der Daemon den neuen Zustand beim nächsten Lesen. Wave Link spiegelt Bluey
+schaltet Lotse stumm, sieht der Daemon den neuen Zustand beim nächsten Lesen. Wave Link spiegelt Lotse
 nicht mit.
 
-Abschalten erst, wenn Nico Stream Deck, Wave Link und HA nicht mehr braucht oder Bluey diese Teile
+Abschalten erst, wenn Nico Stream Deck, Wave Link und HA nicht mehr braucht oder Lotse diese Teile
 übernommen hat. Dann, umkehrbar:
 
 ```bash
@@ -48,7 +48,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.nbross.mic-control.p
 
 ## Aufgeräumt am 2026-12-09
 
-Umkehrbar verschoben nach `~/Library/Application Support/Bluey/retired-helpers/2026-12-09/`
+Umkehrbar verschoben nach `~/Library/Application Support/Lotse/retired-helpers/2026-12-09/`
 (Rückweg: `ROLLBACK.sh` im selben Ordner).
 
 | Was | Zustand vorher | Gemacht |
@@ -78,4 +78,4 @@ entfernen (oder das venv neu bauen, falls die Handy-Hinweise wieder gewünscht s
 ### Nebenbefund
 
 `cloud.nbross.speech-lab-db-tunnel` startet in einer Schleife neu (über 2000 Läufe). Nicht angefasst,
-gehört nicht zu Bluey.
+gehört nicht zu Lotse.

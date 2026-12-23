@@ -68,7 +68,7 @@ public final class LiveVoice: NSObject, ObservableObject {
     private var socket: URLSessionWebSocketTask?
     private var activeConfig = VoiceSessionConfig(provider: "localHermes")
     private var modularAudioBuffer = Data()
-    private var engine: AVAudioEngine { BlueyAudio.engine }
+    private var engine: AVAudioEngine { LotseAudio.engine }
     private let player = AVAudioPlayerNode()
     private var converter: AVAudioConverter?
     private let wireFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 24000, channels: 1, interleaved: true)!
@@ -105,7 +105,7 @@ public final class LiveVoice: NSObject, ObservableObject {
     /// Wakes him. `microphone: false` (typing on the Mac) connects without touching the mic;
     /// the mic starts the first time you hold to talk.
     public func wake(microphone: Bool = true) {
-        guard state == .asleep, !BlueyAudio.callActive else { return }
+        guard state == .asleep, !LotseAudio.callActive else { return }
         wantAwake = true
         setState(.waking)
         guard microphone else {
@@ -116,7 +116,7 @@ public final class LiveVoice: NSObject, ObservableObject {
         AVAudioApplication.requestRecordPermission { granted in
             DispatchQueue.main.async {
                 guard granted else {
-                    self.onCaption?("I need the microphone. Turn it on for Bluey in the iPhone's Settings.", true)
+                    self.onCaption?("I need the microphone. Turn it on for Lotse in the iPhone's Settings.", true)
                     self.wantAwake = false
                     self.setState(.asleep)
                     return
@@ -124,7 +124,7 @@ public final class LiveVoice: NSObject, ObservableObject {
                 guard self.wantAwake, self.state == .waking else { return }
                 do { try self.startAudio() }
                 catch {
-                    self.feedback = "Couldn't start the microphone. Check iPhone Settings > Bluey > Microphone."
+                    self.feedback = "Couldn't start the microphone. Check iPhone Settings > Lotse > Microphone."
                     self.onCaption?(self.feedback, true); self.sleep(); return
                 }
                 self.fetchToken()
@@ -257,7 +257,7 @@ public final class LiveVoice: NSObject, ObservableObject {
 
     /// The chirp on its own, for when he's asleep and the audio engine is off.
     public func chirpAlone() {
-        guard state == .asleep, !BlueyAudio.callActive else { return }
+        guard state == .asleep, !LotseAudio.callActive else { return }
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -269,7 +269,7 @@ public final class LiveVoice: NSObject, ObservableObject {
         player.play()
         chirp(syllables: 3)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            guard let self, self.state == .asleep, !BlueyAudio.callActive else { return }
+            guard let self, self.state == .asleep, !LotseAudio.callActive else { return }
             self.player.stop()
             self.engine.stop()
         }
@@ -327,7 +327,7 @@ public final class LiveVoice: NSObject, ObservableObject {
                 "content": [["type": "input_text", "text": words]]]])
         }
         send(["type": "conversation.item.create", "item": ["type": "message", "role": "system",
-            "content": [["type": "input_text", "text": "The preceding words were typed to Bluey by the user. When they describe work, call focus_start with the task (minutes only if they name a duration; otherwise their Pomodoro length is used). To change the timer use pomodoro_settings. For anything else use the appropriate tool. Keep existing safety/personality instructions."]]]])
+            "content": [["type": "input_text", "text": "The preceding words were typed to Lotse by the user. When they describe work, call focus_start with the task (minutes only if they name a duration; otherwise their Pomodoro length is used). To change the timer use pomodoro_settings. For anything else use the appropriate tool. Keep existing safety/personality instructions."]]]])
         feedback = "Thinking…"
         setState(.thinking)
         send(["type": "response.create", "response": ["output_modalities": ["text"]]])
@@ -369,7 +369,7 @@ public final class LiveVoice: NSObject, ObservableObject {
             let pcm = modularAudioBuffer
             modularAudioBuffer = Data()
             guard pcm.count >= 4800 else {
-                feedback = "I didn't catch that. Hold Bluey while you say the task."
+                feedback = "I didn't catch that. Hold Lotse while you say the task."
                 onCaption?(feedback, true)
                 setState(.listening)
                 return
@@ -380,7 +380,7 @@ public final class LiveVoice: NSObject, ObservableObject {
         }
         if activeConfig.provider == "geminiLive" {
             guard turnAudio.canCommit else {
-                feedback = "I didn't catch that. Hold Bluey while you say the task."
+                feedback = "I didn't catch that. Hold Lotse while you say the task."
                 onCaption?(feedback, true); setState(.listening); return
             }
             setState(.thinking)
@@ -389,7 +389,7 @@ public final class LiveVoice: NSObject, ObservableObject {
             return
         }
         guard turnAudio.canCommit else {
-            feedback = turnAudio.overflowed ? "Voice took too long to connect. Hold Bluey and try again." : "I didn't catch that. Hold Bluey while you say the task."
+            feedback = turnAudio.overflowed ? "Voice took too long to connect. Hold Lotse and try again." : "I didn't catch that. Hold Lotse while you say the task."
             onCaption?(feedback, true)
             setState(.listening)
             return
@@ -403,7 +403,7 @@ public final class LiveVoice: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
             guard let self, self.voiceRequest == request, self.waitingForCommit || self.awaitingTranscript != nil else { return }
             self.waitingForCommit = false; self.awaitingTranscript = nil
-            self.feedback = "I couldn't transcribe that. Hold Bluey and try the task again."
+            self.feedback = "I couldn't transcribe that. Hold Lotse and try the task again."
             self.onCaption?(self.feedback, true); self.setState(.listening)
         }
         // Only request a response after this committed turn has a non-empty transcription.
@@ -629,13 +629,13 @@ public final class LiveVoice: NSObject, ObservableObject {
                     awaitingTranscript = nil
                     let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if words.isEmpty {
-                        feedback = "I didn't hear a task. Hold Bluey while you say it."
+                        feedback = "I didn't hear a task. Hold Lotse while you say it."
                         onCaption?(feedback, true); setState(.listening)
                     } else {
                         send(["type": "conversation.item.create", "item": ["type": "message", "role": "user",
                             "content": [["type": "input_text", "text": words]]]])
                         send(["type": "conversation.item.create", "item": ["type": "message", "role": "system",
-                            "content": [["type": "input_text", "text": "The preceding words were explicitly spoken while holding Bluey. When they describe work, call focus_start with the task (minutes only if they name a duration; otherwise their Pomodoro length is used). To change the timer use pomodoro_settings. Never merely say you're ready. For questions use the appropriate tool. Keep existing safety/personality instructions."]]]])
+                            "content": [["type": "input_text", "text": "The preceding words were explicitly spoken while holding Lotse. When they describe work, call focus_start with the task (minutes only if they name a duration; otherwise their Pomodoro length is used). To change the timer use pomodoro_settings. Never merely say you're ready. For questions use the appropriate tool. Keep existing safety/personality instructions."]]]])
                         send(["type": "response.create", "response": ["output_modalities": ["text"]]])
                     }
                 }
@@ -666,7 +666,7 @@ public final class LiveVoice: NSObject, ObservableObject {
             lastErrorCode = error?["code"] as? String ?? "unknown"
             if lastErrorCode == "input_audio_buffer_commit_empty" {
                 awaitingQuestion = false; waitingForCommit = false
-                feedback = "No audio reached the voice session. Hold Bluey and try again."
+                feedback = "No audio reached the voice session. Hold Lotse and try again."
                 setState(.listening)
             }
             let message = (error?["message"] as? String) ?? "Something went wrong."
@@ -848,7 +848,7 @@ public final class LiveVoice: NSObject, ObservableObject {
 
     private func stopAudio() {
         // A running call owns the engine and the audio session.
-        guard !BlueyAudio.callActive else { player.stop(); return }
+        guard !LotseAudio.callActive else { player.stop(); return }
         micOn = false
         if audioReady { engine.inputNode.removeTap(onBus: 0) }
         player.stop()

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The hub: Bluey's phone app without the Mac, in T3 Code's mobile design.
-/// A drawer on the left (Threads, Todos, Notes, Browser, Bluey, Settings) and the section on the right.
+/// The hub: Lotse's phone app without the Mac, in T3 Code's mobile design.
+/// A drawer on the left (Threads, Todos, Notes, Browser, Lotse, Settings) and the section on the right.
 struct HubRootView: View {
     enum Section: String, CaseIterable, Identifiable {
         case threads, todos, notes, browser
@@ -9,7 +9,7 @@ struct HubRootView: View {
         var title: String {
             switch self {
             case .threads: return "Chats"
-            case .todos: return "Todos"
+            case .todos: return "Aufgaben"
             case .notes: return "Notizen"
             case .browser: return "Browser"
             }
@@ -25,7 +25,7 @@ struct HubRootView: View {
     }
 
     @ObservedObject var hub: HubClient
-    var openBluey: () -> Void
+    var openLotse: () -> Void
     @State private var section: Section = .threads
     @State private var drawer = false
     @State private var settings = false
@@ -76,7 +76,7 @@ struct HubRootView: View {
             HStack(spacing: 10) {
                 MiniKeramikBadge()
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Bluey").t3Text(.lg, .bold, color: T3.drawerForeground)
+                    Text("Lotse").t3Text(.lg, .bold, color: T3.drawerForeground)
                     HStack(spacing: 5) {
                         Circle().fill(hub.online ? T3.success : T3.drawerForegroundMuted).frame(width: 6, height: 6)
                         Text(hub.online ? "Hub verbunden" : (hub.config == nil ? "Nicht eingerichtet" : "Offline"))
@@ -110,9 +110,9 @@ struct HubRootView: View {
 
             Rectangle().fill(T3.drawerBorder).frame(height: 1).padding(.vertical, 12)
 
-            drawerRow("Zu Bluey", "arrow.uturn.backward") {
+            drawerRow("Zu Lotse", "arrow.uturn.backward") {
                 drawer = false
-                openBluey()
+                openLotse()
             }
             drawerRow("Einstellungen", "gearshape") { drawer = false; settings = true }
             Spacer()

@@ -10,9 +10,9 @@ public struct PomodoroRhythm: Codable, Equatable, Sendable {
     public var longBreakMinutes: Double = 15
     /// After this many focus rounds the break is a long one.
     public var roundsBeforeLongBreak = 4
-    /// A finished focus round goes straight into its break (otherwise Bluey suggests one).
+    /// A finished focus round goes straight into its break (otherwise Lotse suggests one).
     public var autoStartBreaks = true
-    /// A finished break starts the next focus round on the same task (otherwise Bluey asks).
+    /// A finished break starts the next focus round on the same task (otherwise Lotse asks).
     public var autoStartFocus = false
 
     public init() {}
@@ -46,10 +46,10 @@ public struct PomodoroRhythm: Codable, Equatable, Sendable {
     }
 
     public static let presets: [(name: String, settings: PomodoroRhythm)] = [
-        ("Classic 25 / 5", PomodoroRhythm(focus: 25, shortBreak: 5, longBreak: 15, rounds: 4)),
-        ("Deep 50 / 10", PomodoroRhythm(focus: 50, shortBreak: 10, longBreak: 30, rounds: 3)),
-        ("Long 90 / 20", PomodoroRhythm(focus: 90, shortBreak: 20, longBreak: 30, rounds: 2)),
-        ("Gentle 15 / 5", PomodoroRhythm(focus: 15, shortBreak: 5, longBreak: 15, rounds: 4)),
+        ("Klassisch 25 / 5", PomodoroRhythm(focus: 25, shortBreak: 5, longBreak: 15, rounds: 4)),
+        ("Vertieft 50 / 10", PomodoroRhythm(focus: 50, shortBreak: 10, longBreak: 30, rounds: 3)),
+        ("Lang 90 / 20", PomodoroRhythm(focus: 90, shortBreak: 20, longBreak: 30, rounds: 2)),
+        ("Sanft 15 / 5", PomodoroRhythm(focus: 15, shortBreak: 5, longBreak: 15, rounds: 4)),
     ]
 
     /// True when the rhythm (not the auto-start switches) matches the other settings.
@@ -90,5 +90,5 @@ public struct PomodoroBreak: Codable, Equatable, Sendable {
         return isOver
     }
 
-    public var title: String { kind == .long ? "Long break" : "Break" }
+    public var title: String { kind == .long ? "Lange Pause" : "Pause" }
 }

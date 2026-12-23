@@ -418,7 +418,7 @@ struct HermesScreenView<Activity: View, Approvals: View>: View {
                     HermesScreenWebView(request: request) { issue = $0 }
                         .id(connection)
                 } else {
-                    Text(issue ?? "Verbinde Bluey mit deinem Hub, um Hermes Live zu öffnen.")
+                    Text(issue ?? "Verbinde Lotse mit deinem Hub, um Hermes Live zu öffnen.")
                         .font(.plexSans(13)).foregroundStyle(Theme.soft)
                         .multilineTextAlignment(.center)
                         .padding(24)

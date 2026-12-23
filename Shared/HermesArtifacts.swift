@@ -1,7 +1,7 @@
 import Foundation
 
 /// Audio files Hermes mentions in a reply. Hermes runs on another machine, so a path in its answer is only a
-/// reference: Bluey asks Bluey Hub to share it (the hub decides whether that file may be shared at all)
+/// reference: Lotse asks Lotse Hub to share it (the hub decides whether that file may be shared at all)
 /// and gets back an attachment with a stable id. Paths are never turned into URLs.
 public enum HermesArtifacts {
     public static let audioExtensions = ["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"]

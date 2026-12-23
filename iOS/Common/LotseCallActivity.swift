@@ -2,22 +2,22 @@ import Foundation
 #if canImport(ActivityKit)
 import ActivityKit
 
-/// The Live Activity shown while you're outside the app: "Bluey fragen", or the running call.
-struct BlueyCallAttributes: ActivityAttributes {
+/// The Live Activity shown while you're outside the app: "Lotse fragen", or the running call.
+struct LotseCallAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         enum Phase: String, Codable, Hashable { case ready, connecting, listening, thinking, speaking, ended }
         var phase: Phase
         /// When the call started (nil while just ready).
         var callStarted: Date?
         var sharingScreen: Bool
-        /// The last thing Bluey said, short.
+        /// The last thing Lotse said, short.
         var caption: String
 
         static let ready = ContentState(phase: .ready, callStarted: nil, sharingScreen: false, caption: "")
 
         var title: String {
             switch phase {
-            case .ready: return "Bluey fragen"
+            case .ready: return "Lotse fragen"
             case .connecting: return "Verbinde…"
             case .listening: return sharingScreen ? "Schaut mit und hört zu" : "Hört zu"
             case .thinking: return "Denkt nach…"
@@ -30,7 +30,7 @@ struct BlueyCallAttributes: ActivityAttributes {
 }
 
 /// The Live Activity while a pomodoro runs: countdown, phase and the todo it belongs to.
-struct BlueyPomodoroAttributes: ActivityAttributes {
+struct LotsePomodoroAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         enum Phase: String, Codable, Hashable { case focus, shortBreak, longBreak }
         var phase: Phase
@@ -65,7 +65,7 @@ struct BlueyPomodoroAttributes: ActivityAttributes {
 /// Where the screen-sharing extension leaves the latest frame for the app (shared app group).
 enum ScreenShareFiles {
     static var groupID: String? {
-        Bundle.main.object(forInfoDictionaryKey: "BlueyAppGroup") as? String
+        Bundle.main.object(forInfoDictionaryKey: "LotseAppGroup") as? String
     }
     static var folder: URL? {
         groupID.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }

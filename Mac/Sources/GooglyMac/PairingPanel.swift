@@ -25,8 +25,7 @@ final class PairingPanel {
     func show() {
         if let panel { panel.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         let panel = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 440, height: 540), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        panel.title = "Bluey · iPhone koppeln"; panel.isReleasedWhenClosed = false
-        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.title = "Lotse · iPhone koppeln"; panel.isReleasedWhenClosed = false
         panel.backgroundColor = NSColor(Theme.panel)
         let filter = CIFilter.qrCodeGenerator(); filter.message = Data(MacPairing.record.qrText.utf8)
         let view = NSImageView(frame: CGRect(x: 80, y: 178, width: 280, height: 280))
@@ -44,7 +43,7 @@ final class PairingPanel {
         let title = NSTextField(labelWithString: "Verbinde dein iPhone")
         title.font = .systemFont(ofSize: 23, weight: .semibold); title.alignment = .center
         title.frame = CGRect(x: 20, y: 487, width: 400, height: 32); panel.contentView?.addSubview(title)
-        let copy = NSTextField(wrappingLabelWithString: "Öffne Bluey auf dem iPhone und wähle „Mac koppeln“, um den Code zu scannen. Halte den Kopplungscode privat.\n\nWährend einer Fokus-Session teilt Bluey alle 15 Sekunden den Bildschirm mit dem aktiven Fenster mit OpenAI und speichert dabei keine Screenshots. Pausiere oder beende die Session, um die Freigabe zu stoppen.")
+        let copy = NSTextField(wrappingLabelWithString: "Öffne Lotse auf dem iPhone und wähle „Mac koppeln“, um den Code zu scannen. Halte den Kopplungscode privat.\n\nWährend einer Fokus-Session teilt Lotse alle 15 Sekunden den Bildschirm mit dem aktiven Fenster mit OpenAI und speichert dabei keine Screenshots. Pausiere oder beende die Session, um die Freigabe zu stoppen.")
         copy.font = .systemFont(ofSize: 13); copy.frame = CGRect(x: 30, y: 20, width: 380, height: 124)
         panel.contentView?.addSubview(copy)
         self.panel = panel; panel.center(); panel.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)

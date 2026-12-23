@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Where the Bluey Hub is (e.g. https://shipyard-1.your-tailnet.ts.net:8790). Through `tailscale serve` the
+/// Where the Lotse Hub is (e.g. https://shipyard-1.your-tailnet.ts.net:8790). Through `tailscale serve` the
 /// Mac's Tailscale login is enough; a key is optional.
 enum HubSettings {
     static var url: String {
@@ -36,7 +36,7 @@ enum HubNotesAPI {
         case notSetUp, failed(String)
         var errorDescription: String? {
             switch self {
-            case .notSetUp: return "Add your Bluey Hub address in Settings ▸ Hermes."
+            case .notSetUp: return "Add your Lotse Hub address in Settings ▸ Hermes."
             case .failed(let why): return why
             }
         }
@@ -161,7 +161,7 @@ final class QuickNotesModel: ObservableObject {
 }
 
 /// Raycast-style quick notes: a floating window that stays above everything, toggled by a shortcut.
-/// Notes live in the Bluey Hub, so they're the same on the phone and for Hermes.
+/// Notes live in the Lotse Hub, so they're the same on the phone and for Hermes.
 @MainActor
 final class QuickNotesWindow {
     let model = QuickNotesModel()
@@ -177,7 +177,6 @@ final class QuickNotesWindow {
                             styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
                             backing: .buffered, defer: false)
             p.title = "Schnellnotizen"
-            p.appearance = NSAppearance(named: .darkAqua)
             p.backgroundColor = NSColor(Theme.background)
             p.titlebarAppearsTransparent = true
             p.titleVisibility = .hidden
@@ -186,7 +185,7 @@ final class QuickNotesWindow {
             p.hidesOnDeactivate = false
             p.isMovableByWindowBackground = true
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            p.contentView = NSHostingView(rootView: QuickNotesView(model: model).background(Theme.background).preferredColorScheme(.dark).tint(Theme.accentLight))
+            p.contentView = NSHostingView(rootView: QuickNotesView(model: model).background(Theme.background).tint(Theme.accentLight))
             p.setFrameAutosaveName("BlueyQuickNotes")
             if p.frame.origin == .zero { p.center() }
             panel = p

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Bluey</string>
+	<string>Lotse</string>
 	<key>CFBundleExecutable</key>
 	<string>GooglyMac</string>
 	<key>CFBundleIdentifier</key>
@@ -18,7 +18,7 @@
 		</dict>
 	</array>
 	<key>CFBundleName</key>
-	<string>Bluey</string>
+	<string>Lotse</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -30,16 +30,16 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Bluey verbindet sich über Bluetooth mit deinem Huion Note X10, um Offline-Seiten lokal auszulesen und live zu zeichnen.</string>
+	<string>Lotse verbindet sich über Bluetooth mit deinem Huion Note X10, um Offline-Seiten lokal auszulesen und live zu zeichnen.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_googly._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Bluey talks to the character on your iPhone over your local network.</string>
+	<string>Lotse talks to the character on your iPhone over your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Hold the talk shortcut (⌃⌥Space by default) or the mic button to talk to Bluey, or start a call recording to capture your microphone.</string>
+	<string>Hold the talk shortcut (⌃⌥Space by default) or the mic button to talk to Lotse, or start a call recording to capture your microphone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Bluey turns what you say into text so it can answer you.</string>
+	<string>Lotse turns what you say into text so it can answer you.</string>
 </dict>
 </plist>

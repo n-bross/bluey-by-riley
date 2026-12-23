@@ -67,7 +67,7 @@ struct MacHermesScreenPane: View {
                     .frame(minHeight: 140, maxHeight: .infinity)
             } else if let issue {
                 VStack(spacing: 8) {
-                    Text(issue).font(.plexSans(13)).foregroundStyle(Theme.soft)
+                    Text(issue).font(.ui(13)).foregroundStyle(Theme.soft)
                         .multilineTextAlignment(.center)
                     Button("Neu verbinden", action: reconnect).buttonStyle(.bordered)
                 }
@@ -103,7 +103,7 @@ struct MacHermesScreenPane: View {
                     .frame(maxHeight: 168)
                 }
             }
-            .font(.plexSans(12))
+            .font(.ui(12))
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.panel)
@@ -121,7 +121,7 @@ struct MacHermesScreenPane: View {
         let base = HubSettings.url.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let url = URL(string: base + "/screen"),
               let scheme = url.scheme, ["https", "http"].contains(scheme), url.host != nil else {
-            issue = "Hinterlege die Bluey-Hub-Adresse in den Hermes-Einstellungen."
+            issue = "Hinterlege die Lotse-Hub-Adresse in den Hermes-Einstellungen."
             request = nil
             return
         }
@@ -178,7 +178,7 @@ private struct MacHermesScreenWebView: NSViewRepresentable {
                      decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
             guard let http = response.response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 decisionHandler(.cancel)
-                onIssue("Hermes Live ist über diesen Bluey Hub nicht erreichbar. Prüfe die Bot-Desktop-Einrichtung.")
+                onIssue("Hermes Live ist über diesen Lotse Hub nicht erreichbar. Prüfe die Bot-Desktop-Einrichtung.")
                 return
             }
             decisionHandler(.allow)

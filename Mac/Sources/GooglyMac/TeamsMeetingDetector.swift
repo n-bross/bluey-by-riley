@@ -53,8 +53,7 @@ final class TeamsMeetingDetector {
         dismiss()
         let pid = app.processIdentifier
         let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.title = "Bluey · Meetings"
-        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.title = "Lotse · Meetings"
         panel.backgroundColor = NSColor(Theme.background)
         panel.level = .floating
         panel.isReleasedWhenClosed = false
@@ -62,7 +61,7 @@ final class TeamsMeetingDetector {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Teams-Meeting erkannt", systemImage: "video")
                     .font(.headline)
-                Text("Möchtest du dieses Meeting in Bluey aufzeichnen?")
+                Text("Möchtest du dieses Meeting in Lotse aufzeichnen?")
                     .foregroundStyle(.secondary)
                 HStack {
                     Spacer()
@@ -78,7 +77,7 @@ final class TeamsMeetingDetector {
                 }
             }
             .padding(18).frame(width: 365)
-            .background(Theme.background).preferredColorScheme(.dark).tint(Theme.accentLight)
+            .background(Theme.background).tint(Theme.accentLight)
         )
         self.panel = panel
         panel.setContentSize(NSSize(width: 365, height: 150))

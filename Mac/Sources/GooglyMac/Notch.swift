@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import GooglyShared
 
-/// Bluey without the phone: he sits in the MacBook's notch. Collapsed, his little face peeks out to the left
+/// Lotse without the phone: he sits in the MacBook's notch. Collapsed, his little face peeks out to the left
 /// of the notch (eyes on your mouse) and the right side shows what's going on (focus countdown, listening,
 /// Hermes waiting). Hover and it drops open: type or talk to him, start focus, see Hermes.
 /// Voice runs right here on the Mac with the same Realtime session the phone uses; his tools run locally.
@@ -38,7 +38,7 @@ final class NotchModel: ObservableObject {
     /// Eyes shut for a moment (set by NotchController's blink timer).
     @Published var blink = false
 
-    /// Another app already sits in the notch, so Bluey sits beside it instead of over it.
+    /// Another app already sits in the notch, so Lotse sits beside it instead of over it.
     var sharesNotch: Bool { islandWidth > notchWidth + 4 }
 
     /// Width of each wing beside the notch: room for the face, wider while a timer shows.
@@ -314,7 +314,7 @@ final class NotchController {
             self.host.handle(Packet(command: "realtimeToken")) { reply in done(reply.text) }
         }
         voice.runVoiceTurn = { [weak self] audioWAV, text, done in
-            guard let self else { done(VoiceTurnReply(reply: "Bluey closed.")); return }
+            guard let self else { done(VoiceTurnReply(reply: "Lotse closed.")); return }
             self.host.handle(Packet(command: "voiceTurn", audio: audioWAV?.base64EncodedString(), text: text)) { reply in
                 if let raw = reply.text, let data = raw.data(using: .utf8),
                    let parsed = try? JSONDecoder().decode(VoiceTurnReply.self, from: data) {
@@ -325,7 +325,7 @@ final class NotchController {
             }
         }
         voice.runTool = { [weak self] name, arguments, done in
-            guard let self else { done("Bluey closed.", nil); return }
+            guard let self else { done("Lotse closed.", nil); return }
             self.host.handle(Packet(command: "tool", tool: name, text: arguments)) { reply in
                 done(reply.text ?? "No result.", reply.image)
             }
@@ -397,7 +397,7 @@ final class NotchController {
         case "break": result = focus.takeBreak()
         case "skipBreak": result = focus.skipBreak()
         case "next":
-            guard let task = focus.lastTask else { model.caption = "Type what you're working on, then press Focus."; return }
+            guard let task = focus.lastTask else { model.caption = "Schreib, woran du arbeitest, und drück dann auf Fokus."; return }
             result = focus.start(task: task)
         case "pause": result = focus.pause()
         case "resume": result = focus.resume()
@@ -405,7 +405,7 @@ final class NotchController {
         default:
             // Start: a typed task goes through him, so durations ("for 45 minutes") are understood.
             let task = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-            if task.isEmpty { model.caption = "Type what you're working on, then press Focus."; return }
+            if task.isEmpty { model.caption = "Schreib, woran du arbeitest, und drück dann auf Fokus."; return }
             model.draft = ""
             ask("Start a focus session: " + task)
             return
@@ -493,7 +493,7 @@ final class NotchController {
         guard let panel, panel.isVisible, let (screen, notch) = screenGeometry() else { return }
         scanIsland(notch: notch, screen: screen)
         let mouse = NSEvent.mouseLocation
-        // Only Bluey's own wings count, so the notch (or another app's island) stays clickable.
+        // Only Lotse's own wings count, so the notch (or another app's island) stays clickable.
         let half = model.islandWidth / 2
         let leftWing = CGRect(x: notch.midX - half - model.sideWidth, y: notch.minY, width: model.sideWidth, height: notch.height)
         let rightWing = CGRect(x: notch.midX + half, y: notch.minY, width: model.sideWidth, height: notch.height)
@@ -524,7 +524,7 @@ final class NotchController {
         }
         if ProcessInfo.processInfo.environment["GOOGLY_DEMO_NOTCH_OPEN"] != nil {
             // Screenshot demo: stays open with a sample reply.
-            if !model.expanded { setExpanded(true); model.heard = "What's on my calendar today?"; model.caption = "Two things: stand-up at 10 and a dentist at 4. Plenty of room to focus in between." }
+            if !model.expanded { setExpanded(true); model.heard = "Was steht heute an?"; model.caption = "Zwei Sachen: Stand-up um 10 und Zahnarzt um 16 Uhr. Dazwischen ist viel Platz zum Arbeiten." }
             leftSince = nil
         }
         let ignores = !(model.expanded || inside)
@@ -625,7 +625,7 @@ final class NotchController {
 
 // MARK: - SwiftUI
 
-// Color(hex:) and Font.fredoka come from App/BlobShape.swift (shared with the phone).
+// Color(hex:) and Font.fredoka come from App/Typography.swift (shared with the phone).
 
 /// The notch's own shape: square top (it merges into the bezel), rounded bottom corners.
 private struct NotchShape: Shape {
@@ -810,7 +810,7 @@ struct NotchView: View {
             }
             ForEach(model.hermesWaiting.prefix(1), id: \.prompt.id) { item in hermesCard(item.run, item.prompt) }
             HStack(spacing: 8) {
-                TextField("Ask Bluey, tell Hermes, or type a task…", text: $model.draft)
+                TextField("Frag Lotse etwas oder gib eine Aufgabe …", text: $model.draft)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .padding(.horizontal, 12).padding(.vertical, 8)
@@ -820,11 +820,11 @@ struct NotchView: View {
                     .onExitCommand { model.close?() }
                     .onSubmit { let t = model.draft; model.draft = ""; model.send?(t) }
                 circle(model.voice == .asking ? "stop.fill" : "mic.fill", tint: model.voice == .asking ? Color(hex: Keramik.red) : Color(hex: Keramik.accent),
-                       help: "Talk" + (ShortcutStore.get(.talk).map { " (or hold \($0.display))" } ?? "")) { model.toggleTalk?() }
+                       help: (model.voice == .asking ? "Zuhören beenden" : "Sprechen") + (ShortcutStore.get(.talk).map { " (oder \($0.display) halten)" } ?? "")) { model.toggleTalk?() }
                 focusButtons
-                circle("timer", tint: Color.white.opacity(0.12), help: "Pomodoro settings") { model.openSettings?() }
+                circle("timer", tint: Color.white.opacity(0.12), help: "Pomodoro-Einstellungen") { model.openSettings?() }
                 if model.voice != .asleep {
-                    circle("moon.zzz.fill", tint: Color.white.opacity(0.12), help: "Stop listening") { model.sleepVoice?() }
+                    circle("moon.zzz.fill", tint: Color.white.opacity(0.12), help: "Schlafen legen") { model.sleepVoice?() }
                 }
             }
         }
@@ -835,27 +835,27 @@ struct NotchView: View {
     }
 
     private var greeting: String {
-        if model.voice == .thinking || model.voice == .waking { return "Hmm, one moment…" }
+        if model.voice == .thinking || model.voice == .waking { return "Hmm, einen Moment …" }
         let talk = ShortcutStore.get(.talk)?.display
-        if model.voice == .asleep { return talk.map { "Hiya! Type below, or hold \($0) and talk." } ?? "Hiya! Type below, or tap the mic." }
-        return talk.map { "I'm listening. Hold \($0) or tap the mic." } ?? "I'm listening. Tap the mic to talk."
+        if model.voice == .asleep { return talk.map { "Hi! Schreib mir, oder halt \($0) und sprich." } ?? "Hi! Schreib mir oder tipp aufs Mikrofon." }
+        return talk.map { "Ich höre. Halt \($0) oder tipp aufs Mikrofon." } ?? "Ich höre. Tipp aufs Mikrofon."
     }
 
     private var statusLine: String {
         var parts: [String] = []
         if let s = model.focus, s.status != .ended {
-            let round = model.pomodoro.enabled ? " · round \(model.completedRounds + 1)/\(model.pomodoro.roundsBeforeLongBreak)" : ""
-            parts.append("\(s.status == .paused ? "Paused" : "Focus"): \(s.task.prefix(34)) · \(FocusSession.clock(s.remaining))\(round)")
+            let round = model.pomodoro.enabled ? " · Runde \(model.completedRounds + 1)/\(model.pomodoro.roundsBeforeLongBreak)" : ""
+            parts.append("\(s.status == .paused ? "Pausiert" : "Fokus"): \(s.task.prefix(34)) · \(FocusSession.clock(s.remaining))\(round)")
         } else if let r = model.rest {
-            parts.append("\(r.title) · \(FocusSession.clock(r.remaining))" + (r.task.isEmpty ? "" : " · then \(r.task.prefix(30))"))
+            parts.append("\(r.title) · \(FocusSession.clock(r.remaining))" + (r.task.isEmpty ? "" : " · danach \(r.task.prefix(30))"))
         } else if model.pomodoro.enabled {
             parts.append("Pomodoro \(Int(model.pomodoro.focusMinutes))/\(Int(model.pomodoro.shortBreakMinutes))")
         }
-        if model.hermesBusy { parts.append("Hermes working…") }
+        if model.hermesBusy { parts.append("Hermes arbeitet …") }
         switch model.voice {
-        case .asking: parts.append("Listening…")
-        case .thinking: parts.append("Thinking…")
-        case .waking: parts.append("Waking up…")
+        case .asking: parts.append("Hört zu …")
+        case .thinking: parts.append("Denkt nach …")
+        case .waking: parts.append("Wacht auf …")
         default: break
         }
         return parts.joined(separator: "  ·  ")
@@ -864,15 +864,15 @@ struct NotchView: View {
     @ViewBuilder private var focusButtons: some View {
         if let s = model.focus, s.status != .ended {
             circle(s.status == .running ? "pause.fill" : "play.fill", tint: Color.white.opacity(0.12),
-                   help: s.status == .running ? "Pause focus" : "Resume focus") { model.focusAction?(s.status == .running ? "pause" : "resume") }
-            circle("stop.circle.fill", tint: Color.white.opacity(0.12), help: "End focus") { model.focusAction?("end") }
+                   help: s.status == .running ? "Fokus pausieren" : "Fokus fortsetzen") { model.focusAction?(s.status == .running ? "pause" : "resume") }
+            circle("stop.circle.fill", tint: Color.white.opacity(0.12), help: "Fokus beenden") { model.focusAction?("end") }
             if model.pomodoro.enabled {
-                circle("cup.and.saucer.fill", tint: Color.white.opacity(0.12), help: "Take a break now") { model.focusAction?("break") }
+                circle("cup.and.saucer.fill", tint: Color.white.opacity(0.12), help: "Jetzt Pause machen") { model.focusAction?("break") }
             }
         } else if model.rest != nil {
-            circle("forward.end.fill", tint: Color(hex: Keramik.green).opacity(0.75), help: "Skip the break") { model.focusAction?("skipBreak") }
+            circle("forward.end.fill", tint: Color(hex: Keramik.green).opacity(0.75), help: "Pause überspringen") { model.focusAction?("skipBreak") }
         } else {
-            circle("scope", tint: Color.white.opacity(0.12), help: "Start focus on the typed task (empty: next round of the last task)") {
+            circle("scope", tint: Color.white.opacity(0.12), help: "Fokus auf die eingegebene Aufgabe starten (leer: nächste Runde der letzten)") {
                 model.focusAction?(model.draft.trimmingCharacters(in: .whitespaces).isEmpty ? "next" : "start")
             }
         }
@@ -891,14 +891,14 @@ struct NotchView: View {
         HStack(spacing: 8) {
             Image(systemName: prompt.kind == .approval ? "exclamationmark.shield.fill" : "questionmark.bubble.fill")
                 .foregroundStyle(Color(hex: Keramik.amber))
-            Text((prompt.kind == .approval ? "Hermes wants to run: " : "Hermes asks: ") + prompt.text)
+            Text((prompt.kind == .approval ? "Hermes möchte ausführen: " : "Hermes fragt: ") + prompt.text)
                 .font(.system(size: 11)).foregroundStyle(.white).lineLimit(2)
             Spacer(minLength: 4)
             if prompt.kind == .approval {
-                Button("Allow") { model.respondHermes?(run.id, prompt.id, prompt.choices.contains("once") ? "once" : "session") }
-                Button("Deny") { model.respondHermes?(run.id, prompt.id, "deny") }
+                Button("Erlauben") { model.respondHermes?(run.id, prompt.id, prompt.choices.contains("once") ? "once" : "session") }
+                Button("Ablehnen") { model.respondHermes?(run.id, prompt.id, "deny") }
             } else {
-                Text("Answer below").font(.system(size: 10)).foregroundStyle(Color(hex: 0xAEAEB2))
+                Text("Antworte unten").font(.system(size: 10)).foregroundStyle(Color(hex: 0xAEAEB2))
             }
         }
         .controlSize(.small)

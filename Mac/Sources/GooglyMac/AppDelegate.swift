@@ -43,12 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.onOpenScreenAnnotator = { [weak self] in
                 self?.screenAnnotator.show()
             }
-            window.addWorkspaceTodo = { [weak self] title, notes in
-                guard let self else { return }
-                var partial = WorkspaceSnapshot()
-                partial.todos = [TodoItem(title: title, notes: notes)]
-                self.workspace.apply(partial)
+            window.workspace = self.workspaceWindow.model
+            window.onOpenChat = { [weak self] chat in
+                self?.workspaceWindow.model.selectedWorkspaceThread = chat
+                self?.workspaceWindow.show(tab: .chat)
             }
+            self.workspace.listen(snapshot: { [weak window] _ in window?.todosChanged() }, delta: { _ in })
             window.addWorkspaceNote = { [weak self] title, body in
                 guard let self else { return }
                 var partial = WorkspaceSnapshot()
@@ -72,14 +72,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var macTalkHeld = false
     private let workspace = WorkspaceStore()
     private lazy var web = WebServer(store: workspace)
+    private lazy var history = HermesHistory(store: workspace, session: { [gateway = bridge.hermes] in await gateway.session($0) },
+                                             change: { [gateway = bridge.hermes] in await gateway.changeSession($0, $1) })
+    /// Sorts your tasks with the Hermes that also answers your chats.
+    private lazy var tasks: TaskRouter = {
+        let gateway = bridge.hermes
+        let router = TaskRouter(store: workspace, ask: { request, instructions in
+            try await gateway.runSync(request, instructions: instructions, session: TaskRouter.session, timeoutSeconds: 300,
+                                      viaHub: HubSettings.configured, listed: true)
+        })
+        router.nameSession = { _ = await gateway.changeSession(TaskRouter.session, ["title": TaskRouter.sessionTitle, "archived": false]) }
+        router.needsYou = { chat in gateway.waitingForYou.contains { $0.run.workspaceThreadID == chat } }
+        return router
+    }()
     private lazy var workspaceWindow = WorkspaceWindow(store: workspace)
 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Fonts.registerBundled()
+        Settings.shared.appearance.apply()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = MenuIcon.make()
-        statusItem.button?.toolTip = "Bluey"
+        statusItem.button?.toolTip = "Lotse"
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -87,8 +101,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.onFace = { [weak self] face in
             guard let self else { return }
             self.server.send(face)
-            self.web.send(face: face)
-            self.workspaceWindow.animator.receive(face, at: Date().timeIntervalSinceReferenceDate)
             self.avatarWindow.update(face)
             if self.settings.notchMode { self.notch.face(face) }
         }
@@ -148,6 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bridge.onHermesChange = { [weak self] in
             guard let self else { return }
             self.notch.refreshHermes()
+            self.tasks.check()
             self.workspaceWindow.model.hermesApprovals = self.bridge.hermes.waitingForYou.compactMap { run, prompt in
                 guard let threadID = run.workspaceThreadID else { return nil }
                 return WorkspaceHermesApproval(threadID: threadID, runID: run.id, prompt: prompt)
@@ -223,11 +236,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Todos, notes, chats and the pomodoro: shared with the phone, the web app and the Bluey window.
+    /// Tasks in the Mac's apps are offered in chats while computer control is on; switching it off stops a running one.
+    private func applyComputerUse() {
+        guard settings.computerControl, ComputerUse.isInstalled else {
+            codex.stopComputer()
+            workspace.computer = nil
+            return
+        }
+        workspace.computer = { [codex] in try await codex.runComputerTask($0, chat: $1, earlier: $2, onStep: $3) }
+    }
+
+    /// Asked for by voice: runs as a chat, and he says how it went.
+    private func startComputerTask(_ task: String) -> String {
+        do {
+            let chat = try workspace.send(ChatRequest(threadID: nil, text: task, model: ChatModelInfo.computer.id))
+            Task {
+                guard let answer = await workspace.answer(in: chat), answer.status != .stopped else { return }
+                let text = answer.status == .failed ? answer.error ?? "Das hat nicht geklappt." : answer.text
+                codexEvent(.finished(note: "The task in the Mac's apps (\"\(CodexController.short(task, 160))\") \(answer.status == .failed ? "failed" : "is done"). Result: \(CodexController.short(text, 900))",
+                                     line: CodexController.short(text, 160)))
+            }
+            return "Started. It works in the background and reports back when it's done. Say so in a few words."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// Todos, notes, chats and the pomodoro: shared with the phone, the web app and the Lotse window.
     private func startWorkspace() {
         workspace.chatContext = { [weak self] in
             guard let session = self?.focus.current, session.status != .ended else { return "" }
-            return "Laufende Bluey-Fokus-Session: \(session.task) (\(session.status.rawValue), noch \(Int(session.remaining / 60)) Min.)"
+            return "Laufende Lotse-Fokus-Session: \(session.task) (\(session.status.rawValue), noch \(Int(session.remaining / 60)) Min.)"
         }
         workspace.listen(snapshot: { [weak self] snapshot in
             self?.server.broadcast(Packet(command: "wsState", text: WorkspaceCoding.string(snapshot)))
@@ -237,7 +276,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         workspace.onPomodoroChange = { [weak self] old, new in self?.pomodoroChanged(from: old, to: new) }
         focus.onRhythmChange = { [weak self] rhythm in self?.copyRhythmToWorkspace(rhythm) }
         workspace.enableHermes(bridge.hermes)
+        applyComputerUse()
+        host.startComputerTask = { [weak self] in self?.startComputerTask($0) ?? "" }
         workspace.start()
+        history.start()
+        tasks.start()
+        workspaceWindow.model.retrySorting = { [weak self] in self?.tasks.retry() }
         copyRhythmToWorkspace(focus.pomodoro)
         web.focusState = { [weak self] in
             guard let self else { return nil }
@@ -250,14 +294,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         web.start()
         workspaceWindow.phoneName = { [weak self] in self?.server.phoneNames.first }
-        workspaceWindow.openWebApp = { [weak self] in self?.openWebApp() }
-        workspaceWindow.pairPhone = { [weak self] in self?.pairingPanel.show() }
         if #available(macOS 15, *) {
-            workspaceWindow.openMeetings = { [weak self] in self?.openMeetings() }
-            // Lazy: the meeting archive loads the first time Notes ▸ Meetings is shown.
-            workspaceWindow.model.meetingsPane = { [weak self] header, search in
-                self?.meetings?.embeddedView(header: header, search: search) ?? AnyView(EmptyView())
+            // Lazy: the meeting archive loads the first time Meetings is shown.
+            workspaceWindow.model.meetingsPane = { [weak self] part, search in
+                self?.meetings?.embeddedView(part, search: search) ?? AnyView(EmptyView())
             }
+            workspaceWindow.model.newMeeting = { [weak self] in self?.meetings?.startNewTimedMeeting() }
         }
         workspaceWindow.model.focusCommand = { [weak self] command, task, minutes in
             self?.runFocusCommand(command, ["task": task, "minutes": minutes]) ?? ""
@@ -279,7 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Connects the Huion Note X10 (USB + BLE), handwriting OCR, Bluey Hub sync, and the Screen Annotator.
+    /// Connects the Huion Note X10 (USB + BLE), handwriting OCR, Lotse Hub sync, and the Screen Annotator.
     private func startHuion() {
         let uiHuion = workspaceWindow.model.huion
         uiHuion.isAvailable = true
@@ -366,7 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     ocrText: note.body.isEmpty ? nil : note.body
                 )
             } else if let offset {
-                // Standalone video timer: save a timecode-named copy to ~/Documents/Bluey Notes/Huion
+                // Standalone video timer: save a timecode-named copy to the notes folder
                 let stamp = InkDrawing.formatFileTime(offset)
                 _ = HuionArchive.save(drawing: drawing, namePrefix: "video-\(stamp)-notiz")
             }
@@ -385,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             HuionArchive.save(drawing: drawing, namePrefix: name)?.svg
         }
 
-        // Offline BLE page import -> local archive + Bluey Note + background AI OCR + Bluey Hub sync.
+        // Offline BLE page import -> local archive + Lotse Note + background AI OCR + Lotse Hub sync.
         huion.onOfflinePageImported = { [weak self] pageIndex, drawing in
             guard let self else { return false }
             let archived = HuionArchive.save(drawing: drawing, namePrefix: "page-\(pageIndex + 1)")
@@ -397,7 +439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             self.workspace.save()
 
-            // Run AI handwriting OCR + Bluey Hub sync asynchronously so transfer stays fast.
+            // Run AI handwriting OCR + Lotse Hub sync asynchronously so transfer stays fast.
             let ocrModel = self.workspace.snapshot.defaultModel ?? ChatEngine.fallbackModel
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -415,7 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return archived != nil
         }
 
-        // Screen Annotator -> Bluey Chat, Hermes, Bluey Note, or automatic Meeting timeline snapshot.
+        // Screen Annotator -> Lotse Chat, Hermes, Lotse Note, or automatic Meeting timeline snapshot.
         screenAnnotator.onMeetingDrawingSnapshot = { [weak self] offset, drawing, png in
             guard let self, !drawing.isEmpty else { return }
             if #available(macOS 15, *), let meetings = self.meetings, meetings.recording {
@@ -436,7 +478,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
-        screenAnnotator.onSendToBluey = { [weak self] png, prompt in
+        screenAnnotator.onSendToLotse = { [weak self] png, prompt in
             guard let self else { return }
             do {
                 let att = try self.workspace.storeAttachment(png, name: "bildschirm-markierung.png", mime: "image/png")
@@ -503,7 +545,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Bluey cheers when a pomodoro phase ends and, if asked, watches the screen during focus phases.
+    /// Lotse cheers when a pomodoro phase ends and, if asked, watches the screen during focus phases.
     private func pomodoroChanged(from old: PomodoroState?, to new: PomodoroState?) {
         guard let new else { return }
         copyWorkspaceLengthsToRhythm(new.settings)
@@ -532,7 +574,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // One Pomodoro rhythm everywhere: Settings ▸ Fokus, the Pomodoro tab (Mac, iPhone, web),
-    // the notch and Bluey's focus breaks all use the same lengths. These two keep them in step.
+    // the notch and Lotse's focus breaks all use the same lengths. These two keep them in step.
 
     private func copyRhythmToWorkspace(_ r: PomodoroRhythm) {
         var state = workspace.snapshot.pomodoro ?? PomodoroState()
@@ -560,7 +602,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         focus.setPomodoro(r)
     }
 
-    /// "Bluey schaut mit" belongs to the Pomodoro tab's state; Settings ▸ Fokus shows it too.
+    /// "Lotse schaut mit" belongs to the Pomodoro tab's state; Settings ▸ Fokus shows it too.
     private var pomodoroWatchesScreen: Bool {
         get { workspace.snapshot.pomodoro?.settings.watchScreen ?? false }
         set {
@@ -577,7 +619,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openWorkspace() { workspaceWindow.show() }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        // Old links to the removed control window open the Bluey window, which has everything it had.
+        // Old links to the removed control window open the Lotse window, which has everything it had.
         if urls.contains(where: { $0.scheme == "bluey-control" && $0.host == "open" }) {
             workspaceWindow.show()
         }
@@ -644,8 +686,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.message = "Folders Codex can work in when you ask Bluey"
+        panel.prompt = "Hinzufügen"
+        panel.message = "Ordner, in denen Codex arbeiten darf, wenn du Lotse fragst"
         guard panel.runModal() == .OK else { return }
         CodexProjects.added = CodexProjects.added + panel.urls.map(\.path).filter { !CodexProjects.added.contains($0) }
     }
@@ -694,7 +736,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func perform(_ action: ShortcutAction) {
         switch action {
         case .talk: break
-        case .typeToBluey: typeToBluey()
+        case .typeToLotse: typeToLotse()
+        case .newTask: newTask()
         case .hide: toggleHidden()
         case .wake: toggleAwake()
         case .stop: stopActions()
@@ -839,9 +882,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.setHome(atTop: present)
     }
 
-    @objc private func typeToBluey() {
+    /// The task list with the cursor in its field: write it down, Hermes does the rest.
+    @objc private func newTask() { workspaceWindow.writeTask() }
+
+    @objc private func typeToLotse() {
         if settings.hidden { toggleHidden() }
-        // Without the notch (mode off or eyes off) typing goes to the chat in the Bluey window.
+        // Without the notch (mode off or eyes off) typing goes to the chat in the Lotse window.
         if settings.notchMode, notch.openForTyping() { return }
         workspaceWindow.show(tab: .chat)
     }
@@ -872,7 +918,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshIcon()
     }
 
-    /// On launch, asks for whatever he still needs (so Bluey shows up in those Settings lists),
+    /// On launch, asks for whatever he still needs (so Lotse shows up in those Settings lists),
     /// and keeps a small status file so it's easy to check what's allowed.
     private func checkPermissions() {
         guard ProcessInfo.processInfo.environment["GOOGLY_DEMO_OUT"] == nil else { return }
@@ -892,11 +938,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer.fire()
     }
 
-    /// Meetings live in Notes ▸ Meetings; the separate window is only a pop-out from there.
+    /// Meetings are a section of the Lotse window; the separate window is only a pop-out from there.
     @objc func openMeetings() {
         guard #available(macOS 15, *), meetings != nil else { return }
-        workspaceWindow.model.pendingShowMeetings = true
-        workspaceWindow.show(tab: .notes)
+        workspaceWindow.show(tab: .meetings)
     }
 
     @objc private func toggleMeetingRecording() {
@@ -919,7 +964,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func stopActions() {
-        focus.pause("Stopped with ⌃⌥S")
+        focus.pause("Gestoppt mit \(ShortcutStore.get(.stop)?.display ?? "dem Menü")")
+        codex.stopComputer()
         host.stopActions()
     }
 
@@ -938,8 +984,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func editPersonality() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "His Personality"
-        alert.informativeText = "Describe who he is and how he talks. How he looks at and points at your screen stays built in."
+        alert.messageText = "Lotses Persönlichkeit"
+        alert.informativeText = "Beschreib, wer er ist und wie er redet. Wie er auf deinen Bildschirm schaut und zeigt, bleibt fest eingebaut."
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 480, height: 220))
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
@@ -951,9 +997,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         text.textContainerInset = NSSize(width: 6, height: 6)
         scroll.documentView = text
         alert.accessoryView = scroll
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Reset to Default")
+        alert.addButton(withTitle: "Sichern")
+        alert.addButton(withTitle: "Abbrechen")
+        alert.addButton(withTitle: "Zurücksetzen")
         alert.window.initialFirstResponder = text
         switch alert.runModal() {
         case .alertFirstButtonReturn: RealtimeHost.personality = text.string
@@ -966,13 +1012,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func editKeys() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "OpenAI API Key"
-        alert.informativeText = "Saved privately on this Mac (not in the project files). The phone only ever gets short-lived keys."
+        alert.messageText = "OpenAI-Schlüssel"
+        alert.informativeText = "Bleibt privat auf diesem Mac. Das iPhone bekommt nur kurzlebige Schlüssel."
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
-        field.placeholderString = Keychain.get(.openai) == nil ? "sk-…" : "Key saved. Paste a new one to replace it."
+        field.placeholderString = Keychain.get(.openai) == nil ? "sk-…" : "Gespeichert. Zum Ersetzen neuen einfügen."
         alert.accessoryView = field
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Sichern")
+        alert.addButton(withTitle: "Abbrechen")
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -986,13 +1032,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Where he is.
         let phones = server.phoneNames
-        let where_ = phones.isEmpty ? (settings.notchMode ? "Bluey ist in der Notch" : "Wartet auf das iPhone …")
+        let where_ = phones.isEmpty ? (settings.notchMode ? "Lotse ist in der Notch" : "Wartet auf das iPhone …")
                                     : "iPhone verbunden: \(phones.joined(separator: ", "))"
-        let status = NSMenuItem(title: settings.hidden ? "Bluey ist ausgeblendet" : where_, action: nil, keyEquivalent: "")
+        let status = NSMenuItem(title: settings.hidden ? "Lotse ist ausgeblendet" : where_, action: nil, keyEquivalent: "")
         status.isEnabled = false
         menu.addItem(status)
         menu.addItem(.separator())
-        let open = NSMenuItem(title: "Bluey öffnen…", action: #selector(openWorkspace), keyEquivalent: "o")
+        let open = NSMenuItem(title: "Lotse öffnen…", action: #selector(openWorkspace), keyEquivalent: "o")
         open.keyEquivalentModifierMask = [.control, .option]
         open.target = self
         menu.addItem(open)
@@ -1017,7 +1063,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         // Talking to him.
-        menu.addItem(shortcutItem("Bluey schreiben …", #selector(typeToBluey), .typeToBluey))
+        menu.addItem(shortcutItem("Lotse schreiben …", #selector(typeToLotse), .typeToLotse))
+        menu.addItem(shortcutItem("Neue Aufgabe …", #selector(newTask), .newTask))
         let listening = phones.isEmpty ? notch.isListening : host.awake
         let wake = shortcutItem(listening ? "Zuhören beenden" : "Zuhören starten", #selector(toggleAwake), .wake)
         wake.isEnabled = !phones.isEmpty || settings.notchMode
@@ -1072,7 +1119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         // Control.
-        menu.addItem(shortcutItem(settings.hidden ? "Bluey einblenden" : "Bluey ausblenden", #selector(toggleHidden), .hide))
+        menu.addItem(shortcutItem(settings.hidden ? "Lotse einblenden" : "Lotse ausblenden", #selector(toggleHidden), .hide))
         menu.addItem(shortcutItem("Aktionen stoppen", #selector(stopActions), .stop))
         // Developer tool: only shown while ⌥ is held when the menu opens.
         if NSEvent.modifierFlags.contains(.option) {
@@ -1083,7 +1130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let prefs = NSMenuItem(title: "Einstellungen …", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
-        menu.addItem(NSMenuItem(title: "Bluey beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Lotse beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     private func avatarTestMenu() -> NSMenuItem {
@@ -1112,6 +1159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private lazy var settingsModel: SettingsModel = {
         let model = SettingsModel(focus: focus, hermes: bridge.hermes)
+        model.tasks = tasks
         model.journal = bridge.journal
         model.sendHubToPhone = { [weak self] in
             guard let self, let hub = HubSettings.phonePayload else { return "Hinterlege zuerst die Hub-Adresse." }
@@ -1129,12 +1177,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.pairPhone = { [weak self] in self?.pairPhone() }
         model.editPersonality = { [weak self] in self?.editPersonality() }
         model.allowComputerControl = { [weak self] in self?.allowComputerControl() }
-        model.computerControlChanged = { [weak self] in self?.restartIfAwake() }  // his tools change with it
+        model.computerControlChanged = { [weak self] in
+            self?.applyComputerUse()
+            self?.restartIfAwake()  // his tools change with it
+        }
         model.activityRunning = { [weak self] in self?.bridge.activityRunning ?? false }
         model.startActivityWatch = {
             NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/Applications/ActivityWatch.app"), configuration: NSWorkspace.OpenConfiguration())
         }
         model.servicesChanged = { [weak self] in
+            self?.applyComputerUse()
             self?.workspace.refreshModels()
             self?.restartIfAwake()
         }
@@ -1186,21 +1238,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-/// The little blueberry blob with eyes for the menu bar.
+/// The app's mark for the menu bar, tinted by macOS like every other icon there.
 enum MenuIcon {
     static func make() -> NSImage {
-        let image = NSImage(size: NSSize(width: 22, height: 18), flipped: true) { rect in
-            let body = NSBezierPath(ovalIn: NSRect(x: 1, y: 2, width: 20, height: 16))
-            NSGradient(colors: Palette.gradient.map { NSColor(hex: $0) })?.draw(in: body, angle: -60)
-            NSColor.white.setFill()
-            NSBezierPath(ovalIn: NSRect(x: 5, y: 6, width: 5.5, height: 5.5)).fill()
-            NSBezierPath(ovalIn: NSRect(x: 11.5, y: 6, width: 5.5, height: 5.5)).fill()
-            NSColor(hex: Palette.ink).setFill()
-            NSBezierPath(ovalIn: NSRect(x: 6.3, y: 6.8, width: 3, height: 3)).fill()
-            NSBezierPath(ovalIn: NSRect(x: 12.8, y: 6.8, width: 3, height: 3)).fill()
-            return true
-        }
-        image.isTemplate = false
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+        let image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: "Lotse")?.withSymbolConfiguration(config) ?? NSImage()
+        image.isTemplate = true
         return image
     }
 }

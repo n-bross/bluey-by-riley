@@ -142,7 +142,7 @@ enum PomodoroReminder {
         requestPermission()  // asked the first time a pomodoro runs, not at launch
         let content = UNMutableNotificationContent()
         content.title = state.phase == .focus ? "Runde geschafft!" : "Pause vorbei"
-        content.body = state.phase == .focus ? "Zeit für eine kleine Pause. Bluey ist stolz auf dich." : "Bereit für die nächste Runde?"
+        content.body = state.phase == .focus ? "Zeit für eine kleine Pause. Lotse ist stolz auf dich." : "Bereit für die nächste Runde?"
         content.sound = .default
         center.add(UNNotificationRequest(identifier: id, content: content,
                                          trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))

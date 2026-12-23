@@ -2,7 +2,7 @@ import XCTest
 import GooglyShared
 @testable import GooglyMac
 
-/// A fake Bluey Hub. These tests check Bluey's side of the contract; hub/tests checks the hub over real HTTP.
+/// A fake Lotse Hub. These tests check Lotse's side of the contract; hub/tests checks the hub over real HTTP.
 final class FakeHub: URLProtocol {
     nonisolated(unsafe) static var handler: ((URLRequest) -> (Int, Data))?
     nonisolated(unsafe) static var requests: [URLRequest] = []

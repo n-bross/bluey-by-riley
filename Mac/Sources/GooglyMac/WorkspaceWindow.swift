@@ -24,11 +24,10 @@ private final class MacWorkspacePanels: ObservableObject {
     @Published var showHermesScreen = false
 }
 
-/// The Bluey app window on the Mac: the same screens as on the iPhone, with a sidebar.
+/// The Lotse app window on the Mac: the same screens as on the iPhone, with a sidebar.
 @MainActor
 final class WorkspaceWindow: NSObject, NSWindowDelegate {
     let model: WorkspaceModel
-    let animator = FaceAnimator()
     private let backend: LocalWorkspaceBackend
     private var window: NSWindow?
     private let panels = MacWorkspacePanels()
@@ -36,9 +35,6 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
     var openSettingsWindow: (() -> Void)?
     var openPomodoroSettings: (() -> Void)?
     var phoneName: () -> String? = { nil }
-    var openWebApp: () -> Void = {}
-    var pairPhone: () -> Void = {}
-    var openMeetings: (() -> Void)? = nil
     /// For screenshots (`screencapture -l`).
     var windowNumber: Int { window?.windowNumber ?? 0 }
 
@@ -61,17 +57,22 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         store.listen(snapshot: { [weak model] in model?.receive($0) }, delta: { [weak model] in model?.receive($0) })
     }
 
-    func show(tab: WorkspaceTab? = nil) {
+    /// The task list, ready to type.
+    func writeTask() {
+        show(tab: .todos)
+        model.wantsNewTask = true
+    }
+
+    /// `inBack` keeps it behind your windows and leaves the keyboard alone (previews, tests).
+    func show(tab: WorkspaceTab? = nil, inBack: Bool = CommandLine.arguments.contains("--in-back")) {
         if let tab { UserDefaults.standard.set(tab.rawValue, forKey: "workspaceTab") }
         if window == nil {
-            let root = MacWorkspaceRoot(model: model, animator: animator, panels: panels, phoneName: phoneName, openWebApp: openWebApp, pairPhone: pairPhone, openSettingsWindow: openSettingsWindow, openPomodoroSettings: openPomodoroSettings, openMeetings: openMeetings)
+            let root = MacWorkspaceRoot(model: model, panels: panels, phoneName: phoneName, openSettingsWindow: openSettingsWindow, openPomodoroSettings: openPomodoroSettings)
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
-                                  styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-            window.title = "Bluey"
-            window.titlebarAppearsTransparent = true
-            window.appearance = NSAppearance(named: .darkAqua)
-            window.backgroundColor = NSColor(Theme.background)
+            window.title = "Lotse"
+            Self.integrateTitleBar(window)
             window.minSize = NSSize(width: 760, height: 520)
             window.contentViewController = NSHostingController(rootView: root)
             window.setFrameAutosaveName("BlueyWorkspace")
@@ -80,12 +81,25 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.delegate = self
             self.window = window
+            // Otherwise the first text field (search, a meeting's title) starts out selected.
+            DispatchQueue.main.async { window.makeFirstResponder(nil) }
         }
         // A real app while the window is open: Dock icon, ⌘Tab and a menu bar with Edit (copy/paste).
-        NSApp.setActivationPolicy(.regular)
         NSApp.mainMenu = mainMenu()
+        if inBack { window?.orderBack(nil); return }
+        NSApp.setActivationPolicy(.regular)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// The content reaches up to the window's edge and the traffic lights sit centered in its 52 pt top bar.
+    static func integrateTitleBar(_ window: NSWindow) {
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.toolbar = NSToolbar()
+        window.toolbarStyle = .unified
+        window.backgroundColor = NSColor(Theme.background)
     }
 
     private func detachHermes() {
@@ -96,10 +110,9 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false
         )
-        floating.title = "Bluey · Hermes Live"
+        floating.title = "Lotse · Hermes Live"
         floating.titleVisibility = .hidden
         floating.titlebarAppearsTransparent = true
-        floating.appearance = NSAppearance(named: .darkAqua)
         floating.backgroundColor = NSColor(Theme.panel)
         floating.minSize = NSSize(width: 320, height: 400)
         floating.isReleasedWhenClosed = false
@@ -116,7 +129,6 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
                                     floating.setFrame(placement.frame(in: screen.visibleFrame, current: floating.frame), display: true, animate: true)
                                     self?.saveHermesFrame(floating)
                                 })
-                .preferredColorScheme(.dark)
                 .tint(Theme.accentLight)
         )
         Self.restoreHermesFrame(floating, fallback: window?.screen)
@@ -216,18 +228,18 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         model.openHermesScreen?(model.selectedWorkspaceThread)
     }
 
+    @objc private func showSettings() { openSettingsWindow?() }
+
     private func mainMenu() -> NSMenu {
         let main = NSMenu()
         let appItem = NSMenuItem(); main.addItem(appItem)
         let app = NSMenu()
-        if #available(macOS 15, *) {
-            let meetings = app.addItem(withTitle: "Meetings …", action: #selector(AppDelegate.openMeetings), keyEquivalent: "")
-            meetings.target = NSApp.delegate
-            app.addItem(.separator())
-        }
-        app.addItem(withTitle: "Bluey ausblenden", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let settings = app.addItem(withTitle: "Einstellungen …", action: #selector(showSettings), keyEquivalent: ",")
+        settings.target = self
         app.addItem(.separator())
-        app.addItem(withTitle: "Bluey beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Lotse ausblenden", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Lotse beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = app
         let editItem = NSMenuItem(); main.addItem(editItem)
         let edit = NSMenu(title: "Bearbeiten")
@@ -242,7 +254,7 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         let viewItem = NSMenuItem()
         main.addItem(viewItem)
         let viewMenu = NSMenu(title: "Ansicht")
-        for (index, tab) in WorkspaceTab.allCases.enumerated() {
+        for (index, tab) in WorkspaceTab.allCases.filter({ $0 != .meetings || model.meetingsPane != nil }).enumerated() {
             let item = viewMenu.addItem(withTitle: tab.title, action: #selector(selectWorkspaceTab(_:)),
                                         keyEquivalent: String(index + 1))
             item.representedObject = tab.rawValue
@@ -263,14 +275,10 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
 
 private struct MacWorkspaceRoot: View {
     @ObservedObject var model: WorkspaceModel
-    let animator: FaceAnimator
     @ObservedObject var panels: MacWorkspacePanels
     var phoneName: () -> String?
-    var openWebApp: () -> Void
-    var pairPhone: () -> Void
     var openSettingsWindow: (() -> Void)?
     var openPomodoroSettings: (() -> Void)?
-    var openMeetings: (() -> Void)? = nil
     @AppStorage("workspaceTab") private var tabRaw = WorkspaceTab.chat.rawValue
     @State private var showSettings = false
 
@@ -278,9 +286,7 @@ private struct MacWorkspaceRoot: View {
         WorkspaceRootView(model: model,
                           tab: Binding(get: { WorkspaceTab(rawValue: tabRaw) ?? .chat }, set: { tabRaw = $0.rawValue }),
                           connectionName: phoneName().map { "iPhone: \($0)" } ?? "Dieser Mac",
-                          openMeetings: openMeetings,
-                          face: { MacFaceTab(model: model, animator: animator) },
-                          settings: { MacWorkspaceSettings(openWebApp: openWebApp, pairPhone: pairPhone) },
+                          settings: { EmptyView() },  // the Mac has its own settings window
                           showSettings: $showSettings,
                           showHermesScreen: $panels.showHermesScreen,
                           openSettingsWindow: openSettingsWindow,
@@ -289,95 +295,62 @@ private struct MacWorkspaceRoot: View {
     }
 }
 
-/// His face on the Mac, driven by the same cursor engine that drives the phone.
-private struct MacFaceTab: View {
-    @ObservedObject var model: WorkspaceModel
-    let animator: FaceAnimator
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            FaceView(animator: animator)
-            if let focus = model.currentFocus, focus.status != .ended {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(focus.task).font(.fredoka(20)).foregroundStyle(.white)
-                    Text("\(FocusSession.clock(focus.remaining)) · \(focus.detail)").font(.plexSans(13)).foregroundStyle(Theme.soft)
-                }
-                .padding(24)
-            }
-        }
-    }
-}
-
-private struct MacWorkspaceSettings: View {
-    @Environment(\.dismiss) private var dismiss
-    var openWebApp: () -> Void
-    var pairPhone: () -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                BlueyAvatar(mood: .happy).frame(width: 50, height: 45)
-                Text("Einstellungen").font(.fredoka(24)).foregroundStyle(.white)
-            }
-            Text("Der OpenAI-Schlüssel, die Persönlichkeit und alles rund ums Zeigen findest du im Bluey-Menü in der Menüleiste.")
-                .font(.plexSans(13)).foregroundStyle(Theme.soft)
-            Button("Web-App im Browser öffnen") { openWebApp(); dismiss() }
-            Button("iPhone koppeln (QR)…") { pairPhone(); dismiss() }
-            HStack { Spacer(); Button("Fertig") { dismiss() }.keyboardShortcut(.defaultAction) }
-        }
-        .padding(24)
-        .frame(width: 420)
-        .background(Theme.panel)
-    }
-}
-
-/// `GooglyMac --workspace-preview [--data <folder>]`: the window and web app on port 4787+, nothing else
-/// (no phone server, cursor or hot keys), so it can run next to the real Bluey while developing.
+/// `GooglyMac --workspace-preview [--data <folder>] [--in-back]`: the window and web app on port 4787+, nothing else
+/// (no phone server, cursor or hot keys), so it can run next to the real Lotse while developing. With `--in-back`
+/// it opens behind your windows and doesn't take the keyboard.
 @MainActor
 final class WorkspacePreview: NSObject, NSApplicationDelegate {
     private var store: WorkspaceStore!
     private var web: WebServer!
     private var window: WorkspaceWindow!
     private var meetings: AnyObject?
-    private var settings: SettingsWindowController?
+    private var settingsWindow: SettingsWindowController?
+
+    /// Settings with throwaway focus history; nothing here talks to the real Lotse.
+    private func settings(in folder: URL) -> SettingsWindowController {
+        if let settingsWindow { return settingsWindow }
+        let focus = FocusCompanion(historyFile: folder.appendingPathComponent("focus-history.json"), settings: nil)
+        let settingsModel = SettingsModel(focus: focus, hermes: HermesGateway())
+        let tools = MacToolsController()
+        tools.start()
+        settingsModel.macTools = tools
+        settingsModel.tasks = TaskRouter(store: store, settings: UserDefaults(suiteName: "lotse-preview") ?? .standard, ask: { _, _ in "" })
+        let controller = SettingsWindowController(model: settingsModel)
+        settingsWindow = controller
+        return controller
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Fonts.registerBundled()
+        Settings.shared.appearance.apply()
         let args = CommandLine.arguments
         let folder = args.firstIndex(of: "--data").flatMap { args.indices.contains($0 + 1) ? URL(fileURLWithPath: args[$0 + 1]) : nil }
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("bluey-workspace-preview")
         store = WorkspaceStore(folder: folder)
         store.start()
         web = WebServer(store: store)
-        web.publishesPort = false  // the real Bluey owns web-port
+        web.publishesPort = false  // the real Lotse owns web-port
         web.start(port: 4787)
         window = WorkspaceWindow(store: store)
         window.keepsDockIcon = true
-        window.openWebApp = { [weak self] in if let url = self?.web.url { NSWorkspace.shared.open(url) } }
         if #available(macOS 15, *) {
             // Never the real archive: loading it rewrites interrupted recordings' mac-call.json, which could end a
-            // session the real Bluey is recording. A fixture copy can be passed with BLUEY_NOTES_DIR.
+            // session the real Lotse is recording. A fixture copy can be passed with BLUEY_NOTES_DIR.
             if (ProcessInfo.processInfo.environment["BLUEY_NOTES_DIR"] ?? "").isEmpty {
                 setenv("BLUEY_NOTES_DIR", folder.appendingPathComponent("Bluey Notes", isDirectory: true).path, 1)
             }
             let meetings = MeetingWindow()
             self.meetings = meetings
-            window.model.meetingsPane = { [weak meetings] header, search in
-                meetings?.embeddedView(header: header, search: search) ?? AnyView(EmptyView())
+            meetings.workspace = window.model
+            window.model.meetingsPane = { [weak meetings] part, search in
+                meetings?.embeddedView(part, search: search) ?? AnyView(EmptyView())
             }
-            window.openMeetings = { [weak self] in
-                self?.window.model.pendingShowMeetings = true
-                self?.window.show(tab: .notes)
-            }
+            window.model.newMeeting = { [weak meetings] in meetings?.startNewTimedMeeting() }
         }
+        window.openSettingsWindow = { [weak self] in self?.settings(in: folder).show() }
         if let i = args.firstIndex(of: "--settings"), args.indices.contains(i + 1),
            let section = SettingsSection(rawValue: args[i + 1]) {
-            // Settings with throwaway focus history; nothing here talks to the real Bluey.
-            let focus = FocusCompanion(historyFile: folder.appendingPathComponent("focus-history.json"), settings: nil)
-            let settingsModel = SettingsModel(focus: focus, hermes: HermesGateway())
-            let tools = MacToolsController()
-            tools.start()
-            settingsModel.macTools = tools
-            let controller = SettingsWindowController(model: settingsModel)
-            settings = controller
+            let controller = settings(in: folder)
             controller.show(section: section)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 print("Window: \(controller.windowNumber)")
@@ -386,8 +359,22 @@ final class WorkspacePreview: NSObject, NSApplicationDelegate {
             return
         }
         let tab = args.firstIndex(of: "--tab").flatMap { args.indices.contains($0 + 1) ? WorkspaceTab(rawValue: args[$0 + 1]) : nil }
-        if args.contains("--meetings") { window.model.pendingShowMeetings = true }
-        window.show(tab: args.contains("--meetings") ? .notes : tab)
+        // `--select` opens the newest chat and note, so screenshots show content.
+        if args.contains("--select") { window.model.selectedWorkspaceThread = window.model.snapshot.visibleThreads.first?.id }
+        // `--computer "<task>"` really works in this Mac's apps (needs CuaDriver and Codex) and prints the answer.
+        if let i = args.firstIndex(of: "--computer"), args.indices.contains(i + 1) {
+            let codex = CodexController()
+            store.computer = { try await codex.runComputerTask($0, chat: $1, earlier: $2, onStep: $3) }
+            if let chat = try? store.send(ChatRequest(threadID: nil, text: args[i + 1], model: ChatModelInfo.computer.id)) {
+                window.model.selectedWorkspaceThread = chat
+                Task {
+                    let answer = await store.answer(in: chat)
+                    print("Computer: \(answer?.status.rawValue ?? "-") \(answer?.error ?? "") \(answer?.text ?? "")")
+                    fflush(stdout)
+                }
+            }
+        }
+        window.show(tab: args.contains("--meetings") ? .meetings : tab)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             print("Web app: \(self.web.url.absoluteString)")
             print("Window: \(self.window.windowNumber)")

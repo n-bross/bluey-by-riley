@@ -8,33 +8,35 @@
 
 /* Begin PBXBuildFile section */
 		032520AA18487BFA0D3F7C06 /* DMSans-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3F158EC15BABAAD257FC577B /* DMSans-Regular.ttf */; };
-		06B2E110B83E28273DBE9900 /* BlueyCallActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED44E97C41C155D739BEFC4B /* BlueyCallActivity.swift */; };
+		04A3C2E7B041E7563C051B3D /* LotseCallActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F2D545B3293D011CFCEE5B /* LotseCallActivity.swift */; };
+		0CC3AA1C7D137C36BBF7B1C5 /* LotseBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C526F935F548682B78A96E45 /* LotseBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0E02B38E4A5A909A93BA31C5 /* OFL-IBMPlex.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1249C703A2D40793CA70D00E /* OFL-IBMPlex.txt */; };
 		0F5614BE9A55A8498E40F5F1 /* IBMPlexMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1C8AB3F441CA03CDA07FAE72 /* IBMPlexMono-Medium.ttf */; };
+		1241902C42119060C2F09E9C /* LotseAppView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 997A2D05F64EB6605BFC5F9D /* LotseAppView.swift */; };
 		13A96B95548DB6038ABE2137 /* ChatTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 039AE65B82D4536454878ECE /* ChatTab.swift */; };
 		182E70D83110BDEF9F059FC6 /* HermesModelIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = 2E4AE770010F8F2FEC6BBEAA /* HermesModelIcon.png */; };
 		18AC80FBFB3FBC953051B412 /* Glass.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF9983CC6F68611E8657F5E /* Glass.swift */; };
 		1A5A63320A44D0CA52E3A40A /* HubClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382567E0278FD16B65498AEA /* HubClient.swift */; };
-		1C5AC59D8D28F3A0B368D414 /* BlueyWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AC2005C11C4DB2EE72EF109B /* BlueyWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		20118A4DD64F733973CAE75B /* PomodoroTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1933884A6E3875A9825917BC /* PomodoroTab.swift */; };
 		229BAA56B4ED395457C442E0 /* QRPairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E88A21B39D4CF71F73A5737 /* QRPairingView.swift */; };
+		2AF2FF90DF378E0916C83145 /* LotseAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C8A183E92A94C5918E5739 /* LotseAudio.swift */; };
 		2BE71ADC1B38EB1C0C7C8BD1 /* Pomodoro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AB8136F2C46D30D8774E3EC /* Pomodoro.swift */; };
-		31C85F05EF22F9FFEFCBE8B5 /* BlobShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 226F160BB3B194D1F5E50164 /* BlobShape.swift */; };
+		36FB3D682A9C7C290320A420 /* LotseCallActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F2D545B3293D011CFCEE5B /* LotseCallActivity.swift */; };
 		415A152674D5DB1F53408376 /* NotesSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B13603392444280D432F5CD7 /* NotesSync.swift */; };
 		41683F2C46DEEDBD80B0897C /* AudioAttachmentPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78FF37553FBE3DCF82B8D09 /* AudioAttachmentPlayer.swift */; };
 		484110E2A98A8E7EEB3B175E /* InkCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ECC9B7BCB496AA746FCDA0F /* InkCanvas.swift */; };
-		48C0D3B804C683C8ABD27987 /* BlueyWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = D965803A61F4541BBDCE1FED /* BlueyWidgets.swift */; };
 		4AEEC850D83F7A1245CB4706 /* DMSans-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 70DAEA7A2217022DF5D0BB22 /* DMSans-Bold.ttf */; };
+		4BD847CA8C0573F8F5F80811 /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A797CBDF624CA8835B703F1 /* Typography.swift */; };
 		4DA97F58FF640B7FB990DC00 /* HermesArtifacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA0D4CB159145BFDA98162D /* HermesArtifacts.swift */; };
+		5738B52E15665CA1D850A012 /* TaskDestination.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA8CF72BB9540D3CDF2F8DC0 /* TaskDestination.swift */; };
+		5A1E6CFE82EA32C36312BE4A /* FaceAnimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09EC63BC152E3E3BBE25AF2F /* FaceAnimator.swift */; };
 		6087379B5787BCFDD5069177 /* WorkspaceModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DEC599958FAAE72C005CF36 /* WorkspaceModel.swift */; };
 		63254595DAF92EDD1EEF4391 /* keramik-avatar.js in Resources */ = {isa = PBXBuildFile; fileRef = 1F05D570EC65415B1C06723D /* keramik-avatar.js */; };
 		6543EC80BA258D9404BA3804 /* HuionProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = B479DCF33FBDDE11375B9560 /* HuionProtocol.swift */; };
-		67934D847C9B182DB08E8763 /* BlueyAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 475EE52E8251FB9A91119BA4 /* BlueyAudio.swift */; };
 		68D8CE32E101AC9E9F9650A4 /* WorkspaceRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA033C0808E6AC5ABDF16475 /* WorkspaceRootView.swift */; };
 		68F797C6A1D3EC7A83674C2A /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A762C0174AFF849BAD1A700 /* PairingView.swift */; };
 		691C5772FA6D8BF7F4A4FA0C /* HubTodosNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7C2A75561EB16C7A231CFBB /* HubTodosNotes.swift */; };
 		6C5FF10BDE711139D00DB85A /* Fredoka.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D0EEE8F996B2F95804C1ECF8 /* Fredoka.ttf */; };
-		6C7000E336A3A00605D3291E /* BlueyCallActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED44E97C41C155D739BEFC4B /* BlueyCallActivity.swift */; };
 		6DE7ED433C5215277E24CD40 /* HubRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B9950BF26CE913FAF4B35B /* HubRootView.swift */; };
 		6E03A7EBF9AAFFE4AC87ADE4 /* GooglyLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F71F206238433A6F710528B /* GooglyLink.swift */; };
 		6F0C91F5B7E911464464DB96 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A31DC33ABF7869BDE4E0F6C /* Palette.swift */; };
@@ -42,23 +44,23 @@
 		72699C9A4B4BCFC9D61E4D1C /* NotesTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AE07E841C5927326B4207FF /* NotesTab.swift */; };
 		735A7DD1D622AC3DF06418CC /* HermesState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A2088B61E3A6DBFC2EEEEE /* HermesState.swift */; };
 		772A196648CCCC476A2E36F7 /* OFL-Fredoka.txt in Resources */ = {isa = PBXBuildFile; fileRef = 020C853B32D37028CE040148 /* OFL-Fredoka.txt */; };
+		78DFAB0C089015C468BDB4ED /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A46DD5058841EE2FB19872BB /* SampleHandler.swift */; };
 		791F713CDBC7984560E689EB /* WorkspaceChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3DBDAFA06EF8E2DBE92A488 /* WorkspaceChrome.swift */; };
 		84B0A32FACB3E28BDC245F5D /* StatsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9BA485BC5F8F12AD341A9D8 /* StatsTab.swift */; };
 		89CA80F59236155E52CDA9D9 /* VoiceTurnBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9523CAD3450502FE203C1BBD /* VoiceTurnBuffer.swift */; };
-		8DE813206A885F2B608F98A0 /* BlueyBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D9C8C709C172870488B27D41 /* BlueyBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		9133702F3BE9075FBF70C007 /* HermesClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 295C3ED9BA54A9A03DD5CF49 /* HermesClient.swift */; };
 		99BB01CF5598AF3396DEEAEA /* OFL-DMSans.txt in Resources */ = {isa = PBXBuildFile; fileRef = B823087412DE1BCABA8A1D3F /* OFL-DMSans.txt */; };
 		9C57F9AFA362287C2B93142E /* IBMPlexMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0EAD8A3C72D3899AD5CD2AA8 /* IBMPlexMono-Regular.ttf */; };
-		A3D88EE98BFEE3386A2C66DF /* BlueyAppView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1510156B478E99D7C4446DCA /* BlueyAppView.swift */; };
-		A5483D870CAC439E70591EAC /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A46DD5058841EE2FB19872BB /* SampleHandler.swift */; };
+		A9F3EE59490B4556515E815F /* LotseWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 3C31467AB20C2C20977DAB81 /* LotseWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		ADDBDCBE2C39568EE34C484A /* VoiceConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB54C41051441A6A2E30D06E /* VoiceConfig.swift */; };
 		AEC263BAA6F682C7084CF42D /* HubThreads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07BA55D21847413604146489 /* HubThreads.swift */; };
 		AF36CBC0F9F65043C0E3FBB5 /* KeramikAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0DAB077A345B8E38071C921 /* KeramikAvatar.swift */; };
 		B044534E32B5458A52510C8A /* ChunkRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48FCEA6C5E452C1B0E9BBDC1 /* ChunkRecorder.swift */; };
 		B16332FA67C1F37A75836AAC /* InkCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01BACC4EC6FEA0BBE578FF24 /* InkCanvasView.swift */; };
-		B1C9F242A535AE4816E8E12B /* BlueyAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28F945FC02B251672C3E6D50 /* BlueyAvatar.swift */; };
+		B1831C5A4296BACC6875B5A9 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A31DC33ABF7869BDE4E0F6C /* Palette.swift */; };
 		B7776B449323D43A0746B903 /* DMSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C1CDABEF6D96D636BB56B08F /* DMSans-Medium.ttf */; };
 		B7F0853D97ECC4C28D0F6986 /* FocusViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABAEED7339E96003AE49BEC7 /* FocusViews.swift */; };
+		C25154BE8F2DAC9D2D9C3010 /* TaskRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67F2AB6B5DE85CE63B5B81F9 /* TaskRoute.swift */; };
 		C2C15D41CB6913D86FA26DFB /* OpenAIModelIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = 39F39842FF49AE381766FCEB /* OpenAIModelIcon.png */; };
 		C4FF7A70DE85B02D233B97AB /* CallSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 778E6A815DD2C8595BD7653B /* CallSession.swift */; };
 		C54C1E0F76ECB8F94A9AEE70 /* FocusSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB5A3FC752388C5F4235248 /* FocusSession.swift */; };
@@ -67,6 +69,7 @@
 		CC3C2A41A35C8A24AB2718F1 /* PhoneWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FFEC475DF92FF3548110652 /* PhoneWorkspace.swift */; };
 		CD8A48CB04D56A4BEF47D6AB /* GooglyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C95CBBB828E99EC09708E98E /* GooglyApp.swift */; };
 		CFC85CABDCC2FD22EBAE4D5B /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = B82D49B8F6D86AC716AAE9A7 /* Workspace.swift */; };
+		D03C548EF7F3D39168C72085 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82BBEB1292C0AD0A9901C582 /* Theme.swift */; };
 		D4D2D129EC16C6C8504F58E6 /* HubTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F188A8DE741AC45E788BA4FE /* HubTheme.swift */; };
 		D68CE23A8F715C77350BEF54 /* PomodoroActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 060DB7B07D0BE5AC3D1B9C5B /* PomodoroActivity.swift */; };
 		DFB94B8173E3A951C6E69A19 /* CallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0F16C5628705326925EDDE0 /* CallView.swift */; };
@@ -76,28 +79,27 @@
 		F02EC3F11BA8A887387DA010 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = B2E456D7D654160153B54D08 /* LICENSE */; };
 		F171BD7BAF58935750650B4D /* FocusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5028F9B110929B5CAC427465 /* FocusClient.swift */; };
 		F5C101DF403B8B41F401C234 /* SecurePairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C5BC31DC1FF4C0765EA0688 /* SecurePairing.swift */; };
-		F75183DA58C0B021C70ACBAF /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A31DC33ABF7869BDE4E0F6C /* Palette.swift */; };
+		FA0D1AAECA8F2C1CE3CED4B9 /* LotseWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB7C8F1439ADC5FC288ED429 /* LotseWidgets.swift */; };
 		FC47A19572BFD9F2386A85D3 /* IBMPlexSans.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AB333D12D3F4C506B3E49505 /* IBMPlexSans.ttf */; };
 		FD38A1690C52670A8773E8D1 /* WorkspaceStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = C446C2D5D000945D3BCE3FBA /* WorkspaceStats.swift */; };
-		FE46C651E4616AC39842D74B /* FaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D463E27CEBE894DE0997546 /* FaceView.swift */; };
 		FF7676A8F229F874417F4451 /* SoundButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65620B4F67CBB8E8821EBAC8 /* SoundButton.swift */; };
 		FFA73A4E782A8F06313917B4 /* HermesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95479E04AAF0E5C1FB0F7A4D /* HermesView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		A022477AE4AD98334307239A /* PBXContainerItemProxy */ = {
+		9D682B1E5997C1BCC48F4006 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 93F6E023CE34973B2DEC4386 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = C5E30EF8247F39250540CE63;
-			remoteInfo = BlueyWidgets;
+			remoteGlobalIDString = 4B87F337CD60600C7EF39700;
+			remoteInfo = LotseWidgets;
 		};
-		E74AD0994F071646FAE54638 /* PBXContainerItemProxy */ = {
+		FFBEFF80EF5E0A19415F3437 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 93F6E023CE34973B2DEC4386 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 1487060C2C7C60B71C38C552;
-			remoteInfo = BlueyBroadcast;
+			remoteGlobalIDString = A37976E61091122C748538A2;
+			remoteInfo = LotseBroadcast;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -108,8 +110,8 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				1C5AC59D8D28F3A0B368D414 /* BlueyWidgets.appex in Embed Foundation Extensions */,
-				8DE813206A885F2B608F98A0 /* BlueyBroadcast.appex in Embed Foundation Extensions */,
+				A9F3EE59490B4556515E815F /* LotseWidgets.appex in Embed Foundation Extensions */,
+				0CC3AA1C7D137C36BBF7B1C5 /* LotseBroadcast.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -122,24 +124,21 @@
 		039AE65B82D4536454878ECE /* ChatTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTab.swift; sourceTree = "<group>"; };
 		060DB7B07D0BE5AC3D1B9C5B /* PomodoroActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PomodoroActivity.swift; sourceTree = "<group>"; };
 		07BA55D21847413604146489 /* HubThreads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubThreads.swift; sourceTree = "<group>"; };
+		09EC63BC152E3E3BBE25AF2F /* FaceAnimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceAnimator.swift; sourceTree = "<group>"; };
 		0DEC599958FAAE72C005CF36 /* WorkspaceModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceModel.swift; sourceTree = "<group>"; };
 		0EAD8A3C72D3899AD5CD2AA8 /* IBMPlexMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "IBMPlexMono-Regular.ttf"; sourceTree = "<group>"; };
 		1249C703A2D40793CA70D00E /* OFL-IBMPlex.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-IBMPlex.txt"; sourceTree = "<group>"; };
-		1510156B478E99D7C4446DCA /* BlueyAppView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueyAppView.swift; sourceTree = "<group>"; };
 		1933884A6E3875A9825917BC /* PomodoroTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PomodoroTab.swift; sourceTree = "<group>"; };
 		1C8AB3F441CA03CDA07FAE72 /* IBMPlexMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "IBMPlexMono-Medium.ttf"; sourceTree = "<group>"; };
-		1D463E27CEBE894DE0997546 /* FaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceView.swift; sourceTree = "<group>"; };
 		1F05D570EC65415B1C06723D /* keramik-avatar.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "keramik-avatar.js"; sourceTree = "<group>"; };
-		226F160BB3B194D1F5E50164 /* BlobShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlobShape.swift; sourceTree = "<group>"; };
-		28F945FC02B251672C3E6D50 /* BlueyAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueyAvatar.swift; sourceTree = "<group>"; };
 		295C3ED9BA54A9A03DD5CF49 /* HermesClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesClient.swift; sourceTree = "<group>"; };
 		2AE07E841C5927326B4207FF /* NotesTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesTab.swift; sourceTree = "<group>"; };
 		2E4AE770010F8F2FEC6BBEAA /* HermesModelIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = HermesModelIcon.png; sourceTree = "<group>"; };
 		382567E0278FD16B65498AEA /* HubClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubClient.swift; sourceTree = "<group>"; };
 		39F39842FF49AE381766FCEB /* OpenAIModelIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = OpenAIModelIcon.png; sourceTree = "<group>"; };
+		3C31467AB20C2C20977DAB81 /* LotseWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = LotseWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		3F158EC15BABAAD257FC577B /* DMSans-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "DMSans-Regular.ttf"; sourceTree = "<group>"; };
 		415B17799B82FDC9CB80DCCB /* TodosTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodosTab.swift; sourceTree = "<group>"; };
-		475EE52E8251FB9A91119BA4 /* BlueyAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueyAudio.swift; sourceTree = "<group>"; };
 		48FCEA6C5E452C1B0E9BBDC1 /* ChunkRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChunkRecorder.swift; sourceTree = "<group>"; };
 		4A31DC33ABF7869BDE4E0F6C /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
 		4ECC9B7BCB496AA746FCDA0F /* InkCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkCanvas.swift; sourceTree = "<group>"; };
@@ -149,25 +148,30 @@
 		5A3BEDFC39151D3055B604B2 /* LiveVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveVoice.swift; sourceTree = "<group>"; };
 		5AB8136F2C46D30D8774E3EC /* Pomodoro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pomodoro.swift; sourceTree = "<group>"; };
 		65620B4F67CBB8E8821EBAC8 /* SoundButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundButton.swift; sourceTree = "<group>"; };
+		67F2AB6B5DE85CE63B5B81F9 /* TaskRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRoute.swift; sourceTree = "<group>"; };
 		693FD492D9A77112303F60A1 /* three.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = three.min.js; sourceTree = "<group>"; };
 		6C5BC31DC1FF4C0765EA0688 /* SecurePairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurePairing.swift; sourceTree = "<group>"; };
 		70DAEA7A2217022DF5D0BB22 /* DMSans-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "DMSans-Bold.ttf"; sourceTree = "<group>"; };
+		70F2D545B3293D011CFCEE5B /* LotseCallActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LotseCallActivity.swift; sourceTree = "<group>"; };
 		778E6A815DD2C8595BD7653B /* CallSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallSession.swift; sourceTree = "<group>"; };
 		79D7C3C12936DB167CA356AC /* keramik-3d.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "keramik-3d.js"; sourceTree = "<group>"; };
 		7A762C0174AFF849BAD1A700 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
 		7B5A0B10AF96C1855C4407E6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		82BBEB1292C0AD0A9901C582 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		83073BF3A1F734ADC97138DF /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
 		8E88A21B39D4CF71F73A5737 /* QRPairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRPairingView.swift; sourceTree = "<group>"; };
 		8FFEC475DF92FF3548110652 /* PhoneWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneWorkspace.swift; sourceTree = "<group>"; };
 		9523CAD3450502FE203C1BBD /* VoiceTurnBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceTurnBuffer.swift; sourceTree = "<group>"; };
 		95479E04AAF0E5C1FB0F7A4D /* HermesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesView.swift; sourceTree = "<group>"; };
+		997A2D05F64EB6605BFC5F9D /* LotseAppView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LotseAppView.swift; sourceTree = "<group>"; };
+		9A797CBDF624CA8835B703F1 /* Typography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Typography.swift; sourceTree = "<group>"; };
 		A0DAB077A345B8E38071C921 /* KeramikAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeramikAvatar.swift; sourceTree = "<group>"; };
+		A0DFD85B0366F4983A71863E /* LotseBroadcast.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LotseBroadcast.entitlements; sourceTree = "<group>"; };
 		A0F16C5628705326925EDDE0 /* CallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallView.swift; sourceTree = "<group>"; };
 		A46DD5058841EE2FB19872BB /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
 		AB333D12D3F4C506B3E49505 /* IBMPlexSans.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = IBMPlexSans.ttf; sourceTree = "<group>"; };
 		AB54C41051441A6A2E30D06E /* VoiceConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceConfig.swift; sourceTree = "<group>"; };
 		ABAEED7339E96003AE49BEC7 /* FocusViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusViews.swift; sourceTree = "<group>"; };
-		AC2005C11C4DB2EE72EF109B /* BlueyWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = BlueyWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B13603392444280D432F5CD7 /* NotesSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesSync.swift; sourceTree = "<group>"; };
 		B2E456D7D654160153B54D08 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		B44C98F6A89143BA9C926480 /* MacLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLink.swift; sourceTree = "<group>"; };
@@ -178,17 +182,17 @@
 		BA033C0808E6AC5ABDF16475 /* WorkspaceRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceRootView.swift; sourceTree = "<group>"; };
 		BDF9983CC6F68611E8657F5E /* Glass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glass.swift; sourceTree = "<group>"; };
 		C1CDABEF6D96D636BB56B08F /* DMSans-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "DMSans-Medium.ttf"; sourceTree = "<group>"; };
+		C2C8A183E92A94C5918E5739 /* LotseAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LotseAudio.swift; sourceTree = "<group>"; };
 		C446C2D5D000945D3BCE3FBA /* WorkspaceStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceStats.swift; sourceTree = "<group>"; };
-		C5C492440ABBC32B6A22D163 /* BlueyBroadcast.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = BlueyBroadcast.entitlements; sourceTree = "<group>"; };
+		C526F935F548682B78A96E45 /* LotseBroadcast.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = LotseBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C78FF37553FBE3DCF82B8D09 /* AudioAttachmentPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioAttachmentPlayer.swift; sourceTree = "<group>"; };
 		C95CBBB828E99EC09708E98E /* GooglyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GooglyApp.swift; sourceTree = "<group>"; };
 		D0EEE8F996B2F95804C1ECF8 /* Fredoka.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fredoka.ttf; sourceTree = "<group>"; };
 		D5B9950BF26CE913FAF4B35B /* HubRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubRootView.swift; sourceTree = "<group>"; };
-		D965803A61F4541BBDCE1FED /* BlueyWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueyWidgets.swift; sourceTree = "<group>"; };
-		D9C8C709C172870488B27D41 /* BlueyBroadcast.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = BlueyBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DB7C8F1439ADC5FC288ED429 /* LotseWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LotseWidgets.swift; sourceTree = "<group>"; };
 		DC7C65AB8589C0FC56D54226 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E884B5117C895A0439FDFE12 /* GooglyEyes.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GooglyEyes.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		ED44E97C41C155D739BEFC4B /* BlueyCallActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueyCallActivity.swift; sourceTree = "<group>"; };
+		EA8CF72BB9540D3CDF2F8DC0 /* TaskDestination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDestination.swift; sourceTree = "<group>"; };
 		EDA0D4CB159145BFDA98162D /* HermesArtifacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesArtifacts.swift; sourceTree = "<group>"; };
 		F188A8DE741AC45E788BA4FE /* HubTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubTheme.swift; sourceTree = "<group>"; };
 		F3DBDAFA06EF8E2DBE92A488 /* WorkspaceChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceChrome.swift; sourceTree = "<group>"; };
@@ -217,8 +221,8 @@
 		367D45300066EA25831FCDD6 /* Broadcast */ = {
 			isa = PBXGroup;
 			children = (
-				C5C492440ABBC32B6A22D163 /* BlueyBroadcast.entitlements */,
 				7B5A0B10AF96C1855C4407E6 /* Info.plist */,
+				A0DFD85B0366F4983A71863E /* LotseBroadcast.entitlements */,
 				A46DD5058841EE2FB19872BB /* SampleHandler.swift */,
 			);
 			name = Broadcast;
@@ -228,7 +232,7 @@
 		4E4A2865153293B7FF109C8E /* Common */ = {
 			isa = PBXGroup;
 			children = (
-				ED44E97C41C155D739BEFC4B /* BlueyCallActivity.swift */,
+				70F2D545B3293D011CFCEE5B /* LotseCallActivity.swift */,
 			);
 			name = Common;
 			path = iOS/Common;
@@ -254,8 +258,8 @@
 		5240C3EEF03B756DCF9ABD26 /* Widgets */ = {
 			isa = PBXGroup;
 			children = (
-				D965803A61F4541BBDCE1FED /* BlueyWidgets.swift */,
 				DC7C65AB8589C0FC56D54226 /* Info.plist */,
+				DB7C8F1439ADC5FC288ED429 /* LotseWidgets.swift */,
 			);
 			name = Widgets;
 			path = iOS/Widgets;
@@ -264,9 +268,9 @@
 		554494C1002555E490E37EB6 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				D9C8C709C172870488B27D41 /* BlueyBroadcast.appex */,
-				AC2005C11C4DB2EE72EF109B /* BlueyWidgets.appex */,
 				E884B5117C895A0439FDFE12 /* GooglyEyes.app */,
+				C526F935F548682B78A96E45 /* LotseBroadcast.appex */,
+				3C31467AB20C2C20977DAB81 /* LotseWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -296,7 +300,6 @@
 		8F41397BC1AEAB53CDE84BB3 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
-				1510156B478E99D7C4446DCA /* BlueyAppView.swift */,
 				778E6A815DD2C8595BD7653B /* CallSession.swift */,
 				A0F16C5628705326925EDDE0 /* CallView.swift */,
 				5028F9B110929B5CAC427465 /* FocusClient.swift */,
@@ -304,6 +307,7 @@
 				C95CBBB828E99EC09708E98E /* GooglyApp.swift */,
 				295C3ED9BA54A9A03DD5CF49 /* HermesClient.swift */,
 				95479E04AAF0E5C1FB0F7A4D /* HermesView.swift */,
+				997A2D05F64EB6605BFC5F9D /* LotseAppView.swift */,
 				B44C98F6A89143BA9C926480 /* MacLink.swift */,
 				B13603392444280D432F5CD7 /* NotesSync.swift */,
 				7A762C0174AFF849BAD1A700 /* PairingView.swift */,
@@ -322,16 +326,17 @@
 			isa = PBXGroup;
 			children = (
 				C78FF37553FBE3DCF82B8D09 /* AudioAttachmentPlayer.swift */,
-				226F160BB3B194D1F5E50164 /* BlobShape.swift */,
-				28F945FC02B251672C3E6D50 /* BlueyAvatar.swift */,
 				039AE65B82D4536454878ECE /* ChatTab.swift */,
-				1D463E27CEBE894DE0997546 /* FaceView.swift */,
+				09EC63BC152E3E3BBE25AF2F /* FaceAnimator.swift */,
 				BDF9983CC6F68611E8657F5E /* Glass.swift */,
 				01BACC4EC6FEA0BBE578FF24 /* InkCanvasView.swift */,
 				2AE07E841C5927326B4207FF /* NotesTab.swift */,
 				1933884A6E3875A9825917BC /* PomodoroTab.swift */,
 				B9BA485BC5F8F12AD341A9D8 /* StatsTab.swift */,
+				EA8CF72BB9540D3CDF2F8DC0 /* TaskDestination.swift */,
+				82BBEB1292C0AD0A9901C582 /* Theme.swift */,
 				415B17799B82FDC9CB80DCCB /* TodosTab.swift */,
+				9A797CBDF624CA8835B703F1 /* Typography.swift */,
 				F3DBDAFA06EF8E2DBE92A488 /* WorkspaceChrome.swift */,
 				0DEC599958FAAE72C005CF36 /* WorkspaceModel.swift */,
 				BA033C0808E6AC5ABDF16475 /* WorkspaceRootView.swift */,
@@ -360,7 +365,6 @@
 		E8E2F33C9E110392983FDDDF /* Shared */ = {
 			isa = PBXGroup;
 			children = (
-				475EE52E8251FB9A91119BA4 /* BlueyAudio.swift */,
 				48FCEA6C5E452C1B0E9BBDC1 /* ChunkRecorder.swift */,
 				FFB5A3FC752388C5F4235248 /* FocusSession.swift */,
 				4F71F206238433A6F710528B /* GooglyLink.swift */,
@@ -370,9 +374,11 @@
 				4ECC9B7BCB496AA746FCDA0F /* InkCanvas.swift */,
 				A0DAB077A345B8E38071C921 /* KeramikAvatar.swift */,
 				5A3BEDFC39151D3055B604B2 /* LiveVoice.swift */,
+				C2C8A183E92A94C5918E5739 /* LotseAudio.swift */,
 				4A31DC33ABF7869BDE4E0F6C /* Palette.swift */,
 				5AB8136F2C46D30D8774E3EC /* Pomodoro.swift */,
 				6C5BC31DC1FF4C0765EA0688 /* SecurePairing.swift */,
+				67F2AB6B5DE85CE63B5B81F9 /* TaskRoute.swift */,
 				AB54C41051441A6A2E30D06E /* VoiceConfig.swift */,
 				9523CAD3450502FE203C1BBD /* VoiceTurnBuffer.swift */,
 				B82D49B8F6D86AC716AAE9A7 /* Workspace.swift */,
@@ -395,21 +401,38 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		1487060C2C7C60B71C38C552 /* BlueyBroadcast */ = {
+		4B87F337CD60600C7EF39700 /* LotseWidgets */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 42B6BFA9719F8D7D4C478DA0 /* Build configuration list for PBXNativeTarget "BlueyBroadcast" */;
+			buildConfigurationList = 2A50823DC342DEC0C4E48C67 /* Build configuration list for PBXNativeTarget "LotseWidgets" */;
 			buildPhases = (
-				44B254AEFCB1EF88C7A6EB5F /* Sources */,
+				C91334A00DE3025506DD9BD6 /* Sources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
-			name = BlueyBroadcast;
+			name = LotseWidgets;
 			packageProductDependencies = (
 			);
-			productName = BlueyBroadcast;
-			productReference = D9C8C709C172870488B27D41 /* BlueyBroadcast.appex */;
+			productName = LotseWidgets;
+			productReference = 3C31467AB20C2C20977DAB81 /* LotseWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A37976E61091122C748538A2 /* LotseBroadcast */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 389219CDB941DEAEF25A74D2 /* Build configuration list for PBXNativeTarget "LotseBroadcast" */;
+			buildPhases = (
+				AB083AE9532CD3C84C486D3C /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LotseBroadcast;
+			packageProductDependencies = (
+			);
+			productName = LotseBroadcast;
+			productReference = C526F935F548682B78A96E45 /* LotseBroadcast.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 		B9CA7ABB7F3F613763C3DF65 /* GooglyEyes */ = {
@@ -423,8 +446,8 @@
 			buildRules = (
 			);
 			dependencies = (
-				3D5C4D10F2DF6BB1725BF3C5 /* PBXTargetDependency */,
-				7DF1D2E4F883B8A1C4FDE9F9 /* PBXTargetDependency */,
+				09D5F3252F6BE6E9714DFF1C /* PBXTargetDependency */,
+				A3D26E3C6BF411A1DCC3410D /* PBXTargetDependency */,
 			);
 			name = GooglyEyes;
 			packageProductDependencies = (
@@ -432,23 +455,6 @@
 			productName = GooglyEyes;
 			productReference = E884B5117C895A0439FDFE12 /* GooglyEyes.app */;
 			productType = "com.apple.product-type.application";
-		};
-		C5E30EF8247F39250540CE63 /* BlueyWidgets */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 4A0C1136C41022BD31C6B9ED /* Build configuration list for PBXNativeTarget "BlueyWidgets" */;
-			buildPhases = (
-				425D7772DAE2E79C10DF908E /* Sources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = BlueyWidgets;
-			packageProductDependencies = (
-			);
-			productName = BlueyWidgets;
-			productReference = AC2005C11C4DB2EE72EF109B /* BlueyWidgets.appex */;
-			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -459,15 +465,15 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					1487060C2C7C60B71C38C552 = {
+					4B87F337CD60600C7EF39700 = {
+						DevelopmentTeam = NF73NSV867;
+						ProvisioningStyle = Automatic;
+					};
+					A37976E61091122C748538A2 = {
 						DevelopmentTeam = NF73NSV867;
 						ProvisioningStyle = Automatic;
 					};
 					B9CA7ABB7F3F613763C3DF65 = {
-						DevelopmentTeam = NF73NSV867;
-						ProvisioningStyle = Automatic;
-					};
-					C5E30EF8247F39250540CE63 = {
 						DevelopmentTeam = NF73NSV867;
 						ProvisioningStyle = Automatic;
 					};
@@ -488,8 +494,8 @@
 			projectRoot = "";
 			targets = (
 				B9CA7ABB7F3F613763C3DF65 /* GooglyEyes */,
-				C5E30EF8247F39250540CE63 /* BlueyWidgets */,
-				1487060C2C7C60B71C38C552 /* BlueyBroadcast */,
+				4B87F337CD60600C7EF39700 /* LotseWidgets */,
+				A37976E61091122C748538A2 /* LotseBroadcast */,
 			);
 		};
 /* End PBXProject section */
@@ -521,39 +527,16 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		425D7772DAE2E79C10DF908E /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				06B2E110B83E28273DBE9900 /* BlueyCallActivity.swift in Sources */,
-				48C0D3B804C683C8ABD27987 /* BlueyWidgets.swift in Sources */,
-				F75183DA58C0B021C70ACBAF /* Palette.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		44B254AEFCB1EF88C7A6EB5F /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A5483D870CAC439E70591EAC /* SampleHandler.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		6D0334CD98432B827CD4EE68 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				41683F2C46DEEDBD80B0897C /* AudioAttachmentPlayer.swift in Sources */,
-				31C85F05EF22F9FFEFCBE8B5 /* BlobShape.swift in Sources */,
-				A3D88EE98BFEE3386A2C66DF /* BlueyAppView.swift in Sources */,
-				67934D847C9B182DB08E8763 /* BlueyAudio.swift in Sources */,
-				B1C9F242A535AE4816E8E12B /* BlueyAvatar.swift in Sources */,
-				6C7000E336A3A00605D3291E /* BlueyCallActivity.swift in Sources */,
 				C4FF7A70DE85B02D233B97AB /* CallSession.swift in Sources */,
 				DFB94B8173E3A951C6E69A19 /* CallView.swift in Sources */,
 				13A96B95548DB6038ABE2137 /* ChatTab.swift in Sources */,
 				B044534E32B5458A52510C8A /* ChunkRecorder.swift in Sources */,
-				FE46C651E4616AC39842D74B /* FaceView.swift in Sources */,
+				5A1E6CFE82EA32C36312BE4A /* FaceAnimator.swift in Sources */,
 				F171BD7BAF58935750650B4D /* FocusClient.swift in Sources */,
 				C54C1E0F76ECB8F94A9AEE70 /* FocusSession.swift in Sources */,
 				B7F0853D97ECC4C28D0F6986 /* FocusViews.swift in Sources */,
@@ -574,6 +557,9 @@
 				B16332FA67C1F37A75836AAC /* InkCanvasView.swift in Sources */,
 				AF36CBC0F9F65043C0E3FBB5 /* KeramikAvatar.swift in Sources */,
 				E455D039FC051E69CF6A9D6F /* LiveVoice.swift in Sources */,
+				1241902C42119060C2F09E9C /* LotseAppView.swift in Sources */,
+				2AF2FF90DF378E0916C83145 /* LotseAudio.swift in Sources */,
+				36FB3D682A9C7C290320A420 /* LotseCallActivity.swift in Sources */,
 				C763037B3F88C28F89EB61F0 /* MacLink.swift in Sources */,
 				415A152674D5DB1F53408376 /* NotesSync.swift in Sources */,
 				72699C9A4B4BCFC9D61E4D1C /* NotesTab.swift in Sources */,
@@ -588,7 +574,11 @@
 				6FBD9F2B49D3FD5A78CC4EF1 /* SessionStore.swift in Sources */,
 				FF7676A8F229F874417F4451 /* SoundButton.swift in Sources */,
 				84B0A32FACB3E28BDC245F5D /* StatsTab.swift in Sources */,
+				5738B52E15665CA1D850A012 /* TaskDestination.swift in Sources */,
+				C25154BE8F2DAC9D2D9C3010 /* TaskRoute.swift in Sources */,
+				D03C548EF7F3D39168C72085 /* Theme.swift in Sources */,
 				C8E4E0637074586EBBA1B3DC /* TodosTab.swift in Sources */,
+				4BD847CA8C0573F8F5F80811 /* Typography.swift in Sources */,
 				ADDBDCBE2C39568EE34C484A /* VoiceConfig.swift in Sources */,
 				89CA80F59236155E52CDA9D9 /* VoiceTurnBuffer.swift in Sources */,
 				CFC85CABDCC2FD22EBAE4D5B /* Workspace.swift in Sources */,
@@ -599,18 +589,36 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AB083AE9532CD3C84C486D3C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				78DFAB0C089015C468BDB4ED /* SampleHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C91334A00DE3025506DD9BD6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				04A3C2E7B041E7563C051B3D /* LotseCallActivity.swift in Sources */,
+				FA0D1AAECA8F2C1CE3CED4B9 /* LotseWidgets.swift in Sources */,
+				B1831C5A4296BACC6875B5A9 /* Palette.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		3D5C4D10F2DF6BB1725BF3C5 /* PBXTargetDependency */ = {
+		09D5F3252F6BE6E9714DFF1C /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = C5E30EF8247F39250540CE63 /* BlueyWidgets */;
-			targetProxy = A022477AE4AD98334307239A /* PBXContainerItemProxy */;
+			target = 4B87F337CD60600C7EF39700 /* LotseWidgets */;
+			targetProxy = 9D682B1E5997C1BCC48F4006 /* PBXContainerItemProxy */;
 		};
-		7DF1D2E4F883B8A1C4FDE9F9 /* PBXTargetDependency */ = {
+		A3D26E3C6BF411A1DCC3410D /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 1487060C2C7C60B71C38C552 /* BlueyBroadcast */;
-			targetProxy = E74AD0994F071646FAE54638 /* PBXContainerItemProxy */;
+			target = A37976E61091122C748538A2 /* LotseBroadcast */;
+			targetProxy = FFBEFF80EF5E0A19415F3437 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -683,24 +691,25 @@
 			};
 			name = Debug;
 		};
-		1E73C52D58E3FF2E268A7CF8 /* Release */ = {
+		1ECFD5F5282792B40787C1EE /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = iOS/Broadcast/LotseBroadcast.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = iOS/Widgets/Info.plist;
+				INFOPLIST_FILE = iOS/Broadcast/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(BLUEY_BUNDLE_PREFIX).phone.widgets";
-				PRODUCT_NAME = BlueyWidgets;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BLUEY_BUNDLE_PREFIX).phone.broadcast";
+				PRODUCT_NAME = LotseBroadcast;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
-			name = Release;
+			name = Debug;
 		};
 		532029C97673CE981E44E6A6 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -763,10 +772,10 @@
 			};
 			name = Release;
 		};
-		57AE6BD31DA35846AA47A4A0 /* Debug */ = {
+		82B716684A8A07C2AEDD1F62 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = iOS/Broadcast/BlueyBroadcast.entitlements;
+				CODE_SIGN_ENTITLEMENTS = iOS/Broadcast/LotseBroadcast.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iOS/Broadcast/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -776,14 +785,14 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BLUEY_BUNDLE_PREFIX).phone.broadcast";
-				PRODUCT_NAME = BlueyBroadcast;
+				PRODUCT_NAME = LotseBroadcast;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
-			name = Debug;
+			name = Release;
 		};
-		C84EF328BA433C05866C4352 /* Debug */ = {
+		97486107B28C1D5C26A20918 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
@@ -795,18 +804,37 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BLUEY_BUNDLE_PREFIX).phone.widgets";
-				PRODUCT_NAME = BlueyWidgets;
+				PRODUCT_NAME = LotseWidgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
+		D1633C4F28E216F790CB3161 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = iOS/Widgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BLUEY_BUNDLE_PREFIX).phone.widgets";
+				PRODUCT_NAME = LotseWidgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		D7EAB4FA030750C45EFADE99 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = iOS/Bluey.entitlements;
+				CODE_SIGN_ENTITLEMENTS = iOS/Lotse.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iOS/Info.plist;
@@ -815,7 +843,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BLUEY_BUNDLE_PREFIX).phone";
-				PRODUCT_NAME = Bluey;
+				PRODUCT_NAME = Lotse;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -825,7 +853,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = iOS/Bluey.entitlements;
+				CODE_SIGN_ENTITLEMENTS = iOS/Lotse.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iOS/Info.plist;
@@ -834,28 +862,8 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BLUEY_BUNDLE_PREFIX).phone";
-				PRODUCT_NAME = Bluey;
+				PRODUCT_NAME = Lotse;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Release;
-		};
-		FE3B597492FDCD78D245FBF7 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = iOS/Broadcast/BlueyBroadcast.entitlements;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = iOS/Broadcast/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(BLUEY_BUNDLE_PREFIX).phone.broadcast";
-				PRODUCT_NAME = BlueyBroadcast;
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
@@ -863,20 +871,20 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		42B6BFA9719F8D7D4C478DA0 /* Build configuration list for PBXNativeTarget "BlueyBroadcast" */ = {
+		2A50823DC342DEC0C4E48C67 /* Build configuration list for PBXNativeTarget "LotseWidgets" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				57AE6BD31DA35846AA47A4A0 /* Debug */,
-				FE3B597492FDCD78D245FBF7 /* Release */,
+				97486107B28C1D5C26A20918 /* Debug */,
+				D1633C4F28E216F790CB3161 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		4A0C1136C41022BD31C6B9ED /* Build configuration list for PBXNativeTarget "BlueyWidgets" */ = {
+		389219CDB941DEAEF25A74D2 /* Build configuration list for PBXNativeTarget "LotseBroadcast" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				C84EF328BA433C05866C4352 /* Debug */,
-				1E73C52D58E3FF2E268A7CF8 /* Release */,
+				1ECFD5F5282792B40787C1EE /* Debug */,
+				82B716684A8A07C2AEDD1F62 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
