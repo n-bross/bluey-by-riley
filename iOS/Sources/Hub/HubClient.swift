@@ -41,11 +41,14 @@ struct HermesSession: Identifiable, Equatable {
     var lastActive: Date
     var messageCount: Int
     var pinned: Bool
+    /// The bot it is with; nil for Hermes itself.
+    var bot: String?
 
-    init?(_ json: [String: Any]) {
+    init?(_ json: [String: Any], bot: String? = nil) {
         guard let id = json["id"] as? String else { return nil }
         if json["hidden"] as? Bool == true || json["is_internal_child"] as? Bool == true { return nil }
         self.id = id
+        self.bot = bot
         let title = (json["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let preview = (json["preview"] as? String ?? "").replacingOccurrences(of: "\n", with: " ")
         self.title = title.isEmpty ? (preview.isEmpty ? "Neuer Chat" : String(preview.prefix(60))) : title
@@ -153,6 +156,9 @@ final class HubClient: ObservableObject {
     @Published private(set) var online = false
     @Published private(set) var problem: String?
     @Published var sessions: [HermesSession] = []
+    @Published private(set) var bots: [HermesBot] = []
+    private var botSessions: [HermesSession] = []
+    private var botRound = 0
     @Published private(set) var pendingSessions: [String: HermesSession] = [:]
     @Published private(set) var draftSessions: [String: HermesSession] = [:]
     @Published var notes: [HubNote] = []
@@ -278,9 +284,9 @@ final class HubClient: ObservableObject {
 
     // MARK: Hermes threads
 
-    func conversation(for sessionID: String, fresh: Bool) -> HubThreadConversation {
+    func conversation(for sessionID: String, bot: String? = nil, fresh: Bool) -> HubThreadConversation {
         if let conversation = conversations[sessionID] { return conversation }
-        let conversation = HubThreadConversation(hub: self, sessionID: sessionID, fresh: fresh)
+        let conversation = HubThreadConversation(hub: self, sessionID: sessionID, bot: bot, fresh: fresh)
         conversations[sessionID] = conversation
         return conversation
     }
@@ -294,7 +300,7 @@ final class HubClient: ObservableObject {
                 "id": id,
                 "preview": text,
                 "last_active": Date().timeIntervalSince1970
-            ])
+            ], bot: conversation.bot)
         } else {
             draftSessions[id] = nil
         }
@@ -313,7 +319,7 @@ final class HubClient: ObservableObject {
             "source": "api_server",
             "preview": text,
             "last_active": Date().timeIntervalSince1970
-        ]) else { return }
+        ], bot: conversation.bot) else { return }
         pendingSessions[id] = row
     }
 
@@ -326,22 +332,42 @@ final class HubClient: ObservableObject {
     func refreshSessions() async {
         guard let json = try? await call("hermes/api/sessions", body: nil) as? [String: Any],
               let data = json["data"] as? [[String: Any]] else { return }
-        sessions = data.compactMap(HermesSession.init).sorted { $0.lastActive > $1.lastActive }
+        // Bots change rarely: look every eighth time, about once a minute.
+        if botRound % 8 == 0 { await refreshBots() }
+        botRound += 1
+        sessions = (data.compactMap { HermesSession($0) } + botSessions).sorted { $0.lastActive > $1.lastActive }
     }
 
-    func messages(of sessionID: String) async throws -> [HermesMessage] {
+    /// Hermes' bots and their chats. An older hub doesn't know them.
+    private func refreshBots() async {
+        guard let json = try? await call("bots") as? [String: Any], let data = try? JSONSerialization.data(withJSONObject: json),
+              let found = try? HermesBot.list(from: data) else { return }
+        if bots != found { bots = found }
+        var all: [HermesSession] = []
+        for bot in found {
+            let list = (try? await call("hermes/" + HermesBot.path("api/sessions?limit=20", bot: bot.id)) as? [String: Any])?["data"] as? [[String: Any]]
+            // Only what you wrote there from one of the apps; bots also keep notes of their own work.
+            all += (list ?? []).compactMap { HermesSession($0, bot: bot.id) }.filter(\.writable)
+        }
+        botSessions = all
+    }
+
+    /// The bot's chats are read again with the next refresh.
+    func botAnswered() { botRound = 0 }
+
+    func messages(of sessionID: String, bot: String? = nil) async throws -> [HermesMessage] {
         let encoded = sessionID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionID
-        guard let json = try await call("hermes/api/sessions/\(encoded)/messages?limit=200&order=latest") as? [String: Any],
+        guard let json = try await call("hermes/" + HermesBot.path("api/sessions/\(encoded)/messages?limit=200&order=latest", bot: bot)) as? [String: Any],
               let data = json["data"] as? [[String: Any]] else { return [] }
         return data.compactMap(HermesMessage.init).sorted { $0.date < $1.date }
     }
 
-    func modelCatalog() async throws -> HermesModelCatalog {
-        try decode(HermesModelCatalog.self, try await call("hermes/api/model/options?include_unconfigured=false"))
+    func modelCatalog(bot: String? = nil) async throws -> HermesModelCatalog {
+        try decode(HermesModelCatalog.self, try await call("hermes/" + HermesBot.path("api/model/options?include_unconfigured=false", bot: bot)))
     }
 
     /// Starts a Hermes run in a thread. Returns the run id.
-    func send(_ text: String, session sessionID: String, options: HermesChatOptions = HermesChatOptions()) async throws -> String {
+    func send(_ text: String, session sessionID: String, bot: String? = nil, options: HermesChatOptions = HermesChatOptions()) async throws -> String {
         let instructions = """
         The user is writing from the Keramik app on their iPhone (a chat like T3 Code's, with their notes and todos). \
         Answer in Markdown, concise. Their notes and todos live in Keramik Hub: use the `bluey-hub` command \
@@ -352,17 +378,17 @@ final class HubClient: ObservableObject {
         body["input"] = text
         body["session_id"] = sessionID
         body["instructions"] = instructions
-        guard let json = try await call("hermes/v1/runs", method: "POST", body: body) as? [String: Any],
+        guard let json = try await call("hermes/" + HermesBot.path("v1/runs", bot: bot), method: "POST", body: body) as? [String: Any],
               let id = json["run_id"] as? String else { throw HubError.refused(0, "no run id") }
         return id
     }
 
     /// Live events of a run (`message.delta`, `tool.started`, `run.completed`, …) as dictionaries.
-    func events(of runID: String) -> AsyncThrowingStream<[String: Any], Error> {
+    func events(of runID: String, bot: String? = nil) -> AsyncThrowingStream<[String: Any], Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    var r = try request("hermes/v1/runs/\(runID)/events")
+                    var r = try request("hermes/" + HermesBot.path("v1/runs/\(runID)/events", bot: bot))
                     r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     r.timeoutInterval = 900
                     let (bytes, _) = try await session.bytes(for: r)
@@ -383,20 +409,20 @@ final class HubClient: ObservableObject {
     }
 
     /// The run's waiting approvals/questions (same shape as the Mac's).
-    func pending(of runID: String) async -> [HermesPrompt] {
-        guard let json = try? await call("hermes/v1/runs/\(runID)") as? [String: Any] else { return [] }
+    func pending(of runID: String, bot: String? = nil) async -> [HermesPrompt] {
+        guard let json = try? await call("hermes/" + HermesBot.path("v1/runs/\(runID)", bot: bot)) as? [String: Any] else { return [] }
         return ((json["pending_controls"] as? [[String: Any]]) ?? []).compactMap(HermesPrompt.init(control:))
     }
 
-    func respond(runID: String, prompt: HermesPrompt, choice: String) async throws {
+    func respond(runID: String, bot: String? = nil, prompt: HermesPrompt, choice: String) async throws {
         var body: [String: Any] = ["request_id": prompt.id]
         if prompt.generation > 0 { body["execution_generation"] = prompt.generation }
         body[prompt.kind == .approval ? "choice" : "answer"] = choice
-        _ = try await call("hermes/v1/runs/\(runID)/\(prompt.kind == .approval ? "approval" : "clarify")", method: "POST", body: body)
+        _ = try await call("hermes/" + HermesBot.path("v1/runs/\(runID)/\(prompt.kind == .approval ? "approval" : "clarify")", bot: bot), method: "POST", body: body)
     }
 
-    func stop(runID: String) async {
-        _ = try? await call("hermes/v1/runs/\(runID)/stop", method: "POST", body: [:])
+    func stop(runID: String, bot: String? = nil) async {
+        _ = try? await call("hermes/" + HermesBot.path("v1/runs/\(runID)/stop", bot: bot), method: "POST", body: [:])
     }
 
     func newSessionID() -> String { "app-" + UUID().uuidString.prefix(8).lowercased() }

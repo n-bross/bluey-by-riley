@@ -43,6 +43,37 @@ final class TaskRouteTests: XCTestCase {
         XCTAssertEqual(back.sorting?.lesson, "Gelernt")
         let bare = try JSONDecoder().decode(TaskRoute.self, from: Data(#"{"place":"hermes"}"#.utf8))
         XCTAssertEqual(bare.state, .proposed)
+        XCTAssertNil(bare.bot)
+    }
+
+    func testBots() throws {
+        let hub = Data(##"{"bots": [{"id": "t3-coder", "name": "T3-Coder", "about": "", "avatar": "iVBORw=="}, {"id": "b", "name": "B", "about": "Baut.", "avatar": null}]}"##.utf8)
+        let bots = try HermesBot.list(from: hub)
+        XCTAssertEqual(bots, [HermesBot(id: "t3-coder", name: "T3-Coder", avatar: Data([0x89, 0x50, 0x4E, 0x47])), HermesBot(id: "b", name: "B", about: "Baut.")])
+        XCTAssertNil(bots[0].about, "nothing to say is nothing to show")
+        XCTAssertEqual(HermesBot.id(in: bots[0].model), "t3-coder")
+        XCTAssertEqual(["hermes", "hermes:b", "hermes:", "gpt-5", "computer"].map(HermesBot.isHermes), [true, true, false, false, false])
+        XCTAssertEqual(HermesBot.path("v1/runs", bot: "t3-coder"), "p/t3-coder/v1/runs")
+        XCTAssertEqual(HermesBot.path("v1/runs", bot: nil), "v1/runs")
+        XCTAssertEqual(HermesBot.path("v1/runs", bot: "../x"), "p/%2E%2E%2Fx/v1/runs")
+
+        var mac = WorkspaceSnapshot(), phone = WorkspaceSnapshot()
+        mac.bots = bots
+        phone = try WorkspaceCoding.decoder.decode(WorkspaceSnapshot.self, from: WorkspaceCoding.encoder.encode(mac))
+        XCTAssertEqual(phone.bots, bots)
+        phone.merge(WorkspaceSnapshot())
+        XCTAssertEqual(phone.bots, bots, "an update without bots keeps them")
+        mac.bots = []
+        phone.merge(mac)
+        XCTAssertEqual(phone.bots, [])
+
+        var route = TaskRoute(place: .hermes, bot: .init(id: "b", name: "B"))
+        XCTAssertEqual(route.label, "B")
+        XCTAssertTrue(route.canStart)
+        XCTAssertEqual(try JSONDecoder().decode(TaskRoute.self, from: JSONEncoder().encode(route)), route)
+        route = route.changed(to: .hermes)
+        XCTAssertEqual(route.label, "Hermes")
+        XCTAssertTrue(route.isCorrected)
     }
 
     func testAMessageBecomesATask() {

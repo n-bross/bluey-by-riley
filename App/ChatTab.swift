@@ -142,7 +142,7 @@ struct ChatTab: View {
                     LazyVStack(spacing: 0) {
                         ForEach(threads) { thread in
                             Button { selected = thread.id; composingNew = false } label: {
-                                ThreadRow(thread: thread, modelName: model.modelName(thread.model), selected: selected == thread.id)
+                                ThreadRow(thread: thread, modelName: model.modelName(thread.model), bots: model.bots, selected: selected == thread.id)
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -168,13 +168,17 @@ struct ChatTab: View {
 private struct ThreadRow: View {
     var thread: ChatThread
     var modelName: String
+    var bots: [HermesBot]
     var selected = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
-                AppMark(size: 30, busy: thread.isStreaming)
-                    .padding(.top, 2)
+                Group {
+                    if HermesBot.id(in: thread.model) == nil { AppMark(size: 30, busy: thread.isStreaming) }
+                    else { ChatPartnerIcon(model: thread.model, bots: bots, size: 34).frame(width: 30) }
+                }
+                .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(thread.title)
                         .font(.system(size: 18, weight: .medium))
@@ -182,7 +186,7 @@ private struct ThreadRow: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     HStack(spacing: 6) {
-                        if thread.model == "hermes" { HermesModelIcon(size: 14) }
+                        if HermesBot.isHermes(thread.model) { HermesModelIcon(size: 14) }
                         else { Image(systemName: "cpu").font(.system(size: 12)) }
                         Text(thread.hermesOptions?.model ?? modelName)
                         if thread.webSearch { Image(systemName: "globe").font(.system(size: 12)) }
@@ -245,6 +249,21 @@ struct ConversationView: View {
     }
     private var currentModel: String { composerDraft.model ?? thread?.model ?? model.defaultModel }
 
+    private var withHermes: Bool { HermesBot.isHermes(currentModel) }
+    private var bot: HermesBot? { HermesBot.id(in: currentModel).map { id in model.bots.first { $0.id == id } ?? HermesBot(id: id, name: id) } }
+    /// Your usual partner, Hermes and its bots, for a new chat.
+    private var partners: [(model: String, name: String)] {
+        guard !model.bots.isEmpty else { return [] }
+        var ids = [model.defaultModel]
+        if !withoutHermes, !ids.contains("hermes") { ids.append("hermes") }
+        return (ids + model.bots.map(\.model)).map { ($0, model.modelName($0)) }
+    }
+    private var withoutHermes: Bool { !model.models.contains { $0.id == "hermes" } }
+    private func choosePartner(_ id: String) {
+        model.chatDrafts[threadID, default: .init()].model = id
+        model.chatDrafts[threadID]?.hermesOptions = nil
+    }
+
     private var hermesOptions: HermesChatOptions { composerDraft.hermesOptions ?? thread?.hermesOptions ?? HermesChatOptions() }
     private var webSearch: Bool { composerDraft.webSearch ?? thread?.webSearch ?? false }
     /// Working in the Mac's apps: a switch in the composer, not a model.
@@ -255,19 +274,18 @@ struct ConversationView: View {
     }
     private var placeholder: String {
         if onMac { return "Was soll ich am Mac erledigen?" }
-        return currentModel == "hermes" ? "Nachricht an Hermes …" : "Frag Keramik etwas oder gib eine Aufgabe …"
+        return withHermes ? "Nachricht an \(bot?.name ?? "Hermes") …" : "Frag Keramik etwas oder gib eine Aufgabe …"
     }
     private var currentModelLabel: String {
-        if currentModel == "hermes" { return hermesOptions.model ?? "Hermes" }
+        if withHermes { return hermesOptions.model ?? bot?.name ?? "Hermes" }
         return model.modelName(currentModel)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             #if os(macOS)
-            WorkspacePaneHeader(section: currentModel == "hermes" ? "Hermes" : "Keramik", title: thread?.title ?? "Neuer Chat", leading: {
-                if currentModel == "hermes" { HermesModelIcon(size: 16) }
-                else { AppMark(size: 17) }
+            WorkspacePaneHeader(section: withHermes ? bot?.name ?? "Hermes" : "Keramik", title: thread?.title ?? "Neuer Chat", leading: {
+                ChatPartnerIcon(model: currentModel, bots: model.bots, size: bot == nil ? 17 : 22)
             }, actions: { layoutControls })
             #endif
             messages
@@ -345,6 +363,18 @@ struct ConversationView: View {
                             }
                             MessageBubble(model: model, message: message).id(message.id)
                         }
+                    } else if !onMac, model.connected, !partners.isEmpty {
+                        VStack(spacing: 22) {
+                            VStack(spacing: 10) {
+                                Text("Mit wem willst du reden?").font(.heading(22)).foregroundStyle(Theme.text)
+                                Text(bot.map { $0.about ?? "Ein eigener Bot aus deinem Hermes." } ?? "Frag was, oder gib eine Aufgabe ab.")
+                                    .font(.ui(14)).foregroundStyle(Theme.soft).multilineTextAlignment(.center)
+                                    .lineLimit(3, reservesSpace: true)
+                                    .frame(maxWidth: 460, alignment: .top)
+                            }
+                            ChatPartnerPicker(partners: partners, bots: model.bots, selected: currentModel, choose: choosePartner)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 360)
                     } else {
                         WorkspaceEmptyState(title: onMac ? "Was soll ich am Mac erledigen?" : "Worüber wollen wir reden?",
                                         subtitle: onMac ? "Ich arbeite im Hintergrund in deinen Apps. Maus und Fenster bleiben bei dir."
@@ -424,7 +454,7 @@ struct ConversationView: View {
                 .help("Fotos oder Dateien anhängen")
                 .accessibilityLabel("Anhang hinzufügen") }
 
-                if currentModel != "hermes", !onMac {
+                if !withHermes, !onMac {
                     switchButton("Web", symbol: "globe", on: webSearch, help: webSearch ? "Websuche ist an" : "Im Web suchen") {
                         model.chatDrafts[threadID, default: .init()].webSearch = !webSearch
                     }
@@ -440,9 +470,9 @@ struct ConversationView: View {
 
                 if !onMac { Button { showModelPicker = true } label: {
                     HStack(spacing: 6) {
-                        ProviderModelIcon(hermes: currentModel == "hermes", size: 15)
+                        if let bot { BotAvatar(bot: bot, size: 20) } else { ProviderModelIcon(hermes: withHermes, size: 15) }
                         Text(currentModelLabel).fontWeight(.medium).lineLimit(1)
-                        if currentModel == "hermes", let thinking = hermesOptions.thinking {
+                        if withHermes, let thinking = hermesOptions.thinking {
                             Text(thinking.title).foregroundStyle(Theme.soft).lineLimit(1)
                         }
                     }
@@ -567,7 +597,7 @@ struct ConversationView: View {
                 model.setModel(id, for: thread)
             }),
             options: Binding(get: { hermesOptions }, set: { model.chatDrafts[threadID, default: .init()].hermesOptions = $0 }),
-            loadHermesModels: model.loadHermesModels
+            loadHermesModels: model.loadHermesModels.map { load in { [bot = bot?.id] in try await load(bot) } }
         )
     }
 
@@ -587,7 +617,7 @@ struct ConversationView: View {
         let files = composerDraft.attachments
         let selectedModel = currentModel
         let searchingWeb = webSearch
-        let options = selectedModel == "hermes" ? hermesOptions : nil
+        let options = withHermes ? hermesOptions : nil
         model.chatDrafts[target, default: .init()].sending = true
         model.chatDrafts[target, default: .init()].error = nil
         Task {
@@ -935,6 +965,8 @@ struct ChatModelPicker: View {
     @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
 
+    /// Hermes, or the bot this chat is with: another model doesn't change who answers.
+    private var partner: String { HermesBot.isHermes(activeModel) ? activeModel : "hermes" }
     private var canChooseHermes: Bool { loadHermesModels != nil }
     private var supportsThinking: Bool {
         guard let model = options.model ?? catalog?.model,
@@ -996,7 +1028,7 @@ struct ChatModelPicker: View {
         #else
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         #endif
-        .onAppear { showHermes = canChooseHermes && (activeModel == "hermes" || blueyModels.isEmpty) }
+        .onAppear { showHermes = canChooseHermes && (HermesBot.isHermes(activeModel) || blueyModels.isEmpty) }
         .task(id: showHermes) {
             if showHermes && catalog == nil { await loadCatalog() }
         }
@@ -1035,7 +1067,7 @@ struct ChatModelPicker: View {
                     .pickerStyle(.menu)
                 }
                 .frame(minHeight: 44)
-                .onChange(of: options.thinking) { _, _ in activeModel = "hermes" }
+                .onChange(of: options.thinking) { _, _ in activeModel = partner }
             }
             #endif
         }
@@ -1071,19 +1103,19 @@ struct ChatModelPicker: View {
     private func thinkingRow(_ title: String, value: HermesChatOptions.Thinking?) -> some View {
         row(title, selected: options.thinking == value) {
             options.thinking = value
-            activeModel = "hermes"
+            activeModel = partner
         }
     }
     #endif
 
     @ViewBuilder private var hermesModels: some View {
         if search.isEmpty {
-            let name = catalog?.model.map { "Hermes-Standard · \($0)" } ?? "Hermes-Standard"
-            row(name, selected: activeModel == "hermes" && options.model == nil, brand: true) {
+            let usual = HermesBot.id(in: activeModel) == nil ? "Hermes-Standard" : "Standard des Bots"
+            row(catalog?.model.map { "\(usual) · \($0)" } ?? usual, selected: activeModel == partner && options.model == nil, brand: true) {
                 let effort = options.thinking
                 options = HermesChatOptions(thinking: effort)
                 if !supportsThinking { options.thinking = nil }
-                activeModel = "hermes"
+                activeModel = partner
             }
         }
         if loading { ProgressView().padding(8) }
@@ -1096,11 +1128,11 @@ struct ChatModelPicker: View {
             if !matches.isEmpty {
                 Text(provider.name).font(.caption).foregroundStyle(.secondary).padding(.top, 8)
                 ForEach(matches, id: \.self) { id in
-                    row(id, selected: activeModel == "hermes" && options.provider == provider.slug && options.model == id,
+                    row(id, selected: activeModel == partner && options.provider == provider.slug && options.model == id,
                         brand: provider.slug.hasPrefix("openai") ? false : nil) {
                         let thinking = provider.capabilities?[id]?.reasoning == true ? options.thinking : nil
                         options = HermesChatOptions(provider: provider.slug, model: id, thinking: thinking)
-                        activeModel = "hermes"
+                        activeModel = partner
                     }
                 }
             }

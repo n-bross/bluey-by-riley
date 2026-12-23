@@ -15,6 +15,7 @@ struct ThreadsHomeView: View {
         let title: String
         let writable: Bool
         let fresh: Bool
+        var bot: String?
     }
 
     private var shown: [HermesSession] {
@@ -50,8 +51,8 @@ struct ThreadsHomeView: View {
                     List {
                         ForEach(shown) { s in
                             let draft = hub.draftSessions[s.id] != nil && hub.pendingSessions[s.id] == nil
-                            Button { open = ChatTarget(id: s.id, title: s.title, writable: s.writable, fresh: draft) } label: {
-                                ThreadRow(session: s, running: hub.pendingSessions[s.id] != nil, draft: draft)
+                            Button { open = ChatTarget(id: s.id, title: s.title, writable: s.writable, fresh: draft, bot: s.bot) } label: {
+                                ThreadRow(session: s, bot: s.bot.map { id in hub.bots.first { $0.id == id } ?? HermesBot(id: id, name: id) }, running: hub.pendingSessions[s.id] != nil, draft: draft)
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -85,7 +86,7 @@ struct ThreadsHomeView: View {
                 .padding(20)
             }
             .navigationDestination(item: $open) { target in
-                ThreadDetailView(hub: hub, conversation: hub.conversation(for: target.id, fresh: target.fresh), title: target.title, writable: target.writable,
+                ThreadDetailView(hub: hub, conversation: hub.conversation(for: target.id, bot: target.bot, fresh: target.fresh), title: target.title, writable: target.writable,
                                  fresh: target.fresh, openBrowser: openBrowser)
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -107,22 +108,27 @@ struct ThreadsHomeView: View {
 
 private struct ThreadRow: View {
     let session: HermesSession
+    let bot: HermesBot?
     let running: Bool
     let draft: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(T3.iconMuted)
-                .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(T3.subtle))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(T3.border, lineWidth: 1))
+            if let bot {
+                BotAvatar(bot: bot, size: 32).frame(width: 28, height: 28)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(T3.iconMuted)
+                    .frame(width: 28, height: 28)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(T3.subtle))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(T3.border, lineWidth: 1))
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(session.title).t3Text(.base, .medium).lineLimit(1)
                     Spacer(minLength: 8)
                     if running {
-                        ProgressView().controlSize(.mini).accessibilityLabel("Hermes arbeitet")
+                        ProgressView().controlSize(.mini).accessibilityLabel("\(bot?.name ?? "Hermes") arbeitet")
                     } else {
                         Text(T3Time.short(session.lastActive)).t3Text(.xs, color: T3.foregroundTertiary)
                     }
@@ -144,7 +150,7 @@ private struct ThreadRow: View {
         }
     }
 
-    private var sourceLabel: String { session.source == "api_server" ? "Hermes" : session.source.capitalized }
+    private var sourceLabel: String { session.source == "api_server" ? bot?.name ?? "Hermes" : session.source.capitalized }
 }
 
 // MARK: - Thread
@@ -172,9 +178,14 @@ struct ThreadDetailView: View {
                         if conversation.loading && !fresh { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
                         if fresh && conversation.messages.isEmpty && conversation.runID == nil {
                             VStack(spacing: 8) {
-                                MiniKeramikBadge().scaleEffect(1.4).padding(.bottom, 8)
-                                Text("Wobei kann Hermes dir helfen?").t3Text(.lg, .medium)
-                                Text("Nachrichten, Browser, Kalender, Notizen und Aufgaben.").t3Text(.sm, color: T3.foregroundSecondary)
+                                if hub.bots.isEmpty { MiniKeramikBadge().scaleEffect(1.4).padding(.bottom, 8) }
+                                Text(hub.bots.isEmpty ? "Wobei kann Hermes dir helfen?" : "Mit wem willst du reden?").t3Text(.lg, .medium)
+                                Text(bot.map { $0.about ?? "Ein eigener Bot aus deinem Hermes." } ?? "Nachrichten, Browser, Kalender, Notizen und Aufgaben.")
+                                    .t3Text(.sm, color: T3.foregroundSecondary).multilineTextAlignment(.center).lineLimit(3, reservesSpace: true)
+                                if !hub.bots.isEmpty {
+                                    ChatPartnerPicker(partners: [("hermes", "Hermes")] + hub.bots.map { ($0.model, $0.name) }, bots: hub.bots,
+                                                      selected: bot?.model ?? "hermes") { conversation.choose(bot: HermesBot.id(in: $0)) }
+                                }
                             }
                             .frame(maxWidth: .infinity).padding(.top, 80)
                         }
@@ -201,8 +212,8 @@ struct ThreadDetailView: View {
             if writable {
                 Button { showModels = true } label: {
                     HStack(spacing: 6) {
-                        HermesModelIcon(size: 17)
-                        Text(conversation.options.model ?? "Hermes").t3Text(.sm, .medium).lineLimit(1)
+                        if let bot { BotAvatar(bot: bot, size: 22) } else { HermesModelIcon(size: 17) }
+                        Text(conversation.options.model ?? bot?.name ?? "Hermes").t3Text(.sm, .medium).lineLimit(1)
                         if let thinking = conversation.options.thinking {
                             Text(thinking.title).t3Text(.xs, color: T3.foregroundSecondary)
                         }
@@ -217,11 +228,11 @@ struct ThreadDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .sheet(isPresented: $showModels) {
-                    ChatModelPicker(activeModel: .constant("hermes"), options: $conversation.options,
-                                    loadHermesModels: { try await hub.modelCatalog() })
+                    ChatModelPicker(activeModel: .constant(bot?.model ?? "hermes"), options: $conversation.options,
+                                    loadHermesModels: { [bot = conversation.bot] in try await hub.modelCatalog(bot: bot) })
                         .presentationDetents([.large])
                 }
-                T3Composer(text: $conversation.draft, running: conversation.runID != nil || conversation.submitting,
+                T3Composer(partner: bot?.name ?? "Hermes", text: $conversation.draft, running: conversation.runID != nil || conversation.submitting,
                            send: conversation.send, stop: conversation.stop)
             } else {
                 Text("Dieser Chat gehört zu einer anderen App (\(title)) und ist hier schreibgeschützt.")
@@ -260,6 +271,8 @@ struct ThreadDetailView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(T3.separator).frame(height: 1) }
     }
 
+    private var bot: HermesBot? { conversation.bot.map { id in hub.bots.first { $0.id == id } ?? HermesBot(id: id, name: id) } }
+
     private func approvalCard(_ prompt: HermesPrompt) -> some View {
         WorkspaceHermesPromptCard(prompt: prompt) { choice in
             try await conversation.respond(to: prompt, choice: choice)
@@ -272,6 +285,8 @@ struct ThreadDetailView: View {
 final class HubThreadConversation: ObservableObject {
     private weak var hub: HubClient?
     let sessionID: String
+    /// Who answers; nil for Hermes itself. Can change until the first message.
+    @Published private(set) var bot: String?
     private(set) var isLocalDraft: Bool
     @Published var draft = "" { didSet { hub?.updateDraft(self) } }
     @Published var options = HermesChatOptions() { didSet { hub?.updateDraft(self) } }
@@ -285,17 +300,24 @@ final class HubThreadConversation: ObservableObject {
     @Published private(set) var liveTool: HermesLiveTool?
     @Published private(set) var submitting = false
 
-    init(hub: HubClient, sessionID: String, fresh: Bool) {
+    init(hub: HubClient, sessionID: String, bot: String? = nil, fresh: Bool) {
         self.hub = hub
+        self.bot = bot
         self.sessionID = sessionID
         self.isLocalDraft = fresh
+    }
+
+    func choose(bot: String?) {
+        guard isLocalDraft, !submitting, runID == nil, self.bot != bot else { return }
+        self.bot = bot
+        options = HermesChatOptions()
     }
 
     func load(fresh: Bool) async {
         defer { loading = false }
         guard !isLocalDraft, !fresh, !submitting, let hub else { return }
         do {
-            let saved = try await hub.messages(of: sessionID)
+            let saved = try await hub.messages(of: sessionID, bot: bot)
             if !submitting, !Task.isCancelled { messages = saved }
         } catch {
             if !submitting, !Task.isCancelled { self.error = error.localizedDescription }
@@ -319,12 +341,12 @@ final class HubThreadConversation: ObservableObject {
                 hub.clearPending(self)
             }
             do {
-                let id = try await hub.send(text, session: sessionID, options: selection)
+                let id = try await hub.send(text, session: sessionID, bot: bot, options: selection)
                 runID = id
                 isLocalDraft = false
                 hub.updateDraft(self)
                 streaming = ""
-                for try await event in hub.events(of: id) { handle(event, run: id) }
+                for try await event in hub.events(of: id, bot: bot) { handle(event, run: id) }
             } catch {
                 self.error = error.localizedDescription
                 if runID == nil {
@@ -353,7 +375,7 @@ final class HubThreadConversation: ObservableObject {
         case "approval.request", "clarify.request":
             guard let hub else { return }
             Task {
-                let pending = await hub.pending(of: run)
+                let pending = await hub.pending(of: run, bot: bot)
                 if runID == run { prompts = pending }
             }
         case "run.failed":
@@ -369,20 +391,21 @@ final class HubThreadConversation: ObservableObject {
         activity = nil
         prompts = []
         // Reload the stored thread so tool steps and the final answer show exactly as saved.
-        if let saved = try? await hub.messages(of: sessionID), !saved.isEmpty { messages = saved }
+        if let saved = try? await hub.messages(of: sessionID, bot: bot), !saved.isEmpty { messages = saved }
         else if !streaming.isEmpty { messages.append(HermesMessage(id: "done-\(UUID())", role: .assistant, text: streaming)) }
         streaming = ""
+        if bot != nil { hub.botAnswered() }
         await hub.refreshSessions()
     }
 
     func stop() {
         guard let runID, let hub else { return }
-        Task { await hub.stop(runID: runID) }
+        Task { await hub.stop(runID: runID, bot: bot) }
     }
 
     func respond(to prompt: HermesPrompt, choice: String) async throws {
         guard let runID, let hub else { throw HubError.refused(0, "Der Hermes-Lauf ist beendet.") }
-        try await hub.respond(runID: runID, prompt: prompt, choice: choice)
+        try await hub.respond(runID: runID, bot: bot, prompt: prompt, choice: choice)
         if self.runID == runID {
             prompts.removeAll { $0.id == prompt.id && $0.generation == prompt.generation }
         }
@@ -683,6 +706,7 @@ struct HubMarkdownText: View {
 
 /// T3's composer: a rounded panel with the text field and a round send / stop button.
 struct T3Composer: View {
+    var partner = "Hermes"
     @Binding var text: String
     let running: Bool
     let send: () -> Void
@@ -692,7 +716,7 @@ struct T3Composer: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("Hermes fragen …", text: $text, axis: .vertical)
+                TextField("\(partner) fragen …", text: $text, axis: .vertical)
                     .lineLimit(1...6)
                     .accessibilityLabel("Nachricht")
                     .font(T3.font(.base))

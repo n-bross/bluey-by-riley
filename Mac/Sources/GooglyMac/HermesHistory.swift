@@ -10,8 +10,9 @@ final class HermesHistory {
 
     private let store: WorkspaceStore
     private let settings: UserDefaults
-    var session: (String) async -> Session?
-    var change: (String, [String: Any]) async -> Bool
+    /// Asks Hermes, or the bot the chat is with (nil: Hermes itself).
+    var session: (_ id: String, _ bot: String?) async -> Session?
+    var change: (_ id: String, _ bot: String?, _ fields: [String: Any]) async -> Bool
     private var listener: UUID?
     private var seen: [UUID: String] = [:]
     private var work: [UUID: Task<Void, Never>] = [:]
@@ -24,7 +25,7 @@ final class HermesHistory {
     static func sessionID(_ thread: UUID) -> String { "bluey-mac-" + thread.uuidString.lowercased() }
 
     init(store: WorkspaceStore, settings: UserDefaults = .standard,
-         session: @escaping (String) async -> Session?, change: @escaping (String, [String: Any]) async -> Bool) {
+         session: @escaping (String, String?) async -> Session?, change: @escaping (String, String?, [String: Any]) async -> Bool) {
         self.store = store; self.settings = settings; self.session = session; self.change = change
     }
 
@@ -40,7 +41,7 @@ final class HermesHistory {
         }
     }
 
-    private var chats: [ChatThread] { store.snapshot.visibleThreads.filter { $0.model == "hermes" && !$0.isStreaming } }
+    private var chats: [ChatThread] { store.snapshot.visibleThreads.filter { HermesBot.isHermes($0.model) && !$0.isStreaming } }
     private static func mark(_ thread: ChatThread) -> String { thread.title + "\n" + (thread.messages.last?.id.uuidString ?? "") }
 
     /// A new answer or a new name.
@@ -63,10 +64,11 @@ final class HermesHistory {
 
     func sync(_ id: UUID) async {
         let key = Self.sessionID(id)
-        guard let theirs = await session(key), let thread = chats.first(where: { $0.id == id }) else { return }
+        guard let bot = chats.first(where: { $0.id == id }).map({ HermesBot.id(in: $0.model) }), let theirs = await session(key, bot),
+              let thread = chats.first(where: { $0.id == id }) else { return }
         // Once is enough: what you unpin or archive in Hermes later stays that way.
         var kept = settings.stringArray(forKey: Self.keptKey) ?? []
-        if !kept.contains(id.uuidString), await change(key, theirs.archived ? ["archived": false, "pinned": true] : ["pinned": true]) {
+        if !kept.contains(id.uuidString), await change(key, bot, theirs.archived ? ["archived": false, "pinned": true] : ["pinned": true]) {
             kept.append(id.uuidString)
             settings.set(kept, forKey: Self.keptKey)
         }
@@ -78,7 +80,7 @@ final class HermesHistory {
             store.rename(id, to: title)
         case .push(let title):
             // Hermes wants every name only once.
-            if await !change(key, ["title": title]) { _ = await change(key, ["title": title + " · " + id.uuidString.prefix(4).lowercased()]) }
+            if await !change(key, bot, ["title": title]) { _ = await change(key, bot, ["title": title + " · " + id.uuidString.prefix(4).lowercased()]) }
             agreed[id.uuidString] = title
         case .none:
             return

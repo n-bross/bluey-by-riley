@@ -14,6 +14,10 @@ It is also your chats with Hermes, notes, meetings with transcript, a pomodoro t
 
 Your chats show up in Hermes' own history under the same name. How it works: `docs/task-sorting.md`.
 
+### Hermes' bots
+
+If your Hermes has bots (its named profiles), they are in Keramik too, on Mac, iPhone and in the browser. A new chat asks who you want to talk to: Hermes or one of the bots, with their picture and description. The chat stays with that bot and is kept in the bot's own history. Tasks can go to a bot as well: Hermes suggests one when its description fits, or you pick it from the task's place. New bots show up by themselves within a few minutes; nothing to set up in the app.
+
 ## Start focusing
 
 1. Run Keramik on your Mac and iPhone on the same local network.
@@ -75,6 +79,7 @@ The phone app has a second side in T3 Code's mobile design (dark/light palette, 
 It talks to **Keramik Hub** (`hub/bluey_hub.py`), a small service next to Hermes on an always-on machine:
 
 - stores notes (`~/bluey-hub/notes/*.md`) and todos (`todos.json`), and passes chats through to Hermes' API server (Hermes' key never leaves that machine);
+- lists Hermes' bots (`GET /bots`: name, picture and description from `~/.hermes/profiles/<bot>/`) and passes chats on to them at `/hermes/p/<bot>/…`. A bot only answers to its own API key, so the hub adds a random `API_SERVER_KEY` to the bot's `.env` the first time it is needed. The names come from `profile.yaml`, which needs PyYAML in the hub's Python environment;
 - runs on `127.0.0.1` behind `tailscale serve`, so it's reachable only in your tailnet, and your Tailscale login is the authentication (`tailnet_logins` in `~/bluey-hub/config.json`; a bearer key works too);
 - the `bluey-hub` command and the `bluey-hub` Hermes skill (`hub/SKILL.md`) let Hermes read and change the same notes and todos, so "add a todo…", "what's on my list?" or "note this down" work in any chat.
 

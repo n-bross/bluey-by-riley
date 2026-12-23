@@ -134,11 +134,14 @@ final class WorkspaceModel: ObservableObject {
     /// "GPT-5" instead of the raw id "gpt-5".
     func modelName(_ id: String) -> String {
         if id == "hermes" { return "Hermes" }
+        if let bot = HermesBot.id(in: id) { return bots.first { $0.id == bot }?.name ?? bot }
         if let name = models.first(where: { $0.id == id })?.name, name != id { return name }
         guard id.lowercased().hasPrefix("gpt-") else { return id }
         return "GPT-" + id.dropFirst(4).replacingOccurrences(of: "-", with: " ")
     }
-    var loadHermesModels: (() async throws -> HermesModelCatalog)?
+    var bots: [HermesBot] { snapshot.bots ?? [] }
+    /// The models Hermes or one of its bots can use.
+    var loadHermesModels: ((_ bot: String?) async throws -> HermesModelCatalog)?
     /// The phone advances finished pomodoro phases itself so it works offline; the Mac store does it there.
     var advancesPomodoro = false
     private var timer: Timer?
@@ -227,13 +230,14 @@ final class WorkspaceModel: ObservableObject {
     }
 
     /// You decide who does it. The Mac tells Hermes, which learns from it.
-    func route(_ todo: TodoItem, to place: TaskRoute.Place, project: TaskProject? = nil) {
+    func route(_ todo: TodoItem, to place: TaskRoute.Place, project: TaskProject? = nil, bot: HermesBot? = nil) {
         var todo = todo
+        let bot = bot.map { TaskRoute.Bot(id: $0.id, name: $0.name) }
         if let route = todo.route {
-            guard route.place != place || route.project != project else { return }
-            todo.route = route.changed(to: place, project: project)
+            guard route.place != place || route.project != project || route.bot?.id != bot?.id else { return }
+            todo.route = route.changed(to: place, project: project, bot: bot)
         } else {
-            todo.route = TaskRoute(place: place, project: project)
+            todo.route = TaskRoute(place: place, project: project, bot: bot)
         }
         update(todo)
     }
@@ -319,7 +323,7 @@ final class WorkspaceModel: ObservableObject {
         let selected = thread(selectedWorkspaceThread)
         let waiting = Set(hermesApprovals.map(\.threadID))
         let active = snapshot.visibleThreads.filter {
-            $0.model == "hermes" && ($0.isStreaming || waiting.contains($0.id))
+            HermesBot.isHermes($0.model) && ($0.isStreaming || waiting.contains($0.id))
         }
         return active.first(where: { $0.id == selectedWorkspaceThread })
             ?? active.first(where: { screenTool(for: $0) != nil })
@@ -367,7 +371,7 @@ final class WorkspaceModel: ObservableObject {
     }
 
     func setModel(_ model: String, for thread: ChatThread?) {
-        backend?.setDefaultModel(model)
+        if HermesBot.id(in: model) == nil { backend?.setDefaultModel(model) }  // new chats start with your usual partner
         guard var thread, thread.model != model, !thread.isStreaming else { return }
         thread.model = model
         thread.updatedAt = Date()

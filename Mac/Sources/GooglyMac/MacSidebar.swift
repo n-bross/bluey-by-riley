@@ -225,8 +225,8 @@ struct MacSidebar: View {
         } content: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    if thread.model == "hermes" { HermesModelIcon(size: 14) }
-                    else { AppMark(size: 14) }
+                    ChatPartnerIcon(model: thread.model, bots: model.bots, size: HermesBot.id(in: thread.model) == nil ? 14 : 18)
+                        .frame(width: 14, height: 14)
                     Text(thread.hermesOptions?.model ?? model.modelName(thread.model)).lineLimit(1)
                     Spacer(minLength: 4)
                     if thread.isStreaming {

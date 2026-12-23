@@ -128,6 +128,11 @@ h1.title { font-family: system-ui, sans-serif; font-weight: 600; font-size: 20px
 .send { width: 36px; height: 36px; border-radius: 11px; border: 0; background: var(--blue2); display: inline-flex; align-items: center; justify-content: center; color: #fff; }
 .send:disabled { opacity: .4; }
 .send.stop { background: #E5484D; }
+.partners { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.partner { width: 96px; padding: 10px 4px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--soft); font: inherit; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; }
+.partner:hover { background: rgb(var(--fg) / .04); }
+.partner[aria-pressed="true"] { background: var(--panel2); border-color: var(--line); color: var(--text); }
+.letter { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--blue2); color: #fff; font-weight: 600; }
 .chat-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--soft); text-align: center; padding: 30px; }
 
 /* Todos */
@@ -252,7 +257,7 @@ details.donebox summary::-webkit-details-marker { display: none; }
       <div id="chatPane">
         <header id="chatHeader">
           <button class="icon-btn back-mobile" id="chatBack" aria-label="Zurück"></button>
-          <span class="mark-slot" data-size="30" id="chatAvatar"></span>
+          <span id="chatAvatar" style="display:inline-flex"></span>
           <div class="ct" id="chatTitle">Neuer Chat</div>
         </header>
         <div id="messages"></div>
@@ -385,12 +390,20 @@ const ICON = {
 };
 const icon = (name, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${extra}>${ICON[name]}</svg>`;
 
-// ---------- The app's mark: a path that forks ----------
+// ---------- The app's mark: the robot's face (same shape as Shared/RobotMark.swift) ----------
 function markSVG(size = 40) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="var(--blue2)"/>
-    <g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 31V22c0-5-3-7-8-9M20 22c0-5 3-7 8-9"/><path d="M11.5 18.2 10.8 12l6.2.4M28.5 18.2l.7-6.2-6.2.4"/></g></svg>`;
+    <rect x="7.4" y="12.1" width="25.2" height="15.9" rx="7.95" fill="none" stroke="#fff" stroke-width="2.8"/>
+    <g fill="#fff"><ellipse cx="16.2" cy="20" rx="1.4" ry="2.6"/><ellipse cx="23.8" cy="20" rx="1.4" ry="2.6"/></g></svg>`;
 }
 function markNode(size) { const s = el("span", { style: "display:inline-flex" }); s.innerHTML = markSVG(size); return s; }
+/** Who answers, as a picture: a bot's own, or the app's mark. */
+function partnerNode(model, size) {
+  const bot = (S.snap.bots || []).find(b => botModel(b) === model);
+  if (!bot) return markNode(size);
+  if (bot.avatar) return el("img", { src: "data:image/png;base64," + bot.avatar, alt: "", width: size, height: size, style: "object-fit:contain;display:block" });
+  return el("span", { class: "letter", style: `width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px` }, bot.name.slice(0, 1).toUpperCase());
+}
 
 // ---------- State ----------
 const S = {
@@ -453,6 +466,7 @@ function applySnapshot(snap, refreshStats = true) {
     models: (snap.models && snap.models.length) ? snap.models : S.snap.models,
     defaultModel: snap.defaultModel || S.snap.defaultModel,
     sorting: snap.sorting || S.snap.sorting,
+    bots: snap.bots || S.snap.bots || [],
   };
   renderAll();
   if (refreshStats) loadStatsSoon();
@@ -521,7 +535,7 @@ const visibleThreads = () => S.snap.threads.filter(t => !t.deleted).sort((a, b) 
 const currentThread = () => S.snap.threads.find(t => t.id === S.threadID && !t.deleted) || null;
 
 function selectThread(id) {
-  S.threadID = id; store.set("bluey.thread", id || "");
+  S.threadID = id; S.model = null; store.set("bluey.thread", id || "");
   const t = currentThread();
   if (t && t.webSearch != null) { S.webSearch = !!t.webSearch; }
   $("#chat").classList.toggle("has-thread", !!id);
@@ -558,7 +572,21 @@ function renderMessages() {
   const box = $("#messages");
   const t = currentThread();
   $("#chatTitle").textContent = t ? (t.title || "Neuer Chat") : "Neuer Chat";
+  $("#chatAvatar").replaceChildren(partnerNode(chatModel(), 30));
+  $("#prompt").placeholder = chatModel().startsWith("hermes") ? `Nachricht an ${modelName(chatModel())} …` : "Frag Keramik etwas…";
   box.replaceChildren();
+  if ((!t || !t.messages.length) && (S.snap.bots || []).length) {
+    // Who the chat is with: Hermes (or the app's usual partner) and Hermes' bots.
+    const now = chatModel(), usual = S.snap.models.some(m => m.id === "hermes") ? "hermes" : S.snap.defaultModel;
+    const bot = S.snap.bots.find(b => botModel(b) === now);
+    box.append(el("div", { class: "chat-empty" },
+      el("div", { class: "display", style: "font-size:24px;color:var(--text)" }, "Mit wem willst du reden?"),
+      el("div", { style: "font-size:14px;max-width:460px;min-height:3.6em" }, bot ? bot.about || "Ein eigener Bot aus deinem Hermes." : "Frag was, oder gib eine Aufgabe ab."),
+      el("div", { class: "partners" }, [usual, ...S.snap.bots.map(botModel)].filter(Boolean).map(id =>
+        el("button", { class: "partner", "aria-pressed": String(id === now), onclick: () => chooseModel(id) }, partnerNode(id, 38), modelName(id))))));
+    renderSendButton();
+    return;
+  }
   if (!t || !t.messages.length) {
     box.append(el("div", { class: "chat-empty" }, markNode(120),
       el("div", { class: "display", style: "font-size:24px;color:var(--text)" }, "Worüber wollen wir reden?"),
@@ -601,8 +629,8 @@ function messageNode(m) {
   if (m.role === "assistant") {
     if (m.status === "failed") bubble.append(el("div", { class: "err" }, m.error || "Das hat nicht geklappt."));
     if (m.status === "stopped") bubble.append(el("div", { class: "meta" }, "Gestoppt"));
-    if (m.model && m.status !== "streaming") bubble.append(el("div", { class: "meta" }, m.model));
-    row.append(el("span", { class: "avatar" }, markNode(34)), bubble);
+    if (m.model && m.status !== "streaming") bubble.append(el("div", { class: "meta" }, modelName(m.model)));
+    row.append(el("span", { class: "avatar" }, partnerNode(m.model || chatModel(), 34)), bubble);
   } else {
     row.append(bubble);
   }
@@ -668,18 +696,34 @@ function markdown(src) {
 }
 
 // Composer
-function renderModels() {
-  const sel = $("#modelSelect");
-  const models = S.snap.models.length ? S.snap.models : (S.snap.defaultModel ? [{ id: S.snap.defaultModel, name: S.snap.defaultModel }] : []);
+const botModel = b => "hermes:" + b.id;
+const modelName = id => ((S.snap.models.find(m => m.id === id) || (S.snap.bots || []).find(b => botModel(b) === id)) || {}).name || id.replace(/^hermes:/, "");
+/** The chat's own model; for a new chat the one picked, otherwise the usual one. */
+const chatModel = () => { const t = currentThread(); return (t && t.model) || S.model || store.get("bluey.model", "") || S.snap.defaultModel || (S.snap.models[0] || {}).id || ""; };
+function chooseModel(id) {
+  // Working on the Mac or with a bot is something you pick each time.
+  S.model = id;
+  if (id !== "computer" && !id.startsWith("hermes:")) store.set("bluey.model", id);
   const t = currentThread();
-  const wanted = (t && t.model) || store.get("bluey.model", "") || S.snap.defaultModel || (models[0] && models[0].id) || "";
-  const ids = models.map(m => m.id);
-  if (wanted && !ids.includes(wanted)) models.push({ id: wanted, name: wanted });
+  if (t) put({ threads: [{ ...t, model: id, updatedAt: nowISO() }] });
+  renderMessages(); renderModels();
+}
+function renderModels() {
+  const sel = $("#modelSelect"), bots = S.snap.bots || [];
+  const models = S.snap.models.length ? [...S.snap.models] : (S.snap.defaultModel ? [{ id: S.snap.defaultModel, name: S.snap.defaultModel }] : []);
+  const wanted = chatModel();
+  const ids = [...models.map(m => m.id), ...bots.map(botModel)];
+  if (wanted && !ids.includes(wanted)) models.push({ id: wanted, name: modelName(wanted) });
   const current = sel.dataset.sig;
-  const sig = models.map(m => m.id).join("|") + "#" + wanted;
+  const sig = [...models.map(m => m.id), ...bots.map(b => b.id + b.name)].join("|") + "#" + wanted;
   if (current === sig) return;
   sel.dataset.sig = sig;
   sel.replaceChildren(...models.map(m => el("option", { value: m.id }, m.name || m.id)));
+  if (bots.length) {
+    const box = el("optgroup", { label: "Bots" });
+    box.append(...bots.map(b => el("option", { value: botModel(b), title: b.about || "" }, b.name)));
+    sel.append(box);
+  }
   sel.value = wanted;
   sel.disabled = !models.length;
 }
@@ -763,11 +807,7 @@ function initChat() {
   ["dragenter", "dragover"].forEach(ev => composer.addEventListener(ev, e => { e.preventDefault(); composer.classList.add("drag"); }));
   ["dragleave", "drop"].forEach(ev => composer.addEventListener(ev, e => { e.preventDefault(); composer.classList.remove("drag"); }));
   composer.addEventListener("drop", e => { const files = [...(e.dataTransfer?.files || [])]; if (files.length) uploadFiles(files); });
-  $("#modelSelect").onchange = e => {
-    if (e.target.value !== "computer") store.set("bluey.model", e.target.value);  // working on the Mac is asked for each time
-    const t = currentThread();
-    if (t) put({ threads: [{ ...t, model: e.target.value, updatedAt: nowISO() }] });
-  };
+  $("#modelSelect").onchange = e => chooseModel(e.target.value);
   const toggleWeb = () => {
     S.webSearch = !S.webSearch; store.set("bluey.web", S.webSearch ? "1" : "0"); renderWebToggle();
     const t = currentThread();
@@ -846,7 +886,7 @@ function renderTodos() {
 // ---------- Who does it ----------
 const TASK_GROUPS = ["Fertig, bitte ansehen", "Läuft", "Kann losgehen", "Für mich", "Noch nicht verteilt"];
 const routeActive = r => ["requested", "running", "waiting"].includes(r.state);
-const routeLabel = r => r.place === "me" ? "Für mich" : r.place === "hermes" ? "Hermes" : r.project ? "T3 Code · " + r.project.name : "T3 Code";
+const routeLabel = r => r.place === "me" ? "Für mich" : r.place === "hermes" ? (r.bot || {}).name || "Hermes" : r.project ? "T3 Code · " + r.project.name : "T3 Code";
 function taskGroup(t) {
   const r = t.route;
   if (!r) return TASK_GROUPS[4];
@@ -855,25 +895,31 @@ function taskGroup(t) {
   return r.place === "me" ? TASK_GROUPS[3] : TASK_GROUPS[2];
 }
 /// Your decision, remembering what Hermes proposed (it learns from the difference).
-function routeTo(t, place, project) {
+function routeTo(t, place, project, bot) {
   const old = t.route;
-  if (old && old.place === place && (old.project || {}).path === (project || {}).path) return;
+  if (old && old.place === place && (old.project || {}).path === (project || {}).path && (old.bot || {}).id === (bot || {}).id) return;
   const route = { place, state: "proposed", taught: 0 };
   if (project) route.project = project;
+  if (bot) route.bot = { id: bot.id, name: bot.name };
   if (old) route.guess = old.guess || routeLabel(old);
   saveTodo(t, { route });
 }
 function routeNode(t) {
-  const r = t.route, sorting = S.snap.sorting || {}, projects = sorting.projects || [];
+  const r = t.route, sorting = S.snap.sorting || {}, projects = sorting.projects || [], bots = S.snap.bots || [];
   let who;
   if (r && (routeActive(r) || r.state === "finished")) who = el("span", { class: "who" }, routeLabel(r));
   else {
     who = el("select", { "aria-label": "Wer macht das?" });
     const add = (box, value, title, on) => { const o = el("option", { value }, title); o.selected = !!on; box.append(o); };
     if (!r) add(who, "", sorting.busy ? "Hermes überlegt …" : "Wohin?", true);
-    add(who, "hermes", "Hermes", r && r.place === "hermes");
+    add(who, "hermes", "Hermes", r && r.place === "hermes" && !r.bot);
     add(who, "me", "Für mich", r && r.place === "me");
     if (r && r.place === "t3" && !r.project) add(who, "", "T3 Code · Projekt wählen", true);
+    if (bots.length) {
+      const box = el("optgroup", { label: "Bots" });
+      bots.forEach((b, i) => add(box, "bot:" + i, b.name, r && r.bot && r.bot.id === b.id));
+      who.append(box);
+    }
     if (projects.length) {
       const box = el("optgroup", { label: "T3 Code" });
       projects.forEach((p, i) => add(box, "t3:" + i, p.name, r && r.place === "t3" && r.project && r.project.path === p.path));
@@ -881,10 +927,11 @@ function routeNode(t) {
     }
     who.addEventListener("change", () => {
       const v = who.value; who.blur();
-      if (v.startsWith("t3:")) routeTo(t, "t3", projects[+v.slice(3)]); else if (v) routeTo(t, v);
+      if (v.startsWith("t3:")) routeTo(t, "t3", projects[+v.slice(3)]);
+      else if (v.startsWith("bot:")) routeTo(t, "hermes", null, bots[+v.slice(4)]); else if (v) routeTo(t, v);
     });
   }
-  const [why, tone] = !r ? ["", ""] : r.state === "requested" ? ["Startet …", ""] : r.state === "running" ? [r.place === "hermes" ? "Hermes ist dran" : "Ein Agent ist dran", ""]
+  const [why, tone] = !r ? ["", ""] : r.state === "requested" ? ["Startet …", ""] : r.state === "running" ? [r.place === "hermes" ? routeLabel(r) + " ist dran" : "Ein Agent ist dran", ""]
     : r.state === "waiting" ? ["Braucht kurz deine Antwort", "bad"] : r.state === "finished" ? ["Fertig, schau kurz drüber", "good"] : r.state === "failed" ? ["Hat nicht geklappt", "bad"] : [r.reason || "", ""];
   const row = el("div", { class: "route" }, who, el("span", { class: "why " + tone }, why));
   if (r && r.state !== "proposed") {

@@ -84,6 +84,8 @@ public struct HermesRun: Codable, Equatable, Identifiable, Sendable {
     public var quiet: Bool?
     /// Workspace runs use the same Hub profile as the live screen.
     public var viaHub: Bool?
+    /// The bot that does it; nil for Hermes itself.
+    public var bot: String?
     public var workspaceThreadID: UUID?
 
     public init(id: String, prompt: String, status: Status = .sending, started: Date = Date()) {

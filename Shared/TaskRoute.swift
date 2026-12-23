@@ -8,7 +8,7 @@ public struct TaskProject: Codable, Hashable, Identifiable, Sendable {
     public init(name: String, path: String) { self.name = name; self.path = path }
 }
 
-/// Who takes a task: Hermes, an agent in a T3 Code project, or you. Hermes proposes it, you can change it, and
+/// Who takes a task: Hermes or one of its bots, an agent in a T3 Code project, or you. Hermes proposes it, you can change it, and
 /// nothing starts before `requested`. Any device may ask for a start; the Mac does it and follows it.
 public struct TaskRoute: Codable, Equatable, Sendable {
     public enum Place: String, Codable, Sendable { case me, hermes, t3 }
@@ -17,6 +17,8 @@ public struct TaskRoute: Codable, Equatable, Sendable {
     public var place: Place
     /// The T3 Code project; nil while it still has to be picked.
     public var project: TaskProject?
+    /// The bot Hermes leaves it to; nil when it does it itself.
+    public var bot: Bot?
     /// Why it goes there, or the first step when it stays with you.
     public var reason: String?
     public var state: State = .proposed
@@ -32,14 +34,22 @@ public struct TaskRoute: Codable, Equatable, Sendable {
     /// What came out of it, or what went wrong.
     public var result: String?
 
-    public init(place: Place, project: TaskProject? = nil, reason: String? = nil) {
-        self.place = place; self.project = project; self.reason = reason
+    /// Just enough to name it and find it again.
+    public struct Bot: Codable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+
+    public init(place: Place, project: TaskProject? = nil, bot: Bot? = nil, reason: String? = nil) {
+        self.place = place; self.project = project; self.bot = bot; self.reason = reason
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         place = try c.decodeIfPresent(Place.self, forKey: .place) ?? .me
         project = try c.decodeIfPresent(TaskProject.self, forKey: .project)
+        bot = try c.decodeIfPresent(Bot.self, forKey: .bot)
         reason = try c.decodeIfPresent(String.self, forKey: .reason)
         state = try c.decodeIfPresent(State.self, forKey: .state) ?? .proposed
         guess = try c.decodeIfPresent(String.self, forKey: .guess)
@@ -53,7 +63,7 @@ public struct TaskRoute: Codable, Equatable, Sendable {
     public var label: String {
         switch place {
         case .me: return "Für mich"
-        case .hermes: return "Hermes"
+        case .hermes: return bot?.name ?? "Hermes"
         case .t3: return project.map { "T3 Code · \($0.name)" } ?? "T3 Code"
         }
     }
@@ -64,8 +74,8 @@ public struct TaskRoute: Codable, Equatable, Sendable {
     public var isCorrected: Bool { guess.map { $0 != label } ?? false }
 
     /// Your decision, remembering what was proposed.
-    public func changed(to place: Place, project: TaskProject? = nil) -> TaskRoute {
-        var next = TaskRoute(place: place, project: project)
+    public func changed(to place: Place, project: TaskProject? = nil, bot: Bot? = nil) -> TaskRoute {
+        var next = TaskRoute(place: place, project: project, bot: bot)
         next.guess = guess ?? label
         return next
     }

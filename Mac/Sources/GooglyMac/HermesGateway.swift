@@ -33,10 +33,11 @@ final class HermesGateway {
 
     private let settings = UserDefaults.standard
 
-    init() {
+    /// `historyFile`: somewhere else than the app's own history (tests).
+    init(historyFile: URL? = nil) {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Googly")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        history = dir.appendingPathComponent("hermes-runs.json")
+        history = historyFile ?? dir.appendingPathComponent("hermes-runs.json")
         if let data = try? Data(contentsOf: history), let saved = try? JSONDecoder.hermes.decode([HermesRun].self, from: data) {
             // Anything still running when Keramik quit is followed again on the first refresh.
             runs = saved
@@ -152,7 +153,7 @@ final class HermesGateway {
             available = false; problem = error.localizedDescription
         }
         for run in runs where run.isActive && polling[run.id] == nil && !run.id.hasPrefix("local-") {
-            if run.viaHub == true ? HubSettings.configured : available { follow(run.id, viaHub: run.viaHub == true) }
+            if run.viaHub == true ? HubSettings.configured : available { follow(run.id, viaHub: run.viaHub == true, bot: run.bot) }
         }
         onChange?()
     }
@@ -177,12 +178,13 @@ final class HermesGateway {
     /// Hands a request to Hermes. Returns the local run once it's accepted (or failed to send).
     /// `instructions`/`session` replace Keramik's usual ones; `quiet` runs never pop up (the daily journal).
     @discardableResult
-    func send(_ prompt: String, instructions custom: String? = nil, session: String? = nil, quiet: Bool = false, viaHub: Bool = false, options: HermesChatOptions? = nil, workspaceThreadID: UUID? = nil) async -> HermesRun {
+    func send(_ prompt: String, instructions custom: String? = nil, session: String? = nil, quiet: Bool = false, viaHub: Bool = false, bot: String? = nil, options: HermesChatOptions? = nil, workspaceThreadID: UUID? = nil) async -> HermesRun {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         var run = HermesRun(id: "local-" + UUID().uuidString, prompt: String(text.prefix(quiet ? 14000 : 4000)))
         run.workspaceThreadID = workspaceThreadID
         if quiet { run.quiet = true }
         if viaHub { run.viaHub = true }
+        run.bot = bot
         runs.append(run)
         trim()
         onChange?()
@@ -193,12 +195,12 @@ final class HermesGateway {
             body["input"] = String(text.prefix(quiet ? 14_000 : 195_000))  // the run itself only keeps the beginning, for display
             body["session_id"] = session ?? sessionID
             body["instructions"] = instructions
-            let json = try await call("v1/runs", method: "POST", body: body, viaHub: viaHub)
+            let json = try await call(HermesBot.path("v1/runs", bot: bot), method: "POST", body: body, viaHub: viaHub)
             guard let id = json["run_id"] as? String else { throw HermesError.refused(0, "no run id") }
             if !viaHub { available = true; problem = nil }
             update(run.id) { $0.id = id; $0.status = .running }
             run.id = id
-            follow(id, viaHub: viaHub)
+            follow(id, viaHub: viaHub, bot: bot)
         } catch {
             update(run.id) { $0.status = .failed; $0.output = error.localizedDescription; $0.finished = Date() }
             if !viaHub, case HermesError.unreachable = error { available = false; problem = error.localizedDescription }
@@ -208,17 +210,31 @@ final class HermesGateway {
         return runs.first { $0.id == run.id } ?? run
     }
 
-    func modelCatalog() async throws -> HermesModelCatalog {
-        let json = try await call("api/model/options?include_unconfigured=false", viaHub: HubSettings.configured)
+    /// Hermes' bots, from the hub next to it. An older hub doesn't know them.
+    func bots() async throws -> [HermesBot] {
+        guard HubSettings.configured else { return [] }
+        var request = try request("", viaHub: true)
+        request.url = URL(string: HubSettings.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/bots")
+        let (data, response) = try await Self.session.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200: return try HermesBot.list(from: data)
+        case 404: return []
+        case let code: throw HermesError.refused(code, "")
+        }
+    }
+
+    func modelCatalog(bot: String? = nil) async throws -> HermesModelCatalog {
+        let json = try await call(HermesBot.path("api/model/options?include_unconfigured=false", bot: bot), viaHub: HubSettings.configured)
         return try JSONDecoder().decode(HermesModelCatalog.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
     /// Streams the workspace reply while normal run following handles status and approvals.
     /// `earlier` is what was said in the chat before. Hermes normally knows it; if it doesn't (an old chat, another
     /// server), the chat moves over with this message, so Hermes can go on and its history has it too.
-    func streamWorkspace(_ prompt: String, threadID: UUID, earlier: [ChatMessage] = [], options: HermesChatOptions? = nil, onEvent: @escaping (String, HermesLiveTool?) -> Void) async throws -> String {
+    func streamWorkspace(_ prompt: String, threadID: UUID, bot: String? = nil, earlier: [ChatMessage] = [], options: HermesChatOptions? = nil, onEvent: @escaping (String, HermesLiveTool?) -> Void) async throws -> String {
         let viaHub = HubSettings.configured
-        var instructions = "You are Hermes Agent. The user is chatting through Keramik. "
+        // A bot knows from its own instructions who it is.
+        var instructions = (bot == nil ? "You are Hermes Agent. " : "") + "The user is chatting through Keramik. "
             + "Use your own Browser Use and Computer Use tools when the user asks you to act. "
             + "Answer in the user's language. "
             + "When you make an audio file for the user (e.g. with text_to_speech), keep it in ~/artifacts or your audio cache "
@@ -227,18 +243,18 @@ final class HermesGateway {
             instructions += "\n\nContext from Keramik:\n" + extra
         }
         var prompt = prompt
-        if let past = Self.transcript(of: earlier), await session(HermesHistory.sessionID(threadID)) == nil {
+        if let past = Self.transcript(of: earlier), await session(HermesHistory.sessionID(threadID), bot: bot) == nil {
             prompt = past + "\n\n---\n\n" + prompt
         }
         let submission = Task { [prompt] in
-            await send(prompt, instructions: instructions, session: HermesHistory.sessionID(threadID), viaHub: viaHub, options: options,
+            await send(prompt, instructions: instructions, session: HermesHistory.sessionID(threadID), viaHub: viaHub, bot: bot, options: options,
                           workspaceThreadID: threadID)
         }
         let accepted = await submission.value
         if accepted.status == .failed { throw ChatEngine.Failure.message(accepted.output ?? "Hermes konnte nicht starten.") }
 
         let stream = Task {
-            var request = try request("v1/runs/\(accepted.id)/events", viaHub: viaHub)
+            var request = try request(HermesBot.path("v1/runs/\(accepted.id)/events", bot: bot), viaHub: viaHub)
             request.timeoutInterval = 900
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
             let (bytes, response) = try await Self.session.bytes(for: request)
@@ -338,29 +354,29 @@ final class HermesGateway {
     }
 
     /// How Hermes keeps a conversation in its own history. Nil when it doesn't know it.
-    func session(_ id: String) async -> HermesHistory.Session? {
-        guard let json = try? await call("api/sessions/\(id)", viaHub: HubSettings.configured),
+    func session(_ id: String, bot: String? = nil) async -> HermesHistory.Session? {
+        guard let json = try? await call(HermesBot.path("api/sessions/\(id)", bot: bot), viaHub: HubSettings.configured),
               let session = json["session"] as? [String: Any] else { return nil }
         return .init(title: (session["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                      archived: session["archived"] as? Bool ?? false)
     }
 
     /// Renames a conversation in Hermes or takes it out of its archive.
-    func changeSession(_ id: String, _ fields: [String: Any]) async -> Bool {
-        (try? await call("api/sessions/\(id)", method: "PATCH", body: fields, viaHub: HubSettings.configured)) != nil
+    func changeSession(_ id: String, bot: String? = nil, _ fields: [String: Any]) async -> Bool {
+        (try? await call(HermesBot.path("api/sessions/\(id)", bot: bot), method: "PATCH", body: fields, viaHub: HubSettings.configured)) != nil
     }
 
     /// Helper conversations that are already out of sight in Hermes.
     private var tidied: Set<String> = []
 
-    private func follow(_ id: String, viaHub: Bool) {
+    private func follow(_ id: String, viaHub: Bool, bot: String?) {
         polling[id]?.cancel()
         polling[id] = Task { @MainActor [weak self] in
             var misses = 0
             while !Task.isCancelled {
                 guard let self else { return }
                 do {
-                    let json = try await self.call("v1/runs/\(id)", viaHub: viaHub)
+                    let json = try await self.call(HermesBot.path("v1/runs/\(id)", bot: bot), viaHub: viaHub)
                     misses = 0
                     if self.apply(json, to: id) { break }
                 } catch HermesError.refused(let code, _) where code == 404 {
@@ -479,7 +495,7 @@ final class HermesGateway {
         if prompt.generation > 0 { body["execution_generation"] = prompt.generation }
         body[prompt.kind == .approval ? "choice" : "answer"] = choice
         do {
-            _ = try await call(path, method: "POST", body: body, viaHub: run.viaHub == true)
+            _ = try await call(HermesBot.path(path, bot: run.bot), method: "POST", body: body, viaHub: run.viaHub == true)
             if runs.first(where: { $0.id == runID })?.pending.contains(where: { $0.id == promptID }) == true {
                 answered.insert(promptID)
                 onChange?()
@@ -510,7 +526,7 @@ final class HermesGateway {
             return "Hermes isn't working on anything."
         }
         do {
-            _ = try await call("v1/runs/\(run.id)/stop", method: "POST", body: [:], viaHub: run.viaHub == true)
+            _ = try await call(HermesBot.path("v1/runs/\(run.id)/stop", bot: run.bot), method: "POST", body: [:], viaHub: run.viaHub == true)
             return "Asked Hermes to stop \"\(run.prompt.prefix(60))\"."
         } catch { return error.localizedDescription }
     }

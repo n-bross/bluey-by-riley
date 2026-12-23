@@ -244,7 +244,7 @@ struct AppShell: View {
         workspace.model.answerHermesApproval = { [hermes] approval, choice in
             try await hermes.answerFromScreen(run: approval.runID, prompt: approval.prompt.id, choice: choice)
         }
-        workspace.model.loadHermesModels = { [hub] in try await hub.modelCatalog() }
+        workspace.model.loadHermesModels = { [hub] in try await hub.modelCatalog(bot: $0) }
         workspace.model.focusHistory = focus.history
         workspace.model.focusCommand = { [focus] command, task, minutes in
             focus.command(command, task: task, minutes: minutes)

@@ -72,8 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var macTalkHeld = false
     private let workspace = WorkspaceStore()
     private lazy var web = WebServer(store: workspace)
-    private lazy var history = HermesHistory(store: workspace, session: { [gateway = bridge.hermes] in await gateway.session($0) },
-                                             change: { [gateway = bridge.hermes] in await gateway.changeSession($0, $1) })
+    private lazy var history = HermesHistory(store: workspace, session: { [gateway = bridge.hermes] in await gateway.session($0, bot: $1) },
+                                             change: { [gateway = bridge.hermes] in await gateway.changeSession($0, bot: $1, $2) })
     /// Sorts your tasks with the Hermes that also answers your chats.
     private lazy var tasks: TaskRouter = {
         let gateway = bridge.hermes
@@ -323,7 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 throw WorkspaceError(result)
             }
         }
-        workspaceWindow.model.loadHermesModels = { [gateway = bridge.hermes] in try await gateway.modelCatalog() }
+        workspaceWindow.model.loadHermesModels = { [gateway = bridge.hermes] in try await gateway.modelCatalog(bot: $0) }
         workspaceWindow.model.currentFocus = focus.current
         workspaceWindow.model.focusHistory = focus.history
     }

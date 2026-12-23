@@ -384,6 +384,8 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
     public var defaultModel: String?
     /// Where tasks can go. Only the Mac fills this in.
     public var sorting: TaskSorting?
+    /// Hermes' bots you can talk to and give tasks. Only the Mac fills this in.
+    public var bots: [HermesBot]?
 
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -396,6 +398,7 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
         models = try c.decodeIfPresent([ChatModelInfo].self, forKey: .models) ?? []
         defaultModel = try c.decodeIfPresent(String.self, forKey: .defaultModel)
         sorting = try? c.decodeIfPresent(TaskSorting.self, forKey: .sorting)
+        bots = try? c.decodeIfPresent([HermesBot].self, forKey: .bots)
     }
 
     public var isEmpty: Bool { todos.isEmpty && notes.isEmpty && threads.isEmpty && pomodoro == nil && pomodoroLog.isEmpty }
@@ -414,6 +417,7 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
         if !other.models.isEmpty { models = other.models }
         if let model = other.defaultModel { defaultModel = model }
         if let theirs = other.sorting { sorting = theirs }
+        if let theirs = other.bots { bots = theirs }
         return self != before
     }
 

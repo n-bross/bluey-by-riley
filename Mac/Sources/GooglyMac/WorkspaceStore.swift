@@ -15,6 +15,7 @@ final class WorkspaceStore {
     private var saveWork: DispatchWorkItem?
     private var publishWork: DispatchWorkItem?
     private var timer: Timer?
+    private var botWork: Task<Void, Never>?
     /// Called with the old and new pomodoro whenever it changes (to drive Keramik's screen checks).
     var onPomodoroChange: ((PomodoroState?, PomodoroState?) -> Void)?
     /// Extra context for chats, like the current focus session.
@@ -77,6 +78,13 @@ final class WorkspaceStore {
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         refreshModels()
+        // A bot you make in Hermes shows up here a few minutes later.
+        botWork = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refreshBots()
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
     }
 
     // MARK: Listeners
@@ -126,6 +134,7 @@ final class WorkspaceStore {
         incoming.models = []
         incoming.defaultModel = nil
         incoming.sorting = nil
+        incoming.bots = nil
         let before = snapshot.pomodoro
         // Streaming answers belong to the Mac; a client's stale copy must not overwrite them.
         incoming.threads.removeAll { chats[$0.id] != nil && !$0.deleted }
@@ -157,6 +166,23 @@ final class WorkspaceStore {
         guard snapshot.sorting != sorting else { return }
         snapshot.sorting = sorting
         publishSoon()
+    }
+
+    /// Asks for Hermes' bots; what it knew before stays while Hermes can't be reached.
+    func refreshBots() async {
+        guard let found = try? await hermes?.bots() else { return }
+        setBots(found)
+    }
+
+    func setBots(_ bots: [HermesBot]) {
+        let bots = bots.map { bot in
+            var bot = bot
+            bot.avatar = bot.avatar.flatMap { ImageTools.prepare($0, keepPNG: true, maxPixel: 96)?.data }
+            return bot
+        }
+        guard snapshot.bots != bots else { return }
+        snapshot.bots = bots
+        saveSoon(); publishSoon()
     }
 
     func setDefaultModel(_ model: String) {
@@ -209,7 +235,7 @@ final class WorkspaceStore {
         guard !text.isEmpty || !request.attachments.isEmpty else { throw ChatEngine.Failure.message("Schreib zuerst eine Nachricht.") }
         let now = Date()
         let model = request.model ?? snapshot.defaultModel ?? ChatEngine.fallbackModel
-        let useHermes = model == Self.hermesModel.id
+        let useHermes = HermesBot.isHermes(model), bot = HermesBot.id(in: model)
         if useHermes {
             guard hermes != nil else { throw HermesGateway.HermesError.notConfigured }
             guard request.attachments.isEmpty else {
@@ -242,8 +268,8 @@ final class WorkspaceStore {
         thread.messages.append(answer)
         thread.updatedAt = now
         put(thread)
-        // Working on the Mac is something you ask for each time, never the default for new chats.
-        if snapshot.defaultModel != model, !useComputer, !background { snapshot.defaultModel = model }
+        // Working on the Mac or with a bot is something you pick each time, never the default for new chats.
+        if snapshot.defaultModel != model, !useComputer, bot == nil, !background { snapshot.defaultModel = model }
 
         let input = ChatEngine.Input(messages: Array(thread.messages.dropLast()), model: model, webSearch: thread.webSearch,
                                      context: context(), attachmentData: { [folder = attachmentsFolder] id in
@@ -265,7 +291,7 @@ final class WorkspaceStore {
                 var final: String
                 var produced: [ChatAttachment] = []
                 if useHermes, let hermes = self?.hermes {
-                    final = try await hermes.streamWorkspace(text, threadID: threadID, earlier: Array(input.messages.dropLast()), options: hermesOptions, onEvent: publish)
+                    final = try await hermes.streamWorkspace(text, threadID: threadID, bot: bot, earlier: Array(input.messages.dropLast()), options: hermesOptions, onEvent: publish)
                     if let self { (final, produced) = await self.collectHermesAudio(in: final) }
                 } else if useComputer, let computer = self?.computer {
                     let earlier = input.messages.dropLast().suffix(8).filter { !$0.text.isEmpty }

@@ -1,7 +1,7 @@
 import Foundation
 import GooglyShared
 
-/// Takes your tasks off you: Hermes decides who does each one (itself, an agent in a T3 Code project, or you),
+/// Takes your tasks off you: Hermes decides who does each one (itself, one of its bots, an agent in a T3 Code project, or you),
 /// you say go, and the router starts it, follows it and brings the result back to the task. Whatever you decide
 /// differently goes back to Hermes, which keeps its own skill for this up to date.
 @MainActor
@@ -135,8 +135,8 @@ final class TaskRouter {
         sorting.busy = true; publish()
         defer { sorting.busy = false; publish() }
         do {
-            let reply = try await ask(Self.question(batch, projects: sorting.projects, decided: decided), Self.instructions)
-            guard let answers = Self.parse(reply, count: batch.count, projects: sorting.projects) else {
+            let reply = try await ask(Self.question(batch, projects: sorting.projects, bots: bots, decided: decided), Self.instructions)
+            guard let answers = Self.parse(reply, count: batch.count, projects: sorting.projects, bots: bots) else {
                 throw ChatEngine.Failure.message("Hermes hat keine lesbare Zuordnung geschickt.")
             }
             sorting.problem = nil
@@ -153,6 +153,9 @@ final class TaskRouter {
         }
     }
 
+    /// The bots that say what they're for; the others you can still pick yourself.
+    private var bots: [HermesBot] { (store.snapshot.bots ?? []).filter { $0.about != nil } }
+
     /// Your latest decisions, as examples.
     private var decided: [TodoItem] {
         store.snapshot.todos.filter { !$0.deleted && $0.route.map { $0.isCorrected || $0.state != .proposed } == true }
@@ -166,7 +169,7 @@ final class TaskRouter {
     Deine Regeln für das Verteilen stehen in deinem Skill „\(skill)“.
     """
 
-    static func question(_ todos: [TodoItem], projects: [TaskProject], decided: [TodoItem]) -> String {
+    static func question(_ todos: [TodoItem], projects: [TaskProject], bots: [HermesBot] = [], decided: [TodoItem]) -> String {
         let tasks = todos.enumerated().map { index, todo -> [String: Any] in
             var task: [String: Any] = ["n": index + 1, "title": todo.title]
             if !todo.notes.isEmpty { task["notes"] = String(todo.notes.prefix(600)) }
@@ -180,32 +183,34 @@ final class TaskRouter {
         return """
         Entscheide für jede Aufgabe, wer sie übernimmt:
         - "t3": Arbeit an Code, Webseiten, Apps oder Dateien in einem der Projekte unten. Nenne das Projekt genau so, wie es dort steht.
-        - "hermes": du selbst, wenn du sie mit deinen Werkzeugen erledigen kannst (Recherche, Texte, Nachrichten, Termine, Browser, Server).
+        - "hermes": du selbst, wenn du sie mit deinen Werkzeugen erledigen kannst (Recherche, Texte, Nachrichten, Termine, Browser, Server).\(bots.isEmpty ? "" : "\n- \"bot\": einer deiner Bots unten, wenn die Aufgabe genau zu dem passt, wofür er da ist. Nenne ihn so, wie er dort steht. Gehört sie zu einem Projekt unten, geht \"t3\" vor.")
         - "me": nur der Nutzer kann es selbst tun (Anrufe, Treffen, Einkäufe, Unterschriften, persönliche Entscheidungen), oder du bist unsicher.
 
         Schau in deinen Skill „\(skill)“, falls es ihn gibt, und nutze, was du über den Nutzer und seine Projekte weißt.
         \(examples.isEmpty ? "" : "\nSo hat der Nutzer zuletzt entschieden:\n" + examples.joined(separator: "\n") + "\n")
         Projekte in T3 Code (zuletzt benutzte zuerst):
         \(projects.isEmpty ? "keine" : projects.map { "- \($0.name) (\(($0.path as NSString).abbreviatingWithTildeInPath))" }.joined(separator: "\n"))
-
+        \(bots.isEmpty ? "" : "\nDeine Bots:\n" + bots.map { "- \($0.name): \($0.about ?? "")" }.joined(separator: "\n") + "\n")
         Aufgaben:
         \(json)
 
-        Antworte nur mit einem JSON-Array: [{"n": 1, "to": "t3", "project": "Name aus der Liste", "reason": "warum genau dorthin, höchstens 8 Wörter, ohne die Aufgabe zu wiederholen"}]. \
+        Antworte nur mit einem JSON-Array: [{"n": 1, "to": "t3", "project": "Name aus der Liste",\(bots.isEmpty ? "" : " \"bot\": \"nur bei bot: sein Name\",") "reason": "warum genau dorthin, höchstens 8 Wörter, ohne die Aufgabe zu wiederholen"}]. \
         Bei "me" steht in "reason" stattdessen ein kleiner, konkreter erster Schritt.
         """
     }
 
     /// The routes by position. Nil when the answer isn't one.
-    static func parse(_ reply: String, count: Int, projects: [TaskProject]) -> [Int: TaskRoute]? {
+    static func parse(_ reply: String, count: Int, projects: [TaskProject], bots: [HermesBot] = []) -> [Int: TaskRoute]? {
         guard let from = reply.firstIndex(of: "["), let to = reply.lastIndex(of: "]"), from < to,
               let list = try? JSONSerialization.jsonObject(with: Data(reply[from...to].utf8)) as? [[String: Any]] else { return nil }
         var routes: [Int: TaskRoute] = [:]
         for item in list {
             guard let n = (item["n"] as? Int) ?? (item["n"] as? String).flatMap(Int.init), (1...count).contains(n),
-                  let place = (item["to"] as? String).flatMap({ TaskRoute.Place(rawValue: $0.lowercased()) }) else { continue }
+                  let to = (item["to"] as? String)?.lowercased(), let place = to == "bot" ? .hermes : TaskRoute.Place(rawValue: to) else { continue }
+            let bot = to == "bot" ? bots.first { same($0.name, item["bot"] as? String) || same($0.id, item["bot"] as? String) } : nil
             let reason = (item["reason"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             routes[n - 1] = TaskRoute(place: place, project: place == .t3 ? project(named: item["project"] as? String, in: projects) : nil,
+                                      bot: bot.map { .init(id: $0.id, name: $0.name) },
                                       reason: reason?.isEmpty == false ? String(reason!.prefix(140)) : nil)
         }
         return routes.isEmpty ? nil : routes
@@ -214,8 +219,11 @@ final class TaskRouter {
     /// Only a project that really exists; otherwise you pick one.
     static func project(named name: String?, in projects: [TaskProject]) -> TaskProject? {
         guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
-        func same(_ text: String) -> Bool { text.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
-        return projects.first { same($0.name) } ?? projects.first { same(($0.path as NSString).lastPathComponent) || same($0.path) }
+        return projects.first { same($0.name, name) } ?? projects.first { same(($0.path as NSString).lastPathComponent, name) || same($0.path, name) }
+    }
+
+    private static func same(_ text: String, _ name: String?) -> Bool {
+        name.map { text.compare($0, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame } ?? false
     }
 
     // MARK: Doing it
@@ -233,7 +241,8 @@ final class TaskRouter {
                 guard let project = route.project else { throw ChatEngine.Failure.message("Wähle zuerst ein T3-Code-Projekt.") }
                 route.threadID = try await startInT3(todo.title, Self.prompt(for: todo), project)
             case .hermes:
-                route.chatID = try store.send(ChatRequest(threadID: nil, text: Self.prompt(for: todo), model: "hermes"), background: true)
+                route.chatID = try store.send(ChatRequest(threadID: nil, text: Self.prompt(for: todo),
+                                                          model: route.bot.map { HermesBot(id: $0.id, name: $0.name).model } ?? "hermes"), background: true)
             case .me:
                 return
             }

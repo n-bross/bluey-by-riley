@@ -40,8 +40,15 @@ struct TaskDestination: View {
             label(route).foregroundStyle(Theme.soft)
         } else {
             Menu {
-                choice("Hermes", symbol: "sparkles", chosen: todo.route?.place == .hermes) { model.route(todo, to: .hermes) }
+                choice("Hermes", symbol: "sparkles", chosen: todo.route?.place == .hermes && todo.route?.bot == nil) { model.route(todo, to: .hermes) }
                 choice("Für mich", symbol: "person", chosen: todo.route?.place == .me) { model.route(todo, to: .me) }
+                if !model.bots.isEmpty {
+                    Section("Bots") {
+                        ForEach(model.bots) { bot in
+                            choice(bot.name, symbol: "person.crop.circle", chosen: todo.route?.bot?.id == bot.id) { model.route(todo, to: .hermes, bot: bot) }
+                        }
+                    }
+                }
                 let projects = sorting?.projects ?? []
                 if !projects.isEmpty {
                     Section("T3 Code") {
@@ -75,7 +82,8 @@ struct TaskDestination: View {
 
     private func label(_ route: TaskRoute) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: Self.symbol(route.place)).font(.system(size: 10))
+            if let bot = model.bots.first(where: { $0.id == route.bot?.id }) { BotAvatar(bot: bot, size: 16) }
+            else { Image(systemName: Self.symbol(route.place)).font(.system(size: 10)) }
             Text(route.place == .t3 && route.project == nil ? "T3 Code · Projekt wählen" : route.label).lineLimit(1)
         }
         .font(.ui(12).weight(.medium))
@@ -106,7 +114,7 @@ struct TaskDestination: View {
         Group {
             switch todo.route?.state {
             case .requested?: Text("Startet …")
-            case .running?: Text(todo.route?.place == .hermes ? "Hermes ist dran" : "Ein Agent ist dran")
+            case .running?: Text(todo.route?.place == .hermes ? "\(todo.route?.label ?? "Hermes") ist dran" : "Ein Agent ist dran")
             case .waiting?: Text("Braucht kurz deine Antwort").foregroundStyle(Theme.peach)
             case .finished?: Text("Fertig, schau kurz drüber").foregroundStyle(Theme.green)
             case .failed?: Text("Hat nicht geklappt").foregroundStyle(Theme.red)
@@ -126,7 +134,7 @@ struct TaskDestination: View {
                 }
                 if route.canStart {
                     Button(route.state == .failed ? "Nochmal" : "Los") { model.start(todo) }.buttonStyle(QuietButton(strong: true))
-                        .help(route.place == .hermes ? "Hermes erledigt das jetzt" : "Startet einen Agenten in T3 Code")
+                        .help(route.place == .hermes ? "\(route.label) erledigt das jetzt" : "Startet einen Agenten in T3 Code")
                 }
             }
         }

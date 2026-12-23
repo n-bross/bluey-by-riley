@@ -78,7 +78,7 @@ struct MacHermesScreenPane: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(contextTitle(thread))
                     .fontWeight(.medium).foregroundStyle(Theme.text).lineLimit(2)
-                if let thread, thread.model == "hermes", thread.isStreaming || !approvals.isEmpty {
+                if let thread, HermesBot.isHermes(thread.model), thread.isStreaming || !approvals.isEmpty {
                     WorkspaceHermesActivity(
                         title: approvals.isEmpty ? (activity?.title ?? "Hermes arbeitet …") : "Wartet auf deine Antwort",
                         tool: activity,

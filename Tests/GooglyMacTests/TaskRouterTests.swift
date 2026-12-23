@@ -248,10 +248,11 @@ final class TaskRouterTests: XCTestCase {
         partial.threads = [full]
         store.apply(partial)
         var sent: [[String: Any]] = []
-        let history = HermesHistory(store: store, settings: settings, session: { id in
+        let history = HermesHistory(store: store, settings: settings, session: { id, bot in
             XCTAssertEqual(id, "bluey-mac-" + chat.id.uuidString.lowercased())
+            XCTAssertNil(bot)
             return .init(title: "Tailscale auf dem VPS", archived: true)
-        }, change: { _, fields in sent.append(fields); return true })
+        }, change: { _, _, fields in sent.append(fields); return true })
         await history.syncAll()
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(sent.first?["archived"] as? Bool, false)
@@ -261,5 +262,65 @@ final class TaskRouterTests: XCTestCase {
         await history.syncAll()
         XCTAssertEqual(sent.count, 2, "what is archived in Hermes later stays archived")
         XCTAssertEqual(sent.last?["title"] as? String, "VPS")
+    }
+
+    // MARK: Hermes' bots
+
+    private let coder = HermesBot(id: "t3-coder", name: "T3-Coder", about: "Vergibt Programmieraufträge.")
+    private let builder = HermesBot(id: "builder", name: "Builder")
+
+    func testATaskCanGoToABot() async {
+        store.setBots([builder, coder])
+        let router = router { request in
+            XCTAssertTrue(request.contains("- T3-Coder: Vergibt Programmieraufträge."))
+            XCTAssertFalse(request.contains("Builder"), "Hermes can't know what a bot without a description is for")
+            return #"[{"n":1,"to":"bot","bot":"t3-coder","reason":"Dafür ist er da"},{"n":2,"to":"bot","bot":"Erfunden"}]"#
+        }
+        add(TodoItem(title: "Skript schreiben"), TodoItem(title: "Etwas"))
+        router.start()
+        await wait("sorted") { self.todo("Etwas")?.route != nil }
+        XCTAssertEqual(todo("Skript schreiben")?.route?.bot?.id, "t3-coder")
+        XCTAssertEqual(todo("Skript schreiben")?.route?.label, "T3-Coder")
+        XCTAssertEqual(todo("Etwas")?.route?.label, "Hermes", "An invented bot is Hermes itself")
+
+        // You pick another bot: Hermes learns from that, and the chat is with the bot.
+        let model = WorkspaceModel(snapshot: store.snapshot)
+        let backend = LocalWorkspaceBackend(store: store)
+        model.backend = backend
+        model.route(todo("Skript schreiben")!, to: .hermes, bot: builder)
+        XCTAssertEqual(todo("Skript schreiben")?.route?.isCorrected, true)
+        XCTAssertTrue(TaskRouter.lesson(todo("Skript schreiben")!).contains("Ziel: Builder"))
+        store.enableHermes(HermesGateway(historyFile: folder.appendingPathComponent("runs.json")))
+        model.start(todo("Skript schreiben")!)
+        await wait("started") { self.todo("Skript schreiben")?.route?.chatID != nil }
+        XCTAssertEqual(store.snapshot.threads.first?.model, "hermes:builder")
+        XCTAssertNotEqual(store.snapshot.defaultModel, "hermes:builder")
+        store.snapshot.threads.forEach { store.stop($0.id) }
+    }
+
+    func testAChatWithABotIsLookedUpThere() async {
+        var chat = ChatThread(title: "Moin", model: builder.model)
+        chat.messages = [ChatMessage(role: .user, text: "Moin")]
+        var partial = WorkspaceSnapshot()
+        partial.threads = [chat]
+        store.apply(partial)
+        var asked: [String?] = []
+        let history = HermesHistory(store: store, settings: settings, session: { _, bot in asked.append(bot); return .init(title: nil, archived: false) },
+                                    change: { _, bot, _ in asked.append(bot); return true })
+        await history.syncAll()
+        XCTAssertEqual(asked, ["builder", "builder"])
+    }
+
+    func testBotsBelongToTheMac() {
+        store.setBots([builder])
+        var fromPhone = WorkspaceSnapshot()
+        fromPhone.bots = []
+        store.apply(fromPhone)
+        XCTAssertEqual(store.snapshot.bots, [builder])
+        XCTAssertEqual(WorkspaceStore(folder: folder).snapshot.bots, nil, "written a moment later")
+        store.save()
+        XCTAssertEqual(WorkspaceStore(folder: folder).snapshot.bots, [builder], "there right away at the next start")
+        XCTAssertEqual(WorkspaceModel(snapshot: store.snapshot).modelName("hermes:builder"), "Builder")
+        XCTAssertEqual(WorkspaceModel(snapshot: store.snapshot).modelName("hermes:weg"), "weg")
     }
 }
