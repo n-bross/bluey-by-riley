@@ -58,19 +58,20 @@ struct Shortcut: Codable, Equatable {
     }
 }
 
-/// Everything Bluey does from the keyboard. Each can be changed or turned off in Settings ▸ Shortcuts.
+/// Everything Keramik does from the keyboard. Each can be changed or turned off in Settings ▸ Shortcuts.
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case talk, typeToBluey, notes, annotateScreen, meetingNotes, meetingRecord, meetingToT3, micMute, teamsMute, hide, wake, stop, pointHere, followMouse, stopPointing
+    case talk, typeToKeramik = "typeToBluey", newTask, notes, annotateScreen, meetingNotes, meetingRecord, meetingToT3, micMute, teamsMute, hide, wake, stop, pointHere, followMouse, stopPointing
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .talk: return "Mit Bluey sprechen"
-        case .typeToBluey: return "Bluey schreiben"
-        case .hide: return "Bluey aus- oder einblenden"
+        case .talk: return "Mit Keramik sprechen"
+        case .typeToKeramik: return "Nachricht tippen"
+        case .newTask: return "Neue Aufgabe"
+        case .hide: return "Keramik aus- oder einblenden"
         case .wake: return "Zuhören starten oder beenden"
-        case .stop: return "Blueys Aktionen stoppen"
+        case .stop: return "Keramiks Aktionen stoppen"
         case .pointHere: return "Auf meinen Mauszeiger zeigen"
         case .followMouse: return "Augen folgen dem Mauszeiger"
         case .stopPointing: return "Zeigen beenden"
@@ -87,16 +88,17 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .talk: return "Gedrückt halten, sprechen und loslassen. Ein verbundenes iPhone wird dabei aktiviert."
-        case .typeToBluey: return "Öffnet die Notch und setzt den Cursor ins Textfeld."
+        case .typeToKeramik: return "Öffnet die Notch und setzt den Cursor ins Textfeld."
+        case .newTask: return "Öffnet die Aufgaben mit dem Cursor im Eingabefeld. Hermes sortiert, wer sie macht."
         case .hide: return "Blendet Notch, Zeiger und Avatar aus. Fokus-Timer laufen weiter."
         case .wake: return "Öffnet oder beendet die Mikrofon-Session."
         case .stop: return "Stoppt Klicks, Eingaben und Zeigen sofort."
-        case .pointHere: return "Blueys Zeiger bewegt sich zum Mauszeiger."
+        case .pointHere: return "Keramiks Zeiger bewegt sich zum Mauszeiger."
         case .followMouse: return "Schaltet die Blickverfolgung um."
-        case .stopPointing: return "Lässt Blueys Zeiger zurückkehren."
+        case .stopPointing: return "Lässt Keramiks Zeiger zurückkehren."
         case .notes: return "Öffnet oder verbirgt das Notizfenster. Die Notizen bleiben mit iPhone und Hermes synchron."
-        case .annotateScreen: return "Zeichne direkt auf deinen Bildschirm (mit Huion-Stift oder Maus) zum Teilen oder an Bluey senden."
-        case .meetingNotes: return "Öffnet Notizen ▸ Meetings mit Zeiterfassung, Transkript und Aufgaben."
+        case .annotateScreen: return "Zeichne direkt auf deinen Bildschirm (mit Huion-Stift oder Maus) zum Teilen oder an Keramik senden."
+        case .meetingNotes: return "Öffnet Meetings mit Zeiterfassung, Transkript und Aufgaben."
         case .meetingRecord: return "Startet oder stoppt die Meeting-Aufnahme samt Zeiterfassung aus jeder App."
         case .meetingToT3: return "Öffnet direkt den Dialog, um eine Meeting-Aufgabe an T3 Code zu senden."
         case .micMute: return "Schaltet das in Mac-Tools gewählte Mikrofon für alle Apps stumm oder wieder an."
@@ -108,7 +110,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         let co = controlKey | optionKey
         switch self {
         case .talk: return Shortcut(keyCode: kVK_Space, modifiers: co, key: "Space")
-        case .typeToBluey: return Shortcut(keyCode: kVK_ANSI_B, modifiers: co, key: "B")
+        case .typeToKeramik: return Shortcut(keyCode: kVK_ANSI_B, modifiers: co, key: "B")
+        case .newTask: return Shortcut(keyCode: kVK_ANSI_E, modifiers: co, key: "E")
         case .hide: return Shortcut(keyCode: kVK_ANSI_H, modifiers: co, key: "H")
         case .wake: return Shortcut(keyCode: kVK_ANSI_W, modifiers: co, key: "W")
         case .stop: return Shortcut(keyCode: kVK_ANSI_S, modifiers: co, key: "S")

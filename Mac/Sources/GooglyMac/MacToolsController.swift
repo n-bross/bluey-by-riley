@@ -19,7 +19,7 @@ final class MacToolsController: ObservableObject {
     @Published private(set) var teamsBusy = false
     @Published var note = ""
 
-    /// Shows a short line in the notch (or wherever Bluey shows captions).
+    /// Shows a short line in the notch (or wherever Keramik shows captions).
     var announce: (String) -> Void = { _ in }
     /// The menu bar refreshes its titles from this.
     var onChange: () -> Void = {}
@@ -27,7 +27,7 @@ final class MacToolsController: ObservableObject {
     private var observer: MicMuteObserver?
 
     /// Starts on first use (menu, hotkey, settings): querying CoreAudio loads the HAL plug-ins
-    /// (~10 MB), which an idle Bluey doesn't need.
+    /// (~10 MB), which an idle Keramik doesn't need.
     func start() {
         guard observer == nil else { return }
         observer = MicMuteObserver(device: nil) { [weak self] in self?.micChanged() }
@@ -48,7 +48,7 @@ final class MacToolsController: ObservableObject {
         let wanted = settings.macToolsMicName
         micDevice = MicMute.device(named: wanted.isEmpty ? nil : wanted)
         if micDevice == nil, !wanted.isEmpty {
-            note = "„\(wanted)“ ist nicht angeschlossen. Bluey nutzt das Standardmikrofon."
+            note = "„\(wanted)“ ist nicht angeschlossen. Keramik nutzt das Standardmikrofon."
             micDevice = MicMute.defaultInputDevice()
         }
         micMuted = micDevice.flatMap(MicMute.isMuted)
@@ -104,7 +104,7 @@ final class MacToolsController: ObservableObject {
         if !TeamsMute.hasAccessibility {
             teamsState = .noAccess
             TeamsMute.requestAccessibility()
-            note = "Bluey braucht Bedienungshilfen, um Teams stummzuschalten (Systemeinstellungen ▸ Datenschutz & Sicherheit ▸ Bedienungshilfen)."
+            note = "Keramik braucht Bedienungshilfen, um Teams stummzuschalten (Systemeinstellungen ▸ Datenschutz & Sicherheit ▸ Bedienungshilfen)."
             announce("Bedienungshilfen für Teams freigeben")
             onChange()
             return
@@ -186,7 +186,7 @@ struct MacToolsPane: View {
                 }
                 shortcutRow(.teamsMute)
             } header: { Text("Microsoft Teams") } footer: {
-                Text("Drückt den Mikrofon-Knopf im laufenden Anruf über die Bedienungshilfen. Klappt das nicht, schickt Bluey ⌘⇧M an Teams und holt Teams nur notfalls kurz nach vorne.")
+                Text("Drückt den Mikrofon-Knopf im laufenden Anruf über die Bedienungshilfen. Klappt das nicht, schickt Keramik ⌘⇧M an Teams und holt Teams nur notfalls kurz nach vorne.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

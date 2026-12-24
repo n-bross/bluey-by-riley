@@ -22,7 +22,7 @@ struct InkCanvasView: View {
 
     private static let lightColors: [(String, String)] = [
         ("Tinte", "#141820"),
-        ("Bluey Blau", "#2563EB"),
+        ("Blau", "#2563EB"),
         ("Rot", "#DC2626"),
         ("Grün", "#16A34A"),
         ("Gelb", "#EAB308"),
@@ -137,7 +137,7 @@ struct InkCanvasView: View {
                     Image(systemName: "doc.plaintext")
                     Text(drawing.paper.title)
                 }
-                .font(.plexSans(11))
+                .font(.ui(11))
                 .foregroundStyle(Theme.soft)
             }
             .menuStyle(.borderlessButton)
@@ -182,7 +182,7 @@ struct InkCanvasView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(active ? .white : Theme.soft)
+                .foregroundStyle(active ? Theme.text : Theme.soft)
                 .frame(width: 26, height: 24)
                 .background(active ? Theme.blue.opacity(0.65) : .clear, in: RoundedRectangle(cornerRadius: 6))
         }
@@ -218,7 +218,7 @@ struct InkCanvasView: View {
                             .font(.system(size: 20))
                             .foregroundStyle(drawing.paper.isLight ? Color.black.opacity(0.28) : Color.white.opacity(0.28))
                         Text("Mit dem Huion-Stift oder Trackpad schreiben…")
-                            .font(.plexSans(12))
+                            .font(.ui(12))
                             .foregroundStyle(drawing.paper.isLight ? Color.black.opacity(0.35) : Color.white.opacity(0.35))
                     }
                     .allowsHitTesting(false)

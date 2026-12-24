@@ -8,7 +8,7 @@ Gemessen auf einem MacBook Pro (M-Serie, nur interner Bildschirm, kein iPhone ve
 | nachher, Notch-Augen an | 0,8 % | 72 MB |
 | nachher, Notch-Augen aus | 0,5 % | 66 MB |
 
-Messung nachstellen: App bauen, dann `Bluey.app/Contents/MacOS/GooglyMac -showNotchEyes '<false/>'` (Argument-Domäne, ändert die gespeicherten Einstellungen nicht) und die CPU-Zeit mit `ps -o cputime= -p <pid>` im Abstand von 30 s ablesen.
+Messung nachstellen: App bauen, dann `Keramik.app/Contents/MacOS/GooglyMac -showNotchEyes '<false/>'` (Argument-Domäne, ändert die gespeicherten Einstellungen nicht) und die CPU-Zeit mit `ps -o cputime= -p <pid>` im Abstand von 30 s ablesen.
 
 ## Gefundene Ursachen und was geändert wurde
 
@@ -20,13 +20,27 @@ Messung nachstellen: App bauen, dann `Bluey.app/Contents/MacOS/GooglyMac -showNo
 6. **3D-Avatar (three.js) mit voller Display-Rate.** Das schwebende Avatarfenster rendert die WebGL-Szene jetzt höchstens mit 30 fps (`window.KA_MAX_FPS`); auf 120-Hz-Displays ist das ein Viertel der GPU-Arbeit, ohne sichtbaren Unterschied.
 7. **Kleinkram.** Statusdatei der Berechtigungen alle 30 s statt alle 3 s (und nur bei Änderung), Toleranzen auf den 1-s- und 3-s-Timern, damit macOS Aufwachvorgänge bündeln kann.
 
+## Start (2026-12-23)
+
+Die App ist komplett in Swift und war nach 0,6 s bereit. Trotzdem wirkte der Start lang: Als Menüleisten-App öffnete sie kein Fenster, im Systemprotokoll eines echten Starts kam es erst nach 24,8 s, als man es selbst aufrief.
+
+- Beim Öffnen geht das Keramik-Fenster jetzt sofort auf. Beim automatischen Start mit dem Mac bleibt es zu.
+- Notch, Huion, Roboter und Codex starten erst, wenn das Fenster gezeichnet ist (`AppDelegate.startExtras`).
+- Nachmessen: `Keramik.app/Contents/MacOS/GooglyMac --launch-times`, oder im Systemprotokoll die Kategorie `launch`.
+
+| Echter Start aus `/Applications` | vorher | jetzt |
+| --- | --- | --- |
+| bereit | 0,6 s | 0,17 s |
+| Fenster gezeichnet | 24,8 s (von Hand geöffnet) | 1,1 s |
+| alles läuft | – | 1,2 s |
+
 ## Notch-Augen ausschalten
 
-*Einstellungen ▸ Notch & Avatar ▸ Notch-Augen anzeigen.* Aus: Das Notch-Panel wird abgebaut (`NotchController.setEyesEnabled(false)`), Hover-, Blinzel- und Feder-Timer laufen nicht, das Gesicht bekommt keine Daten mehr. Wirkt sofort und bleibt über Neustarts gespeichert (`showNotchEyes` in den UserDefaults). Sprechen per Kurzbefehl, Fokus und Pomodoro laufen weiter; „Bluey schreiben“ öffnet dann den Chat im Bluey-Fenster.
+*Einstellungen ▸ Notch & Roboter ▸ Notch-Augen anzeigen.* Aus: Das Notch-Panel wird abgebaut (`NotchController.setEyesEnabled(false)`), Hover-, Blinzel- und Feder-Timer laufen nicht, das Gesicht bekommt keine Daten mehr. Wirkt sofort und bleibt über Neustarts gespeichert (`showNotchEyes` in den UserDefaults). Sprechen per Kurzbefehl, Fokus und Pomodoro laufen weiter; „Keramik schreiben“ öffnet dann den Chat im Keramik-Fenster.
 
 ## Nachmessung nach M3–M7 (2026-12-09)
 
-Release-Build aller Meilensteine, gleiche Methode (t = 20–50 s, kein Eingriff), neben dem laufenden Bluey:
+Release-Build aller Meilensteine, gleiche Methode (t = 20–50 s, kein Eingriff), neben dem laufenden Keramik:
 
 | Build | CPU Augen an | CPU Augen aus | Physical footprint |
 | --- | --- | --- | --- |
@@ -37,13 +51,13 @@ Die Schwankung kommt vom Mauszeiger (das Overlay läuft mit 30 fps, solange sich
 Ein `sample` zeigt dieselben Posten wie nach M1 (Cursor-Overlay, Notch-Hover) und nichts Neues. Die
 neuen Teile laufen im Leerlauf nicht: Mac-Tools reagiert nur auf CoreAudio-Ereignisse und startet erst
 beim ersten Gebrauch, den Teams-Status liest es nur auf Anfrage, und das Meeting-Archiv lädt erst,
-wenn Notizen ▸ Meetings geöffnet wird.
+wenn Meetings geöffnet wird.
 
 ## Hänger und CPU-Last in Meetings behoben (2026-12-09)
 
 Die App hing beim Öffnen von Meetings und brach in der Notiz-Funktion für Meetings ab.
 
-1. **Screenshots blockierten den Hauptthread (`eaec292`).** Screenshots wurden in voller Größe auf dem Hauptthread geladen. Die Meeting-Daten liegen in `~/Documents/Bluey Notes/` in iCloud mit optimiertem Speicher; nicht lokal vorhandene Dateien blockierten den Hauptthread, bis iCloud sie geladen hatte. Zusätzlich wurde pro Screenshot der ganze Notizordner aufgelistet. Jetzt werden Vorschaubilder im Hintergrund mit ImageIO verkleinert geladen und zwischengespeichert (`MeetingThumbnailCache`, max. 300 Bilder). Der Meeting-Ordner wird einmal gesucht und gecacht. Das Meeting-Archiv lädt nur geänderte `mac-call.json` neu (Abgleich über Änderungsdatum und Größe), und die Zeitlog-Datei wird nur geschrieben, wenn sich ihr Inhalt geändert hat.
+1. **Screenshots blockierten den Hauptthread (`eaec292`).** Screenshots wurden in voller Größe auf dem Hauptthread geladen. Die Meeting-Daten liegen in `~/Documents/Keramik Notizen/` in iCloud mit optimiertem Speicher; nicht lokal vorhandene Dateien blockierten den Hauptthread, bis iCloud sie geladen hatte. Zusätzlich wurde pro Screenshot der ganze Notizordner aufgelistet. Jetzt werden Vorschaubilder im Hintergrund mit ImageIO verkleinert geladen und zwischengespeichert (`MeetingThumbnailCache`, max. 300 Bilder). Der Meeting-Ordner wird einmal gesucht und gecacht. Das Meeting-Archiv lädt nur geänderte `mac-call.json` neu (Abgleich über Änderungsdatum und Größe), und die Zeitlog-Datei wird nur geschrieben, wenn sich ihr Inhalt geändert hat.
 2. **Weiterlaufender Timer nach Absturz (`eaec292`).** Nach einem Absturz lief der Timer eines Meetings weiter (Anzeige ~24 h). Beim ersten Laden wird ein unterbrochener Timer jetzt beim letzten Audio-Abschnitt geschlossen (`closeInterruptedTimer`).
 3. **Ca. 50 % CPU während der Aufnahme (`9c48b60`).** Das pulsierende Aufnahme-Symbol in der Leiste „Audio wird laufend gesichert“ (`symbolEffect(.pulse)`) ließ SwiftUI die komplette Meeting-Ansicht bei jedem Animationsbild neu layouten. Gemessen in der Vorschau: 18 % CPU mit Puls, 1,8 % ohne. Das Symbol ist während der Aufnahme jetzt statisch rot.
 4. **Layout in schmalen Spalten (`30f9164`, `9c48b60`).** Filter-Chips in Notizen brechen nicht mehr mitten im Wort um und scrollen horizontal. Die Meeting-Tableiste zeigt in schmalen Spalten nur den Namen des gewählten Tabs, die Audio-Sicherungsleiste hat eine Kurzform, und die Laufzeit im Meeting-Kopf wird nicht mehr abgeschnitten (stattdessen kürzt sich der Titel).

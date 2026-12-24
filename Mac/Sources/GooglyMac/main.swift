@@ -35,11 +35,11 @@ MainActor.assumeIsolated {
         return
     }
     if CommandLine.arguments.contains("--workspace-preview") {
-        // Development: only the workspace window and web app, with throwaway data, alongside a running Bluey.
+        // Development: only the workspace window and web app, with throwaway data, alongside a running Keramik.
         let app = NSApplication.shared
         let preview = WorkspacePreview()
         app.delegate = preview
-        app.setActivationPolicy(.regular)
+        app.setActivationPolicy(CommandLine.arguments.contains("--in-back") ? .accessory : .regular)
         app.run()
         return
     }

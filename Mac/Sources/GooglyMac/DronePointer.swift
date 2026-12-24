@@ -18,16 +18,6 @@ enum Keramik {
     static let red: UInt32 = 0xFF453A
 }
 
-/// What his pointer looks like.
-enum PointerStyle: String, CaseIterable {
-    /// A tiny Keramik drone that hovers over the target and lights it up.
-    case drone
-    /// The original blueberry teardrop with googly eyes.
-    case blueberry
-
-    var title: String { self == .drone ? "Keramik-Drohne" : "Blaubeere" }
-}
-
 /// The drone pointer: a small Keramik drone (white ceramic body, black visor, glowing eyes, two rotors and a
 /// cyan light underneath). Pointing, it hovers above the target and throws a cone of light onto it, with a
 /// glowing frame around the thing itself. All layers, positioned every frame by `CursorView`.

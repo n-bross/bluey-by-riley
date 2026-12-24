@@ -4,28 +4,32 @@ import UserNotifications
 import UIKit
 #endif
 
-/// The phone's side of the workspace. It keeps an offline copy, so todos, notes and the pomodoro work
-/// without the Mac, and syncs over the paired link when connected (the Mac merges, newest wins).
-/// Chat and attachments need the Mac, which holds the API key.
+/// The phone's side of the workspace. It keeps an offline copy of tasks, notes and the pomodoro and syncs it with the hub,
+/// and with the paired Mac when it's connected (newest wins either way). Chats with files or other models need the Mac,
+/// which holds the API key.
 @MainActor
 final class PhoneWorkspace: WorkspaceBackend {
     let model: WorkspaceModel
     private let link: MacLink
+    private let sync: WorkspaceSync
     private var saveWork: DispatchWorkItem?
     private var file: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("bluey-workspace.json")
     }
 
-    init(link: MacLink) {
+    init(link: MacLink, hub: HubClient) {
         self.link = link
         let saved = (try? Data(contentsOf: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("bluey-workspace.json")))
             .flatMap { try? WorkspaceCoding.decoder.decode(WorkspaceSnapshot.self, from: $0) } ?? WorkspaceSnapshot()
-        model = WorkspaceModel(snapshot: saved)
+        let model = WorkspaceModel(snapshot: saved)
+        self.model = model
+        sync = WorkspaceSync(isMac: false, send: { try await hub.exchangeWorkspace($0) }, mine: { model.snapshot }, receive: { model.receive($0) })
         model.advancesPomodoro = true
         model.backend = self
         model.onChange = { [weak self] snapshot in
             self?.saveSoon()
+            self?.sync.changed()
             PomodoroReminder.schedule(snapshot.pomodoro)
         }
         model.onPhaseFinished = { phase in
@@ -34,7 +38,13 @@ final class PhoneWorkspace: WorkspaceBackend {
             #endif
             _ = phase
         }
+        model.meetingTranscript = { [weak self] id in
+            (try? await self?.call("wsMeeting", text: id.uuidString))?.text.flatMap { $0.isEmpty ? nil : $0 }
+        }
     }
+
+    /// Looks for changes while the app is open.
+    func setActive(_ active: Bool) { active ? sync.start(every: 8) : sync.stop() }
 
     var isConnected: Bool { link.connected }
 
@@ -142,7 +152,7 @@ enum PomodoroReminder {
         requestPermission()  // asked the first time a pomodoro runs, not at launch
         let content = UNMutableNotificationContent()
         content.title = state.phase == .focus ? "Runde geschafft!" : "Pause vorbei"
-        content.body = state.phase == .focus ? "Zeit für eine kleine Pause. Bluey ist stolz auf dich." : "Bereit für die nächste Runde?"
+        content.body = state.phase == .focus ? "Zeit für eine kleine Pause. Keramik ist stolz auf dich." : "Bereit für die nächste Runde?"
         content.sound = .default
         center.add(UNNotificationRequest(identifier: id, content: content,
                                          trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))

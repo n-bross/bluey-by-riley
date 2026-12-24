@@ -6,6 +6,8 @@ import XCTest
 /// and the read-only meetings API (used by the MCP server) shapes its answers correctly.
 @available(macOS 15, *)
 final class MeetingBackupTests: XCTestCase {
+    override func setUp() async throws { useOwnNotesFolder() }
+
     private func tempFolder() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("bluey-backup-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -41,7 +43,7 @@ final class MeetingBackupTests: XCTestCase {
     func testUnfinishedChunkIsStillPlayableAfterACrash() throws {
         let folder = try tempFolder()
         let track = try MeetingAudio.Track(folder: folder, source: .microphone, firstBuffer: toneBuffer(index: 0))
-        for i in 0..<60 {  // 6 s of audio, never finished (as if Bluey crashed)
+        for i in 0..<60 {  // 6 s of audio, never finished (as if Keramik crashed)
             while !track.isReadyForMore { usleep(1_000) }
             try track.append(toneBuffer(index: i))
             usleep(20_000)

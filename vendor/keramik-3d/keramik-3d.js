@@ -1,5 +1,10 @@
 /*
- * Keramik 3D: the Keramik avatar (capsule shape) as a real 3D head, built with three.js (global THREE).
+ * Keramik 3D: Keramik as a real 3D robot, built with three.js (global THREE). His parts come from
+ * keramik-body.js (window.KA_PARTS), made by design/robot/build_robot.py; load that file first.
+ *
+ * With window.KA_BODY he has a body: torso with a round hatch, two feet, two short rigid arms. The parts
+ * hover next to each other with a narrow lit gap and never touch (see "the body"). Without it, only the
+ * head is shown, with arms that come out of its sides.
  *
  * Everything the 2D component (vendor/keramik-avatar) can do, rebuilt in 3D:
  *   - the same 12 moods (faces drawn on the head's display, eyes glancing independently of the head)
@@ -21,7 +26,9 @@
   'use strict';
   var T = window.THREE;
   var root = document.getElementById('ka3d');
-  if (!T || !root) return;
+  var PARTS = window.KA_PARTS;
+  if (!T || !root || !PARTS) return;
+  var BODY = !!window.KA_BODY;
   var FILL = window.KA_FILL || 0.8;
   var SNAP = !!window.KA_SNAP;   // previews: time only moves through ka._advance(sec)
 
@@ -54,11 +61,12 @@
     panel(3, 4, -6, 1, 3, 0xdfe6ff);
     panel(2, 4, 6, 0, -2, 0xfff1e0);
     panel(10, 2, 0, -5, 0, 0x22242a);
+    panel(16, 16, 0, 0, -7, 0xc4c9d6);   // behind him, so his outline stays light instead of picking up a dark rim
     var pm = new T.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(env, 0.035).texture;
   })();
   var key = new T.DirectionalLight(0xffffff, 0.9); key.position.set(-120, 160, 220); scene.add(key);
-  scene.add(new T.HemisphereLight(0xffffff, 0x30323a, 0.35));
+  scene.add(new T.HemisphereLight(0xffffff, 0x30323a, 0.28));
 
   // ======================================================================================
   // helpers
@@ -118,7 +126,8 @@
   // ======================================================================================
   // materials
   // ======================================================================================
-  var ceramic = new T.MeshPhysicalMaterial({ color: 0xf3f3f1, roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12 });
+  var ceramic = new T.MeshPhysicalMaterial({ color: 0xf0f0ee, roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.8 });
+  var shell = ceramic.clone(); shell.vertexColors = true;   // for the parts that carry their own soft shadow
   var trim = new T.MeshPhysicalMaterial({ color: 0xe9eaec, roughness: 0.4, clearcoat: 0.6 });
   var metal = new T.MeshStandardMaterial({ color: 0x3b3e46, roughness: 0.32, metalness: 0.75 });
   var gun = new T.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.38, metalness: 0.8 });
@@ -128,36 +137,50 @@
   var red = new T.MeshBasicMaterial({ color: 0xd8231a, toneMapped: false });   // a sign is flat, saturated red
   var white = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
 
+  function part(name, mirror) {   // one of his parts as a mesh geometry
+    var d = PARTS[name], bytes = function (s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
+    var q = new Int16Array(bytes(d.p)), n = new Int8Array(bytes(d.n)), tri = new Uint16Array(bytes(d.i));
+    var pos = new Float32Array(q.length), nor = new Float32Array(n.length), m = mirror ? -1 : 1;
+    for (var i = 0; i < q.length; i++) { var f = i % 3 ? 1 : m; pos[i] = q[i] / 100 * f; nor[i] = n[i] / 127 * f; }
+    if (mirror) for (var j = 0; j < tri.length; j += 3) { var k = tri[j]; tri[j] = tri[j + 1]; tri[j + 1] = k; }
+    var g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3));
+    g.setIndex(new T.BufferAttribute(tri, 1));
+    if (d.c) {                 // soft shadow where another part is close
+      var sh = new Uint8Array(bytes(d.c)), col = new Float32Array(q.length);
+      for (var v = 0; v < col.length; v++) col[v] = sh[Math.floor(v / 3)] / 255;
+      g.setAttribute('color', new T.BufferAttribute(col, 3));
+    }
+    return g;
+  }
+
   // ======================================================================================
   // the head
   // ======================================================================================
   var W = 176, H = 116, D = 56;
-  var BS = 12, BT = 13;
+  var NECK = BODY ? -50 : 0;   // he nods around this height
   var head = new T.Group();
   var pivot = new T.Group();   // turns, nods and bobs the whole head
+  head.position.y = -NECK;
   pivot.add(head); scene.add(pivot);
-  var bodyGeo = new T.ExtrudeGeometry(pill(W - 2 * BS, H - 2 * BS, (H - 2 * BS) / 2), {
-    depth: D - 2 * BT, bevelEnabled: true, bevelThickness: BT, bevelSize: BS, bevelSegments: 14 });
-  bodyGeo.center();
-  head.add(new T.Mesh(bodyGeo, ceramic));
+  head.add(new T.Mesh(part('head'), shell));
   var FRONT = D / 2;
 
-  // display
-  var SW = 140, SH = 88, SR = 40;
-  var FW = 700, FH = Math.round(FW * SH / SW), K = FW / SW;
+  // display: a shallow lens of black glass, set into the shell
+  var SW = 151.2, SH = 91.2;
+  var FW = 756, FH = Math.round(FW * SH / SW), K = FW / SW;
+  var SC = Math.min(SW / 120, SH / 92);   // the face drawing's scale on the display
   var face = canvasTex(FW, FH), fc = face.x;
-  var screenGeo = new T.ShapeGeometry(pill(SW, SH, SR));
+  var screenGeo = part('screen');
   (function () {
-    var uv = screenGeo.attributes.uv, pos = screenGeo.attributes.position;
-    for (var i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / SW + 0.5, pos.getY(i) / SH + 0.5);
+    var pos = screenGeo.attributes.position, uv = new Float32Array(pos.count * 2);
+    for (var i = 0; i < pos.count; i++) { uv[2 * i] = pos.getX(i) / SW + 0.5; uv[2 * i + 1] = pos.getY(i) / SH + 0.5; }
+    screenGeo.setAttribute('uv', new T.BufferAttribute(uv, 2));
   })();
-  var screen = new T.Mesh(screenGeo, new T.MeshBasicMaterial({ map: face.tex, toneMapped: false }));
-  screen.position.z = FRONT + 0.15; head.add(screen);
+  head.add(new T.Mesh(screenGeo, new T.MeshBasicMaterial({ map: face.tex, toneMapped: false })));
   var glass = new T.Mesh(screenGeo, new T.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.04, clearcoat: 1,
-    clearcoatRoughness: 0.02, transparent: true, opacity: 0.18, envMapIntensity: 1.6, depthWrite: false }));
-  glass.position.z = FRONT + 0.6; head.add(glass);
-  var rim = new T.Mesh(new T.ShapeGeometry(pillRing(SW + 4, SH + 4, SR + 2, 2)), new T.MeshStandardMaterial({ color: 0xd7d8db, roughness: 0.5 }));
-  rim.position.z = FRONT + 0.1; head.add(rim);
+    clearcoatRoughness: 0.02, transparent: true, opacity: 0.12, envMapIntensity: 1.6, depthWrite: false }));
+  glass.position.z = 0.3; head.add(glass);
 
   // ---- side hatches: a door lifts off the surface and glides down along the curve; a lit bay opens
   var SIDE_R = H / 2;                                // the side ends are half circles of this radius
@@ -181,7 +204,7 @@
     g.update(0);
     return g;
   }
-  var hatchR = makeHatch(1), hatchL = makeHatch(-1);
+  var hatchR = BODY ? null : makeHatch(1), hatchL = BODY ? null : makeHatch(-1);
 
   // ---- top: a lid over the antenna bay, and the little timer button
   var TOPY = H / 2;
@@ -191,7 +214,7 @@
   var lid = new T.Mesh(new T.ExtrudeGeometry(pill(21, 9, 4.5), { depth: 1.2, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.4, bevelSegments: 2 }), trim);
   lid.rotation.x = -Math.PI / 2; lid.position.set(0, 0, 4.5); lidHinge.add(lid);
   var btn = new T.Mesh(new T.CylinderGeometry(4, 4.4, 2.4, 28), new T.MeshStandardMaterial({ color: 0xff9f0a, roughness: 0.35, emissive: 0x5a2c00 }));
-  btn.position.set(-30, TOPY + 0.6, 6); head.add(btn);
+  btn.position.set(-30, TOPY + 0.6, 6); btn.visible = !BODY; head.add(btn);
 
   // ---- antenna (rises out of the top bay)
   var antenna = new T.Group(); antenna.position.set(0, TOPY, 4); head.add(antenna);
@@ -214,8 +237,9 @@
   // ---- shadow
   var sh = canvasTex(128, 128);
   (function (c) { var g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); })(sh.x);
-  var shadow = new T.Mesh(new T.PlaneGeometry(W * 1.1, D * 1.2), new T.MeshBasicMaterial({ map: sh.tex, transparent: true, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -H / 2 - 16; scene.add(shadow);
+  var GROUND = BODY ? -154.5 : -H / 2 - 16;
+  var shadow = new T.Mesh(new T.PlaneGeometry(BODY ? 150 : W * 1.1, BODY ? 92 : D * 1.2), new T.MeshBasicMaterial({ map: sh.tex, transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = GROUND; scene.add(shadow);
 
   // ======================================================================================
   // arms: shoulder collar in the bay, telescoping upper arm and forearm, metal joints
@@ -246,13 +270,219 @@
     };
     return a;
   }
-  var armR = makeArm(1), armL = makeArm(-1);
+  var armR = BODY ? null : makeArm(1), armL = BODY ? null : makeArm(-1);
+
+  // ======================================================================================
+  // the body (window.KA_BODY). Nothing is joined: torso, head, feet and arms hover next to each other with
+  // a narrow lit gap. The arms are rigid, they glide and turn but never stretch, and they are kept off the
+  // body and the head by the same distance fields those parts were cut from (design/robot/build_robot.py).
+  // ======================================================================================
+  var hold = head;             // what hands and tools are attached to
+  function fromHead(p) { return BODY ? hold.worldToLocal(head.localToWorld(p)) : p; }
+  function toHead(p) { return BODY ? head.worldToLocal(hold.localToWorld(p)) : p; }
+  var HAND_Y = -26, HATCH = V3(0, -92, 24), HINGE = V3(-15.4, -92, 28);
+  var BLUE = 0x64d2ff, AMBER = 0xffa51f, RED = 0xff3b30, GREEN = 0x34d86a, PINK = 0xff5c93;
+
+  // Arm poses: where the hand is, then how the arm lies: out (0 hangs down, π/2 to the side, π up),
+  // fwd (towards the viewer) and twist (turns the thumb). For the right arm; the left one is mirrored.
+  var REST = [59.8, -108, 0, 0.03, 0, 0], LID = [25, -91, 47, -1.2, 0.5, -0.5], DIP = [11, -92, 44, -1.3, 0.5, -0.5];
+  var TYPE = [35, -86, 52, -0.95, 0.7, -0.4], EAR = [113, -12, 2, 3.0, 0, 0];
+  var MOOD_POSE = {            // right arm, left arm, light, how lively he hops
+    neutral: [REST, REST, BLUE, 0], happy: [[88, -92, 8, 0.95, 0.1, 0.5], [88, -92, 8, 0.95, 0.1, 0.5], GREEN, 1],
+    think: [[33, -72, 50, -2.45, 0.3, -0.4], [34, -100, 42, -1.25, 0.4, -0.4], BLUE, 0], wow: [[100, -56, 12, 2.1, 0.1, 1.35], [100, -56, 12, 2.1, 0.1, 1.35], BLUE, 0.8],
+    focus: [TYPE, TYPE, BLUE, 0], oops: [[72, -100, 16, 0.35, 0.35, 0.9], [72, -100, 16, 0.35, 0.35, 0.9], AMBER, 0],
+    wink: [[95, -74, 24, 1.3, 0.25, 1.45], REST, BLUE, 0], sleep: [REST, REST, BLUE, 0],
+    question: [[88, -86, 26, 1.1, 0.5, 1.4], REST, AMBER, 0], alert: [[84, -90, 8, 0.8, 0, 0.6], [84, -90, 8, 0.8, 0, 0.6], AMBER, 0.4],
+    meh: [[60, -103, 17, -0.5, 0.2, 0], [60, -103, 17, -0.5, 0.2, 0], RED, 0], confused: [[88, -86, 26, 1.1, 0.5, 1.4], [88, -86, 26, 1.1, 0.5, 1.4], AMBER, 0]
+  };
+  var REACT_POSE = {
+    stop: [[108, -50, 22, 2.0, 0.1, 1.35], [60, -103, 17, -0.5, 0.2, 0], RED, 0], idea: [[101, -50, 14, 2.3, 0.1, 1.35], REST, AMBER, 0.6],
+    heart: [[15, -80, 48, -1.35, 0.45, -0.5], [15, -80, 48, -1.35, 0.45, -0.5], PINK, 0.5], timer: [REST, REST, AMBER, 0],
+    confetti: [[92, -72, 34, 1.25, 0.6, 0.6], [92, -80, 14, 1.2, 0.1, 0.8], GREEN, 1], coffee: [[94, -78, 30, 1.2, 0.5, 0.9], REST, BLUE, 0],
+    thumb: [[100, -74, 26, 1.4, 0.3, 1.5], REST, GREEN, 0.6], wave: [[106, -46, 14, 2.4, 0.1, 1.35], REST, BLUE, 0.5],
+    umbrella: [[113, -30, 14, 2.5, 0.05, 1.2], REST, BLUE, 0], magnifier: [[48, -50, 62, -2.6, 0.3, -0.4], REST, BLUE, 0],
+    music: [[80, -94, 14, 0.8, 0.2, 0.4], [80, -94, 14, 0.8, 0.2, 0.4], PINK, 0], battery: [[62, -109, 10, 0.05, 0.25, 0], [62, -109, 10, 0.05, 0.25, 0], RED, 0]
+  };
+  var BARE = { wave: 1, thumb: 1 };   // done with his own hand, nothing comes out of the hatch
+
+  function slabD(flat, depth, r) { var u = flat + r, v = depth + r; return Math.hypot(Math.max(u, 0), Math.max(v, 0)) + Math.min(Math.max(u, v), 0) - r; }
+  function headD(x, y, z) { var f = Math.hypot(Math.max(Math.abs(x) - 30, 0), y) - 58; return z > 0 ? slabD(f, z - 28, 12) : slabD(f, -z - 28, 25); }
+  function bodyD(x, y, z) {
+    var hw = 45.5 + clamp((-61 - y) / 63) * 3, k = 48.5 / hw, r = y > -92.5 ? 17 : 21;
+    var a = Math.abs(x * k) - 48.5 + r, b = Math.abs(y + 92.5) - 31.5 + r;
+    var f = (Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r) / k;
+    var bulge = z > 0 ? 1 + 0.11 * Math.exp(-(x * x) / 1156 - (y + 95) * (y + 95) / 729) : 1;
+    return slabD(f, Math.abs(z / bulge) - 24.5, 16);
+  }
+  function awayFrom(f, p) {    // [distance, direction away from the part]
+    var e = 0.4, g = V3(f(p.x + e, p.y, p.z) - f(p.x - e, p.y, p.z), f(p.x, p.y + e, p.z) - f(p.x, p.y - e, p.z), f(p.x, p.y, p.z + e) - f(p.x, p.y, p.z - e));
+    return [f(p.x, p.y, p.z), g.lengthSq() > 1e-9 ? g.normalize() : V3(0, 0, 1)];
+  }
+
+  function podArm(side) {
+    var a = { side: side, g: new T.Group(), want: REST.slice(), now: REST.slice() };
+    a.pod = new T.Mesh(part('pod', side < 0), ceramic); a.hand = new T.Mesh(part('hand', side < 0), ceramic);
+    a.hand.position.y = HAND_Y; a.g.add(a.pod, a.hand);
+    var qa = new T.Quaternion(), X = V3(1, 0, 0), Z = V3(0, 0, 1), inv = new T.Quaternion();
+    // glides towards a pose (soft start, soft stop) and returns where the hand is
+    a.go = function (pose, k) {
+      for (var i = 0; i < 6; i++) { a.want[i] += (pose[i] - a.want[i]) * k; a.now[i] += (a.want[i] - a.now[i]) * k; }
+      var v = a.now, h = V3(side * v[0], v[1], v[2]);
+      a.g.quaternion.setFromAxisAngle(Z, side * v[3]).multiply(qa.setFromAxisAngle(X, -v[4])).multiply(qa.setFromAxisAngle(UP, side * v[5]));
+      inv.copy(a.g.quaternion).invert();
+      for (var round = 0; round < 5; round++) {
+        var push = V3(0, 0, 0), most = 0.02;
+        [-37, -30, -22, -10, 0, 9, 16].forEach(function (y) {
+          var c = V3(0, y - HAND_Y, 0).applyQuaternion(a.g.quaternion).add(h);
+          [bodyD, headD].forEach(function (f, isHead) {
+            var r = awayFrom(f, isHead ? toHead(c.clone()) : c), g = r[1].clone().applyQuaternion(inv);
+            var need = Math.hypot(g.x * 8.8, y < -34 || y > 12 ? g.y * 4 : g.y * 2, g.z * 12.6) + 2.4 - r[0];
+            if (need > most) { most = need; push.copy(r[1]).multiplyScalar(need); }
+          });
+        });
+        if (most < 0.05) break;
+        h.add(push);
+      }
+      a.g.position.copy(V3(0, -HAND_Y, 0).applyQuaternion(a.g.quaternion).add(h));
+      return h;
+    };
+    return a;
+  }
+
+  function makeBody() {
+    var b = { stage: new T.Group(), lean: new T.Group(), rig: new T.Group(), lx: 0, lz: 0, hop: 0, on: 0, color: new T.Color(BLUE), to: new T.Color(BLUE) };
+    scene.add(b.stage);
+    b.lean.position.y = -150; b.rig.position.y = 150;            // he leans from the ground up
+    b.stage.add(b.lean); b.lean.add(b.rig); b.rig.add(pivot);
+    hold = b.rig;
+    b.torso = new T.Mesh(part('torso'), shell); b.rig.add(b.torso);
+    b.feet = [1, -1].map(function (s) { var f = new T.Mesh(part('foot', s < 0), shell); b.stage.add(f); return f; });
+    b.ears = [1, -1].map(function (s) { var e = new T.Mesh(part('ear', s < 0), ceramic); head.add(e); return e; });
+    b.arms = [podArm(1), podArm(-1)]; b.arms.forEach(function (a) { b.rig.add(a.g); });
+
+    b.light = new T.MeshBasicMaterial({ color: BLUE, toneMapped: false, side: T.DoubleSide });
+    var neck = new T.Mesh(new T.CircleGeometry(1, 48), b.light); neck.rotation.x = -Math.PI / 2; neck.scale.set(25, 10, 1); neck.position.y = -60.3; b.rig.add(neck);
+    [1, -1].forEach(function (s) {
+      var strip = new T.Mesh(new T.ShapeGeometry(pill(4.8, 23, 2.4)), b.light);
+      strip.position.set(s * 47.1, -88, 0); strip.rotation.set(0, s * Math.PI / 2, 0); strip.rotateX(-0.048); b.rig.add(strip);
+    });
+    var ring = new T.Mesh(new T.TorusGeometry(15.8, 1.0, 10, 72), b.light); ring.position.set(0, -92, 23.4); b.rig.add(ring);
+    // behind the lid: a well of light his tools come out of
+    b.well = canvasTex(128, 128);
+    b.portal = new T.Mesh(new T.CircleGeometry(17.4, 48), new T.MeshBasicMaterial({ map: b.well.tex, toneMapped: false })); b.portal.position.set(0, -92, 17.3); b.rig.add(b.portal);
+    b.lid = new T.Group(); b.lid.position.copy(HINGE); b.rig.add(b.lid);
+    var cover = new T.Mesh(part('lid'), ceramic); cover.position.copy(HINGE).negate(); b.lid.add(cover);
+    b.spill = [[-60, 36], [-92, 44]].map(function (q) { var l = new T.PointLight(BLUE, 0, 70, 2); l.position.set(0, q[0], q[1]); b.rig.add(l); return l; });
+    b.orb = new T.Mesh(new T.SphereGeometry(5, 24, 18), b.light); b.orb.visible = false; b.rig.add(b.orb);
+    b.apart = { head: headD, body: bodyD, toHead: toHead };   // for the test that nothing touches
+    b.drawWell = function () {
+      var c = b.well.x, g = c.createRadialGradient(64, 64, 4, 64, 64, 64), hex = '#' + b.color.getHexString();
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, hex); g.addColorStop(1, '#04101c');
+      c.globalAlpha = 1; c.fillStyle = g; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#ffffff'; c.lineWidth = 2;
+      for (var i = 0; i < 4; i++) { var k = 1 - (clock * 0.7 + i / 4) % 1; c.globalAlpha = 0.5 * Math.sin(k * Math.PI); c.beginPath(); c.arc(64, 64, 62 * k, 0, 7); c.stroke(); }
+      b.well.tex.needsUpdate = true;
+    };
+    return b;
+  }
+  var body = BODY ? makeBody() : null;
+
+  function bodyPose() {
+    if (reaction) return timerDone && reaction === 'timer' ? MOOD_POSE.happy : REACT_POSE[reaction];
+    if (act) return Vv.hud > 0.5 ? MOOD_POSE.focus : MOOD_POSE.neutral;
+    if (clock < bootHappyUntil && mood === 'neutral') return MOOD_POSE.happy;
+    return Vv.boot < 0.86 ? MOOD_POSE.neutral : MOOD_POSE[mood] || MOOD_POSE.neutral;
+  }
+  // arms, hatch, tools and glasses
+  function moveBody(n) {
+    var b = body, ext = Vv.ext, gk = Vv.gk, pose = bodyPose(), R = pose[0].slice(), L = pose[1].slice(), open = 0, k = 0.17;
+    var edge = function (o) { var th = Math.min(0.75, 1.9 * o); return [HINGE.x + 31 * Math.cos(th) + 10, -91, HINGE.z + 31 * Math.sin(th) + 18, -1.2, 0.5, -0.5]; };
+    var busy = gk > 0.001 && gk < 0.999;
+    Object.keys(tools).forEach(function (t) { tools[t].visible = false; });
+    b.orb.visible = false; glasses.visible = gk >= 0.999;
+    if (glasses.visible) { glasses.position.copy(EYES_AT); glasses.scale.setScalar(1); glasses.rotation.set(0, 0, 0); }
+    if (busy) {                // glasses: out of the hatch, unfolded in front of him, put on with both hands
+      open = seg(gk, 0.1, 0.2) * (1 - seg(gk, 0.34, 0.44)); k = 0.22;
+      R = gk < 0.1 ? LID : gk < 0.17 ? edge(open) : DIP; L = REST;
+      if (gk > 0.21) {
+        var up = seg(gk, 0.24, 0.46), on = seg(gk, 0.5, 0.7), size = 0.2 + 0.55 * up + 0.25 * on;
+        var at = lerpV(lerpV(toHead(V3(0, -92, 24)), toHead(V3(0, -72, 62)), up), EYES_AT, on);
+        glasses.visible = true; glasses.position.copy(at); glasses.scale.setScalar(size * seg(gk, 0.21, 0.25) + 0.01); glasses.rotation.set(0, Math.PI / 2 * (1 - seg(gk, 0.3, 0.45)), 0);
+        var c = fromHead(at.clone()), side = 38 * size + 9, grip = [side, c.y - 3, c.z + 8, -1.5 - 0.75 * on, 0.35, -0.4];
+        if (gk > 0.25) R = grip; if (gk > 0.33) L = grip;
+        if (gk > 0.76) R = L = REST;
+      }
+    } else if (shown && BARE[shown]) {
+      if (ext < 0.35) R = REST.slice();
+      else if (shown === 'wave') { R[3] += Math.sin(clock * 9) * 0.3 * seg(ext, 0.7, 1); R[0] += Math.sin(clock * 9) * 5 * seg(ext, 0.7, 1); k = 0.24; }
+    } else if (shown && ext > 0.001) {
+      open = seg(ext, 0.17, 0.32) * (1 - seg(ext, 0.56, 0.72)); k = 0.22;
+      R = ext < 0.16 ? LID : ext < 0.27 ? edge(open) : ext < 0.44 ? DIP : REACT_POSE[shown][0];
+    }
+    if (Vv.extL > 0.12) { L = EAR.slice(); L[0] -= 2.4 * Vv.press; }
+    if (pose === MOOD_POSE.focus) { R[1] += Math.sin(clock * 8) * 1.6; L[1] += Math.sin(clock * 8 + 2) * 1.6; }
+    if (reaction === 'music') { R[1] += Math.sin(clock * 6.4) * 5; L[1] -= Math.sin(clock * 6.4) * 5; }
+    if (pose[3] >= 1 && !shown) { R[1] += Math.sin(clock * 8.4) * 5; L[1] += Math.sin(clock * 8.4 + 1) * 5; }
+    if (R === REST || pose[0] === REST) { R = R.slice(); R[3] += Math.sin(clock * 1.8 - 0.8) * 0.02; }
+    k = 1 - Math.pow(1 - k, n);
+    var hand = b.arms[0].go(R, k); b.arms[1].go(L, k);
+    b.lid.rotation.y = -1.95 * open;
+    if (open > 0.01) b.drawWell();
+    if (shown && !BARE[shown] && !busy && ext > 0.3) {
+      // what he takes out arrives as a drop of light and unfolds in his hand
+      var tt = clamp((ext - 0.6) / 0.4), out = seg(ext, 0.3, 0.44);
+      b.orb.visible = tt < 0.25; b.orb.position.copy(lerpV(HATCH, hand.clone().add(V3(0, 5, 9)), out)); b.orb.scale.setScalar(Math.max(0.01, seg(ext, 0.3, 0.38) * (1 - tt * 4)));
+      var tl = tools[shown]; tl.visible = tt > 0.001;
+      if (tl.visible) {
+        tl.scale.setScalar(1);
+        if (shown === 'confetti') {
+          if (!fired && ext >= 0.999) { fired = true; recoil = 1; flash = 1; firePending = true; }
+          recoil *= Math.pow(0.86, n); flash *= Math.pow(0.8, n);
+          tl.update(tt, hand.clone().add(V3(0, 11, 4)), recoil, flash);
+        } else tl.update(tt, shown === 'coffee' ? hand.clone().add(V3(0, 9, 6)) : hand, clock);
+        if (BIG[shown]) tl.scale.multiplyScalar(BIG[shown]);
+        tl.rotation.z = shown === 'stop' ? -0.16 : 0;
+      }
+    }
+  }
+  // stance, hovering, lean, light
+  function placeBody(yaw, pitch, roll, bob, sc, down) {
+    var b = body, pose = bodyPose(), dt = 1 / 60, m = !reaction && !act ? mood : null, music = reaction === 'music', awake = 1 - down;
+    if (posed) { yaw = 0; pitch = 0; roll = 0; }
+    var lively = pose[3] * (clock - Math.max(moodAt, bootHappyUntil - 1.8) < 2.6 ? 1 : 0.25) * awake;
+    b.hop += (lively - b.hop) * 0.06;
+    var hop = Math.abs(Math.sin(clock * 4.2)) * 7 * b.hop;
+    b.lz += ((music ? Math.sin(clock * 3.2) * 0.05 : -headG.x * 0.02 - vec[33] * 0.0025) * awake - b.lz) * 0.08;
+    b.lx += ((m === 'focus' || act ? 0.045 : m === 'wow' || m === 'alert' ? -0.035 : headG.y * 0.015) * awake + 0.03 * down - b.lx) * 0.08;
+    var tap = music ? 3 : m === 'think' ? 1.6 : 0;
+    var breath = m === 'sleep' ? 0.5 + 0.5 * Math.sin(clock * 1.1) : 0.7 + 0.7 * Math.sin(clock * 1.8);
+    var hover = (0.9 + breath + tap) * awake + 50 * Math.abs(b.lz) + 27 * Math.abs(b.lx);
+    b.feet[0].position.y = hop * 0.7 + (music ? Math.max(0, Math.sin(clock * 3.2)) * 3 : 0);
+    b.feet[1].position.y = hop * 0.7 + (music ? Math.max(0, -Math.sin(clock * 3.2)) * 3 : tap ? Math.max(0, Math.sin(clock * 7)) * 1.6 : 0);
+    b.lean.position.y = -150 + hover + hop;
+    b.lean.rotation.set(b.lx, 0, b.lz);
+    b.stage.rotation.set(posed ? posed[1] : 0, posed ? posed[0] : yaw * 0.34, 0);
+    b.stage.scale.setScalar(1 + (sc - 1) * 0.5);
+    // the head nods over the body; tilting would close the gap, so it rises a little with every tilt
+    var p = pitch * 0.62 + 0.13 * down + 0.13 * (1 - sm((Vv.boot - 0.5) / 0.2)) - b.lx, ro = Math.max(-0.11, Math.min(0.11, roll * 0.85 - b.lz * 0.5));
+    pivot.rotation.set(p, yaw * 0.7, ro);
+    pivot.position.y = NECK + (0.35 + 0.35 * Math.sin(clock * 1.8 - 0.9)) * awake + Math.max(0, Math.abs(p) * 17 + Math.abs(ro) * 28 - 0.5) + hop * 0.35;
+    var ear = Math.max(0.01, 1 - clamp(Vv.phones / 0.12));   // make room for the headphones
+    b.ears.forEach(function (e, i) { e.visible = ear > 0.02; e.position.x = (i ? 1 : -1) * (6 * (1 - ear) + (i ? 1.3 * Vv.press : 0)); });
+    // light: calm blue, amber when something needs you, red when it is serious, green when it worked
+    b.to.setHex(pose[2]); b.color.lerp(b.to, 0.09);
+    var bk = Vv.boot, on = offDone ? 0 : (bk < 0.2 ? (bk > 0.06 && Math.floor(clock * 14) % 3 ? 0.7 : 0.08) : 1) * awake;
+    var busy = act || m === 'think' || m === 'focus', pulse = m === 'sleep' ? 0.32 + 0.12 * Math.sin(clock * 1.1) : busy ? 0.78 + 0.22 * Math.sin(clock * 4) : reaction === 'stop' || m === 'alert' ? 0.7 + 0.3 * Math.sin(clock * 9) : 0.94 + 0.06 * Math.sin(clock * 1.8);
+    b.on += (on * pulse - b.on) * 0.3;
+    b.light.color.copy(b.color).multiplyScalar(0.07 + 0.93 * b.on);
+    b.spill.forEach(function (l) { l.color.copy(b.color); l.intensity = 0.55 * b.on; });
+    shadow.material.opacity = 0.8 - 0.03 * hop; shadow.scale.setScalar(1 - hop * 0.012);
+  }
 
   // ======================================================================================
   // tools
   // ======================================================================================
   var tools = {};
-  function tool(name) { var g = new T.Group(); g.visible = false; head.add(g); tools[name] = g; return g; }
+  function tool(name) { var g = new T.Group(); g.visible = false; hold.add(g); tools[name] = g; return g; }
 
   // STOP: pole telescopes up out of the hand in three sections, then the sign fans open from 8 petals
   (function () {
@@ -403,11 +633,11 @@
     g.tip = new T.Mesh(new T.SphereGeometry(1.4, 10, 8), metal); g.add(g.tip);
     g.update = function (t, hand) {
       g.position.set(0, 0, 0);
-      var top = V3(10, TOPY + 42, 6), grow = sm(t / 0.42);
+      var top = BODY ? V3(44, TOPY + 52, 8) : V3(10, TOPY + 42, 6), grow = sm(t / 0.42);
       var end = lerpV(hand, top, grow);
       placeBetween(g.shaft, hand, end);
       var open = eob(seg(t, 0.42, 1));
-      var radius = 4 + 44 * open, height = 30 - 8 * open;
+      var radius = 4 + (BODY ? 60 : 44) * open, height = 30 - (BODY ? 4 : 8) * open;
       g.canopy.visible = grow > 0.95;
       g.canopy.position.copy(end).add(V3(0, -height / 2 + 2, 0));
       g.canopy.scale.set(radius, height, radius);
@@ -428,9 +658,9 @@
     g.lens = new T.Group(); g.add(g.lens);
     g.lens.add(new T.Mesh(new T.TorusGeometry(10, 1.3, 12, 40), metal));
     g.lens.add(new T.Mesh(new T.CircleGeometry(9.6, 40), new T.MeshPhysicalMaterial({ color: 0xbfe3ff, roughness: 0.02, transparent: true, opacity: 0.28, clearcoat: 1, depthWrite: false })));
-    var EYE = V3((120 - 100) * 0.978, 2, FRONT + 7);
     g.update = function (t, hand) {
       g.position.set(0, 0, 0);
+      var EYE = fromHead(V3(20 * SC, 2, FRONT + 7));
       var k = sm(t / 0.6), lensP = lerpV(hand.clone().add(V3(0, 6, 0)), EYE, k);
       placeBetween(g.handle, hand, lensP.clone().add(V3(0, -9.5 * clamp(t * 3), 0)));
       g.lens.position.copy(lensP);
@@ -467,7 +697,7 @@
     var bridge = new T.Mesh(new T.TorusGeometry(3.4, 1.1, 8, 16, Math.PI), frameMat); bridge.position.set(0, 2.5, 1); glasses.add(bridge);
     glasses.led = new T.Mesh(new T.SphereGeometry(1.3, 10, 8), glowBlue); glasses.led.position.set(31, 7, 2.2); glasses.add(glasses.led);
   })();
-  var EYES_AT = V3(0, (98 - 96) * 0.978, FRONT + 3);
+  var EYES_AT = V3(0, 2 * SC, FRONT + 3);
 
   // ======================================================================================
   // HUD: a curved hologram in three panels that unfolds in front of him
@@ -599,10 +829,10 @@
     fx.width = w * dpr; fx.height = h * dpr; fxc.setTransform(dpr, 0, 0, dpr, 0, 0);
     camera.aspect = w / h;
     var tan = Math.tan(camera.fov * Math.PI / 360);
-    var needH = (H + 64) / FILL, needW = (W + 80) / FILL;   // room for arms, props and the HUD
+    var needH = (BODY ? 262 : H + 64) / FILL, needW = (W + 80) / FILL;   // room for arms, props and the HUD
     var dist = Math.max(needH, needW / camera.aspect) / (2 * tan) + D / 2;
-    camera.position.set(0, 6, dist);
-    camera.lookAt(0, -8, 0);
+    camera.position.set(0, BODY ? -4 : 6, dist);
+    camera.lookAt(0, BODY ? -34 : -8, 0);
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
@@ -730,7 +960,7 @@
   var mood = 'neutral', reaction = null, act = null, lastAct = null, query = '';
   var shown = null;                    // tool currently in the right hand
   var timerDone = false, bootHappyUntil = 0, offDone = false;
-  var hudAt = 0, fired = false, recoil = 0, flash = 0, firePending = false, reactAt = 0;
+  var moodAt = 0, hudAt = 0, fired = false, recoil = 0, flash = 0, firePending = false, reactAt = 0;
   var Vv = { ext: 0, extL: 0, press: 0, ant: 0, phones: 0, gk: 0, hud: 0, boot: 1, off: 0 };
   var tweens = {}, timers = [];
   function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
@@ -756,10 +986,11 @@
   // the 2D component's choreography, slowed a little so the 3D mechanics read well
   function sequence(next) {
     var side = SIDE.indexOf(next) >= 0 ? next : null;
+    var out = !BODY ? 1.8 : BARE[side] ? 1.1 : 2.6;   // through the hatch takes a little longer
     if (shown !== side) {
-      var bringIn = function () { shown = side; Vv.ext = 0; fired = false; if (side) tween('ext', 1, 1.8); };
-      if (shown && Vv.ext > 0) tween('ext', 0, 0.9, bringIn); else bringIn();
-    } else if (side && Vv.ext < 1) tween('ext', 1, 1.8);
+      var bringIn = function () { shown = side; Vv.ext = 0; fired = false; if (side) tween('ext', 1, out); };
+      if (shown && Vv.ext > 0) tween('ext', 0, BODY && !BARE[shown] ? 1.5 : 0.9, bringIn); else bringIn();
+    } else if (side && Vv.ext < 1) tween('ext', 1, out);
     var antOn = next === 'idea' || next === 'stop';
     tween('ant', antOn ? 1 : 0, antOn ? 1.4 : 0.9);
     tween('phones', next === 'music' ? 1 : 0, next === 'music' ? 2.0 : 1.1);
@@ -787,7 +1018,6 @@
   // display drawing
   // ======================================================================================
   var vec = faceVec(MOODS.neutral);
-  var SC = Math.min(SW / 120, SH / 92);
   function currentDef() {
     if (reaction) return timerDone && reaction === 'timer' ? TIMER_DONE : REACTS[reaction];
     if (act && Vv.gk > 0.5) return READ;
@@ -880,6 +1110,7 @@
     return { x: (tmpV.x + 1) / 2 * root.clientWidth, y: (1 - tmpV.y) / 2 * root.clientHeight };
   }
   function headPoint(x, y, z) { return head.localToWorld(V3(x, y, z)); }
+  function groundY() { return BODY ? toScreen(V3(0, GROUND, 0)).y : null; }
   function pxPerUnit() {
     var a = toScreen(headPoint(-W / 2, 0, FRONT)), b = toScreen(headPoint(W / 2, 0, FRONT));
     return Math.max(0.2, Math.hypot(b.x - a.x, b.y - a.y) / W);
@@ -901,8 +1132,8 @@
       var side = Math.random() < 0.5 ? -1 : 1, ear = toScreen(headPoint(side * (W / 2 + 14), 6, 0));
       parts.push({ k: 'note', x: ear.x, y: ear.y, vx: side * 0.5 * u, vy: -0.9 * u, life: 1, s: u, ch: Math.random() < 0.5 ? '♪' : '♫', r: 0, vr: 0 });
     } else if (reaction === 'umbrella' && tools.umbrella.span && Vv.ext > 0.97) {
-      var sp = tools.umbrella.span, cc = toScreen(head.localToWorld(sp.c.clone())), rr = sp.r * u;
-      parts.push({ k: 'rain', x: cc.x + (Math.random() - 0.5) * rr * 3.2, y: cc.y - 120 * u, vx: -0.6 * u, vy: 7 * u, life: 1, s: u, r: 0, vr: 0, floorX: [cc.x - rr, cc.x + rr], floor: cc.y, bottom: top.y + H * u * 1.3 });
+      var sp = tools.umbrella.span, cc = toScreen(hold.localToWorld(sp.c.clone())), rr = sp.r * u;
+      parts.push({ k: 'rain', x: cc.x + (Math.random() - 0.5) * rr * 3.2, y: cc.y - 120 * u, vx: -0.6 * u, vy: 7 * u, life: 1, s: u, r: 0, vr: 0, floorX: [cc.x - rr, cc.x + rr], floor: cc.y, bottom: groundY() || top.y + H * u * 1.3 });
     } else if (reaction === 'coffee' && tools.coffee.top && Vv.ext > 0.95) {
       var cp = toScreen(tools.coffee.top);
       parts.push({ k: 'steam', x: cp.x + (Math.random() - 0.5) * 6 * u, y: cp.y, vx: 0, vy: -0.6 * u, life: 1, s: u, r: 0, vr: 0 });
@@ -964,6 +1195,79 @@
     var bl = eyesOpen ? 1 - 0.92 * blink : 1;
 
     // ---- mechanics
+    if (BODY) moveBody(n); else moveHeadArms(n);
+
+    // antenna: the lid flips open, the rods rise one after the other, the lamp comes on top
+    var ant = Vv.ant;
+    lidHinge.rotation.x = -1.9 * eob(seg(ant, 0, 0.3));
+    var r1 = sm((ant - 0.25) / 0.45), r2 = eob(seg(ant, 0.55, 1));
+    antenna.visible = ant > 0.2;
+    rod1.position.y = -6 + 12 * r1; rod2.position.y = rod1.position.y + 10 * r2;
+    lamp.position.y = rod2.position.y + 7.5; lamp.scale.setScalar(Math.max(0.01, sm((ant - 0.5) / 0.3)));
+    var lampColor = reaction === 'stop' ? (Math.floor(clock * 3) % 2 ? 0xff453a : 0x7a1410) : (reaction === 'idea' ? 0xffd60a : 0xffffff);
+    lampMat.color.setHex(lampColor); lampMat.emissive.setHex(lampColor);
+    rays.visible = reaction === 'idea' && ant > 0.95;
+    rays.position.y = lamp.position.y; var rs = 30 + Math.sin(clock * 6) * 4; rays.scale.set(rs, rs, 1);
+
+    // headphones: cups out of both hatches, then the band assembles from both sides toward the top
+    var ph = Vv.phones;
+    phones.visible = ph > 0.12;
+    if (phones.visible) {
+      var cupK = eob(seg(ph, 0.12, 0.45));
+      cups.forEach(function (c) { var s = c.userData.s; c.position.set(s * (W / 2 - 4 + 14 * cupK), 0, 2); c.scale.setScalar(Math.max(0.05, cupK)); });
+      var bandK = seg(ph, 0.45, 1), N = bandSegs.length, half = N / 2;
+      bandSegs.forEach(function (bs2, i) {
+        var j = i < half ? i : N - 1 - i;
+        var vis = clamp(bandK * half - j);
+        var th = Math.PI * (i + 0.5) / N;
+        bs2.position.set(Math.cos(th) * (W / 2 + 10), 8 + Math.sin(th) * (H / 2 + 6), 2);
+        bs2.rotation.z = th - Math.PI / 2;
+        bs2.scale.setScalar(Math.max(0.01, eob(vis))); bs2.visible = vis > 0.01;
+      });
+    }
+
+    // HUD: the centre panel springs open, then the wings swing out from behind it
+    var hk = Vv.hud;
+    hud.visible = hk > 0.01 && !!(act || lastAct);
+    if (hud.visible) {
+      var cK = eob(seg(hk, 0, 0.45)), wK = eob(seg(hk, 0.35, 1));
+      pC.holder.scale.set(Math.max(0.05, 0.15 + 0.85 * cK), Math.max(0.01, cK), Math.max(0.05, 0.15 + 0.85 * cK));
+      pL.holder.rotation.y = -(1 - wK) * 51 * Math.PI / 180;
+      pR.holder.rotation.y = (1 - wK) * 51 * Math.PI / 180;
+      pL.mesh.material.opacity = pR.mesh.material.opacity = clamp(wK * 1.4);
+      pC.mesh.material.opacity = clamp(cK * 1.5);
+      drawHud(clock);
+    }
+
+    // ---- head pose
+    var yaw = headG.x * 0.38, pitch = headG.y * 0.2;
+    var roll = Math.sin(clock * 0.7) * 0.015 - headG.x * 0.03 - vec[33] * Math.PI / 180;
+    var bob = Math.sin(clock * 1.8) * 1.2 - vec[34], sc = vec[35];
+    var curMood = !reaction && !act ? mood : null;
+    if (curMood === 'sleep') bob = Math.sin(clock * 1.1) * 2.2 - vec[34];
+    if (curMood === 'oops' || curMood === 'meh') roll += Math.sin(clock * 3) * 0.02;
+    if (curMood === 'confused') roll += Math.sin(clock * 1.3) * 0.05;
+    if (reaction === 'music') { roll += Math.sin(clock * 3.2) * 0.07; bob += Math.abs(Math.sin(clock * 3.2)) * 1.5; }
+    if (reaction === 'battery') { pitch += 0.12; bob += Math.sin(clock * 0.9) * 0.6; }
+    if (reaction === 'stop') yaw += Math.sin((clock - reactAt) * 26) * 0.05 * Math.max(0, 1 - (clock - reactAt) / 0.6);
+    if (act && Vv.hud > 0.5) pitch += 0.1;    // glancing down at the HUD
+    var offK = Vv.off, down = offDone ? 1 : sm(offK);
+    if (BODY) placeBody(yaw, pitch, roll, bob, sc, down);
+    else {
+      if (posed) { yaw = posed[0]; pitch = posed[1]; roll = 0; }
+      pitch += 0.18 * down; bob -= 4 * down;
+      pivot.rotation.set(pitch, yaw, roll);
+      pivot.position.y = bob;
+      pivot.scale.setScalar(sc);
+      shadow.material.opacity = 0.9 * (1 - bob / 30);
+      shadow.scale.setScalar(1 - bob / 80);
+    }
+
+    drawFace(bl, faceG);
+  }
+
+  // the head-only robot: arms, tools and glasses come out of the hatches in his sides
+  function moveHeadArms(n) {
     var ext = Vv.ext, extL = Vv.extL, gk = Vv.gk, ph = Vv.phones;
     var gArms = gk > 0.001 && gk < 0.999;
     var hOpenG = seg(gk, 0, 0.08) * (1 - seg(gk, 0.93, 1));
@@ -1017,74 +1321,11 @@
     }
     btn.position.y = TOPY + 0.6 - Vv.press * 1.6;
 
-    // antenna: the lid flips open, the rods rise one after the other, the lamp comes on top
-    var ant = Vv.ant;
-    lidHinge.rotation.x = -1.9 * eob(seg(ant, 0, 0.3));
-    var r1 = sm((ant - 0.25) / 0.45), r2 = eob(seg(ant, 0.55, 1));
-    antenna.visible = ant > 0.2;
-    rod1.position.y = -6 + 12 * r1; rod2.position.y = rod1.position.y + 10 * r2;
-    lamp.position.y = rod2.position.y + 7.5; lamp.scale.setScalar(Math.max(0.01, sm((ant - 0.5) / 0.3)));
-    var lampColor = reaction === 'stop' ? (Math.floor(clock * 3) % 2 ? 0xff453a : 0x7a1410) : (reaction === 'idea' ? 0xffd60a : 0xffffff);
-    lampMat.color.setHex(lampColor); lampMat.emissive.setHex(lampColor);
-    rays.visible = reaction === 'idea' && ant > 0.95;
-    rays.position.y = lamp.position.y; var rs = 30 + Math.sin(clock * 6) * 4; rays.scale.set(rs, rs, 1);
-
-    // headphones: cups out of both hatches, then the band assembles from both sides toward the top
-    phones.visible = ph > 0.12;
-    if (phones.visible) {
-      var cupK = eob(seg(ph, 0.12, 0.45));
-      cups.forEach(function (c) { var s = c.userData.s; c.position.set(s * (W / 2 - 4 + 14 * cupK), 0, 2); c.scale.setScalar(Math.max(0.05, cupK)); });
-      var bandK = seg(ph, 0.45, 1), N = bandSegs.length, half = N / 2;
-      bandSegs.forEach(function (bs2, i) {
-        var j = i < half ? i : N - 1 - i;
-        var vis = clamp(bandK * half - j);
-        var th = Math.PI * (i + 0.5) / N;
-        bs2.position.set(Math.cos(th) * (W / 2 + 10), 8 + Math.sin(th) * (H / 2 + 6), 2);
-        bs2.rotation.z = th - Math.PI / 2;
-        bs2.scale.setScalar(Math.max(0.01, eob(vis))); bs2.visible = vis > 0.01;
-      });
-    }
-
-    // HUD: the centre panel springs open, then the wings swing out from behind it
-    var hk = Vv.hud;
-    hud.visible = hk > 0.01 && !!(act || lastAct);
-    if (hud.visible) {
-      var cK = eob(seg(hk, 0, 0.45)), wK = eob(seg(hk, 0.35, 1));
-      pC.holder.scale.set(Math.max(0.05, 0.15 + 0.85 * cK), Math.max(0.01, cK), Math.max(0.05, 0.15 + 0.85 * cK));
-      pL.holder.rotation.y = -(1 - wK) * 51 * Math.PI / 180;
-      pR.holder.rotation.y = (1 - wK) * 51 * Math.PI / 180;
-      pL.mesh.material.opacity = pR.mesh.material.opacity = clamp(wK * 1.4);
-      pC.mesh.material.opacity = clamp(cK * 1.5);
-      drawHud(clock);
-    }
-
-    // ---- head pose
-    var yaw = headG.x * 0.38, pitch = headG.y * 0.2;
-    var roll = Math.sin(clock * 0.7) * 0.015 - headG.x * 0.03 - vec[33] * Math.PI / 180;
-    var bob = Math.sin(clock * 1.8) * 1.2 - vec[34], sc = vec[35];
-    var curMood = !reaction && !act ? mood : null;
-    if (curMood === 'sleep') bob = Math.sin(clock * 1.1) * 2.2 - vec[34];
-    if (curMood === 'oops' || curMood === 'meh') roll += Math.sin(clock * 3) * 0.02;
-    if (curMood === 'confused') roll += Math.sin(clock * 1.3) * 0.05;
-    if (reaction === 'music') { roll += Math.sin(clock * 3.2) * 0.07; bob += Math.abs(Math.sin(clock * 3.2)) * 1.5; }
-    if (reaction === 'battery') { pitch += 0.12; bob += Math.sin(clock * 0.9) * 0.6; }
-    if (reaction === 'stop') yaw += Math.sin((clock - reactAt) * 26) * 0.05 * Math.max(0, 1 - (clock - reactAt) / 0.6);
-    if (act && Vv.hud > 0.5) pitch += 0.1;    // glancing down at the HUD
-    if (posed) { yaw = posed[0]; pitch = posed[1]; roll = 0; }
-    var offK = Vv.off, down = offDone ? 1 : sm(offK);
-    pitch += 0.18 * down; bob -= 4 * down;
-    pivot.rotation.set(pitch, yaw, roll);
-    pivot.position.y = bob;
-    pivot.scale.setScalar(sc);
-    shadow.material.opacity = 0.9 * (1 - bob / 30);
-    shadow.scale.setScalar(1 - bob / 80);
-
-    drawFace(bl, faceG);
   }
 
   function render(dt) {
     renderer.render(scene, camera);
-    pivot.updateMatrixWorld(true);
+    scene.updateMatrixWorld(true);
     var u = pxPerUnit();
     if (reaction) spawn(u);
     if (firePending && tools.confetti.visible) {
@@ -1118,9 +1359,9 @@
     tween('boot', 1, 5.4, function () { bootHappyUntil = clock + 1.8; }, true);
   }
   var api = {
-    setMood: function (id) { mood = MOODS[id] ? id : 'neutral'; reaction = null; act = null; wearGlasses(false); sequence(null); return api; },
+    setMood: function (id) { if (mood !== id || reaction) moodAt = clock; mood = MOODS[id] ? id : 'neutral'; reaction = null; act = null; wearGlasses(false); sequence(null); return api; },
     react: function (id) {
-      reaction = id && REACTS[id] ? id : null; reactAt = clock; act = null;
+      reaction = id && REACTS[id] ? id : null; reactAt = moodAt = clock; act = null;
       wearGlasses(false); sequence(reaction);
       return api;
     },
@@ -1148,7 +1389,7 @@
     moods: Object.keys(MOODS), reactions: Object.keys(REACTS), activities: Object.keys(ACTS),
     // previews: move time forward and draw one frame
     _advance: function (sec) { var steps = Math.max(1, Math.round(sec / 0.02)); for (var i = 0; i < steps; i++) update(sec / steps); render(0.02); return api; },
-    _canvas: renderer.domElement, _fx: fx
+    _canvas: renderer.domElement, _fx: fx, _body: BODY ? body : null
   };
   window.ka = api;
 

@@ -1,6 +1,8 @@
 name: GooglyEyes
 options:
   bundleIdPrefix: co.visionairy.googly
+  # The app speaks German; with this the system's own buttons and dates do, too.
+  developmentLanguage: de
   deploymentTarget:
     iOS: "17.0"
 settings:
@@ -19,6 +21,7 @@ targets:
     sources:
       - path: iOS/Sources
       - path: iOS/Common
+      - path: iOS/Assets.xcassets
       - path: App
       - path: Shared
       - path: vendor/provider-icons/OpenAIModelIcon.png
@@ -31,26 +34,29 @@ targets:
         buildPhase: resources
       - path: vendor/keramik-3d/three.min.js
         buildPhase: resources
+      - path: vendor/keramik-3d/keramik-body.js
+        buildPhase: resources
       - path: vendor/keramik-3d/keramik-3d.js
         buildPhase: resources
     dependencies:
-      - target: BlueyWidgets
-      - target: BlueyBroadcast
+      - target: KeramikWidgets
+      - target: KeramikBroadcast
     entitlements:
-      path: iOS/Bluey.entitlements
+      path: iOS/Keramik.entitlements
       properties:
         com.apple.security.application-groups:
           - group.$(BLUEY_BUNDLE_PREFIX)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BLUEY_BUNDLE_PREFIX).phone
-        PRODUCT_NAME: Bluey
+        PRODUCT_NAME: Keramik
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
     info:
       path: iOS/Info.plist
       properties:
-        CFBundleDisplayName: Bluey
+        CFBundleDisplayName: Keramik
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIUserInterfaceStyle: Dark
@@ -59,20 +65,20 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        # Calls keep talking while you switch apps to show Bluey something.
+        # Calls keep talking while you switch apps to show Keramik something.
         UIBackgroundModes:
           - audio
         NSSupportsLiveActivities: true
-        BlueyAppGroup: group.$(BLUEY_BUNDLE_PREFIX)
-        BlueyBroadcastExtension: $(BLUEY_BUNDLE_PREFIX).phone.broadcast
+        KeramikAppGroup: group.$(BLUEY_BUNDLE_PREFIX)
+        KeramikBroadcastExtension: $(BLUEY_BUNDLE_PREFIX).phone.broadcast
         CFBundleURLTypes:
           - CFBundleURLName: bluey
             CFBundleURLSchemes:
               - bluey
-        NSPhotoLibraryUsageDescription: Bluey hängt Fotos an, wenn du sie im Chat auswählst.
-        NSLocalNetworkUsageDescription: Bluey finds the Mac app on your Wi-Fi so the character can look where it points.
-        NSCameraUsageDescription: Bluey scans a private pairing code on your Mac to securely connect.
-        NSMicrophoneUsageDescription: Talk to your blueberry. He listens while he's awake (double tap him to wake him up or put him to sleep).
+        NSPhotoLibraryUsageDescription: Keramik hängt Fotos an, wenn du sie im Chat auswählst.
+        NSLocalNetworkUsageDescription: Keramik finds the Mac app on your Wi-Fi so the character can look where it points.
+        NSCameraUsageDescription: Keramik scans a private pairing code on your Mac to securely connect.
+        NSMicrophoneUsageDescription: Damit du mit Keramik sprechen kannst. Zugehört wird nur, solange du das Zuhören eingeschaltet hast.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSBonjourServices:
@@ -86,8 +92,8 @@ targets:
           - DMSans-Medium.ttf
           - DMSans-Bold.ttf
 
-  # Live Activity on the Lock Screen and in the Dynamic Island ("Bluey fragen", call status).
-  BlueyWidgets:
+  # Live Activity on the Lock Screen and in the Dynamic Island ("Keramik fragen", call status).
+  KeramikWidgets:
     type: app-extension
     platform: iOS
     deploymentTarget: "17.0"
@@ -95,45 +101,46 @@ targets:
       - path: iOS/Widgets
       - path: iOS/Common
       - path: Shared/Palette.swift
+      - path: Shared/RobotMark.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BLUEY_BUNDLE_PREFIX).phone.widgets
-        PRODUCT_NAME: BlueyWidgets
+        PRODUCT_NAME: KeramikWidgets
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
     info:
       path: iOS/Widgets/Info.plist
       properties:
-        CFBundleDisplayName: Bluey
+        CFBundleDisplayName: Keramik
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
   # Screen sharing during calls: ReplayKit hands the screen to this extension, which leaves the
-  # latest frame in the shared app group for Bluey to look at.
-  BlueyBroadcast:
+  # latest frame in the shared app group for Keramik to look at.
+  KeramikBroadcast:
     type: app-extension
     platform: iOS
     deploymentTarget: "17.0"
     sources:
       - path: iOS/Broadcast
     entitlements:
-      path: iOS/Broadcast/BlueyBroadcast.entitlements
+      path: iOS/Broadcast/KeramikBroadcast.entitlements
       properties:
         com.apple.security.application-groups:
           - group.$(BLUEY_BUNDLE_PREFIX)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BLUEY_BUNDLE_PREFIX).phone.broadcast
-        PRODUCT_NAME: BlueyBroadcast
+        PRODUCT_NAME: KeramikBroadcast
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
     info:
       path: iOS/Broadcast/Info.plist
       properties:
-        CFBundleDisplayName: Bluey
-        BlueyAppGroup: group.$(BLUEY_BUNDLE_PREFIX)
+        CFBundleDisplayName: Keramik
+        KeramikAppGroup: group.$(BLUEY_BUNDLE_PREFIX)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler

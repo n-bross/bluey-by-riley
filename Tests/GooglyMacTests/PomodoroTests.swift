@@ -38,11 +38,11 @@ final class PomodoroTests: XCTestCase {
         XCTAssertEqual(app.completedRounds, 1)
         XCTAssertEqual(app.rest?.kind, .short)
         XCTAssertEqual(app.rest?.task, "Write the report")
-        XCTAssertTrue(messages.last?.contains("Off you pop") == true)
+        XCTAssertTrue(messages.last?.contains("Ab in die Pause") == true)
 
         await run(app, seconds: 61, clock: clock)
         XCTAssertNil(app.rest)
-        XCTAssertTrue(messages.last?.hasPrefix("Break's over") == true)
+        XCTAssertTrue(messages.last?.hasPrefix("Pause vorbei") == true)
         XCTAssertEqual(app.current?.status, .ended, "The next round waits for the user")
 
         _ = app.start(task: "Write the report")

@@ -2,7 +2,7 @@ import ReplayKit
 import CoreImage
 import UIKit
 
-/// Screen sharing for Bluey calls. Keeps only the latest frame (about one a second, small JPEG)
+/// Screen sharing for Keramik calls. Keeps only the latest frame (about one a second, small JPEG)
 /// in the shared app group; nothing is recorded or kept after the broadcast ends.
 final class SampleHandler: RPBroadcastSampleHandler {
     private let context = CIContext(options: [.useSoftwareRenderer: false])
@@ -10,7 +10,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var heartbeat: Timer?
 
     private var folder: URL? {
-        (Bundle.main.object(forInfoDictionaryKey: "BlueyAppGroup") as? String)
+        (Bundle.main.object(forInfoDictionaryKey: "KeramikAppGroup") as? String)
             .flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
     }
 

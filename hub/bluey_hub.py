@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Bluey Hub: notes, todos and a Hermes gateway for the Bluey apps, without the laptop.
+"""Keramik Hub: notes, todos and a Hermes gateway for the Keramik apps, without the laptop.
 
 Runs next to Hermes Agent (e.g. on an always-on home server) and is reached over Tailscale.
 Python 3.9+ with optional viewer dependencies in screen/requirements.txt.
 
     bluey_hub.py serve [--host 127.0.0.1] [--port 8766]   # the HTTP API (see API below)
     bluey_hub.py note add "text" | note list | note show ID | note edit ID "text" | note rm ID
-    bluey_hub.py todo add "title" [--due YYYY-MM-DD] [--list NAME] [--notes TEXT]
+    bluey_hub.py todo add "title" [--due YYYY-MM-DD] [--notes TEXT]
     bluey_hub.py todo list [--all] | todo done ID | todo undo ID | todo edit ID [--title ..] [--due ..|--due none] | todo rm ID
 
 Data lives in $BLUEY_HUB_HOME (default ~/bluey-hub):
-    notes/<id>.md     one note per file; the first line is its title (like Raycast Notes)
-    todos.json        all todos
+    workspace.json    tasks, notes, pomodoro and meeting notes, shared by the apps and Hermes (bluey_workspace.py)
     config.json       {"key": "<bearer key for the apps>", "tailnet_logins": ["you@example.com"],
                        "hermes_url": "...", "hermes_key": "..."}
                       hermes_url/hermes_key default to Hermes' own API server settings in ~/.hermes/.env.
@@ -31,23 +30,38 @@ so your own devices need no key at all. The hub only listens on 127.0.0.1, so th
 
 API (every route but /health needs "Authorization: Bearer <key>"):
     GET    /health
-    GET    /notes                     -> [{id, title, preview, pinned, created, updated}]
+    POST   /workspace {store?, after?, todos?, notes?, pomodoro?, pomodoroLog?, sorting?, meetings?}
+                                      -> {store, seq, ...}: takes what an app changed, answers with all that's newer
+    GET    /notes                     -> [{id, title, preview, pinned, created, updated}]; the first line is the title
     GET    /notes/{id}                -> {id, title, body, pinned, created, updated}
     POST   /notes   {body, pinned?}   -> note
     PUT    /notes/{id} {body?, pinned?}
     DELETE /notes/{id}
-    GET    /todos[?all=1]             -> [{id, title, notes, due, list, done, created, updated, completed}]
-    POST   /todos   {title, notes?, due?, list?}
-    PATCH  /todos/{id} {title?, notes?, due?, list?, done?}
+    GET    /todos[?all=1]             -> [{id, title, notes, important, due, done, created, updated, completed}]
+    POST   /todos   {title, notes?, due?}
+    PATCH  /todos/{id} {title?, notes?, due?, important?, done?}
     DELETE /todos/{id}
     GET    /changes                   -> {notes: <latest update>, todos: <latest update>} (cheap polling)
     POST   /artifacts {path}          -> {id, name, mime, size, created}: shares one file Hermes made (see Artifacts)
     GET    /artifacts/{id}            -> the file's bytes (same authentication as everything else)
+    GET    /bots                      -> {"bots": [{id, name, about, avatar: <base64 PNG>}], "manage": true|false}
+    POST   /bots {name, about?, soul?, avatar?, from?}         -> a new bot (from: copy this one)
+    GET    /bots/{bot}                -> everything about it: soul, model, skills, tools, servers, jobs, memory, usage
+    PATCH  /bots/{bot} {name?, about?, soul?, model?+provider?, avatar?, notes?, user?, memory_on?, was?}
+    DELETE /bots/{bot}                (Hermes packs it into deleted-bots/ first)
+    GET    /bots/{bot}/chats[/{id}], /bots/{bot}/log[?file=errors], /bots/{bot}/skills/{name}
+    PUT    /bots/{bot}/{skills|tools|servers}/{name} {enabled}
+    POST   /bots/{bot}/jobs {name, prompt, when}; /bots/{bot}/jobs/{id}/{pause|resume|run}; DELETE /bots/{bot}/jobs/{id}
     *      /hermes/<path>             -> proxied to Hermes' API server (key added here), streaming included
+    *      /hermes/p/<bot>/<path>     -> the same for one bot
+
+Bots are Hermes' named profiles (~/.hermes/profiles/<bot>). Hermes only lets a caller talk to one with that bot's own
+API_SERVER_KEY, never with the main one. A bot without a key gets one, in its own .env, the first time an app talks
+to it. The key stays on this machine. "default" is Hermes itself. See bluey_bots.py; making and changing bots needs the
+Hermes dashboard named in hermes_screen.
 """
 import argparse
 import errno
-import fcntl
 import json
 import os
 import re
@@ -58,57 +72,17 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from urllib.parse import parse_qsl, unquote
+
+from bluey_bots import BotError, bot_home, bot_key, handle as handle_bots, hermes_env, write_atomic
+from bluey_workspace import (HOME, changes, create_note, create_todo, delete_note, delete_todo, ensure_home, list_notes, list_todos, locked,
+                             read_note, sync, update_note, update_todo)
 
 VERSION = "1"
-HOME = Path(os.environ.get("BLUEY_HUB_HOME", Path.home() / "bluey-hub"))
-NOTES = HOME / "notes"
-TODOS = HOME / "todos.json"
 CONFIG = HOME / "config.json"
-LOCK = HOME / ".lock"
-ID_RE = re.compile(r"^[a-z0-9-]{6,64}$")
-
-
-def now():
-    return round(time.time(), 3)
-
-
-def ensure_home():
-    NOTES.mkdir(parents=True, exist_ok=True)
-    os.chmod(HOME, 0o700)
-
-
-@contextmanager
-def locked():
-    ensure_home()
-    with open(LOCK, "a+") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(fh, fcntl.LOCK_UN)
-
-
-def write_atomic(path, text):
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
-
-
-def hermes_env():
-    """Hermes' own API server settings, so the hub needs no copy of its key."""
-    env = {}
-    path = Path.home() / ".hermes" / ".env"
-    if path.exists():
-        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            m = re.match(r"\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)\s*$", line)
-            if m:
-                env[m.group(1)] = m.group(2).strip().strip('"').strip("'")
-    return env
 
 
 def load_config():
@@ -125,176 +99,13 @@ def load_config():
     return cfg
 
 
-# ---------------------------------------------------------------- notes
-
-def note_title(body):
-    for line in body.splitlines():
-        t = line.strip().lstrip("#").strip()
-        if t:
-            return t[:120]
-    return "Untitled"
-
-
-def read_note(nid):
-    path = NOTES / (nid + ".md")
-    if not ID_RE.match(nid) or not path.exists():
-        return None
-    raw = path.read_text(encoding="utf-8")
-    meta, body = {}, raw
-    if raw.startswith("<!--bluey "):
-        end = raw.find("-->\n")
-        if end > 0:
-            try:
-                meta = json.loads(raw[len("<!--bluey "):end])
-            except ValueError:
-                meta = {}
-            body = raw[end + 4:]
-    st = path.stat()
-    return {"id": nid, "title": note_title(body), "body": body,
-            "pinned": bool(meta.get("pinned", False)),
-            "created": meta.get("created", st.st_mtime), "updated": meta.get("updated", st.st_mtime)}
-
-
-def save_note(note):
-    meta = {"pinned": note["pinned"], "created": note["created"], "updated": note["updated"]}
-    write_atomic(NOTES / (note["id"] + ".md"), "<!--bluey %s-->\n%s" % (json.dumps(meta), note["body"]))
-
-
-def list_notes():
-    ensure_home()
-    out = []
-    for p in NOTES.glob("*.md"):
-        n = read_note(p.stem)
-        if n:
-            preview = " ".join(l.strip() for l in n["body"].splitlines()[1:] if l.strip())[:140]
-            out.append({k: n[k] for k in ("id", "title", "pinned", "created", "updated")} | {"preview": preview})
-    out.sort(key=lambda n: (not n["pinned"], -n["updated"]))
-    return out
-
-
-def create_note(body, pinned=False):
-    with locked():
-        t = now()
-        n = {"id": uuid.uuid4().hex[:12], "body": body, "pinned": bool(pinned), "created": t, "updated": t}
-        save_note(n)
-        return read_note(n["id"])
-
-
-def update_note(nid, body=None, pinned=None):
-    with locked():
-        n = read_note(nid)
-        if not n:
-            return None
-        if body is not None:
-            n["body"] = body
-        if pinned is not None:
-            n["pinned"] = bool(pinned)
-        n["updated"] = now()
-        save_note(n)
-        return read_note(nid)
-
-
-def delete_note(nid):
-    with locked():
-        path = NOTES / (nid + ".md")
-        if ID_RE.match(nid) and path.exists():
-            path.unlink()
-            return True
-        return False
-
-
-# ---------------------------------------------------------------- todos
-
-def read_todos():
-    if not TODOS.exists():
-        return []
-    return json.loads(TODOS.read_text(encoding="utf-8"))
-
-
-def write_todos(todos):
-    write_atomic(TODOS, json.dumps(todos, indent=1, ensure_ascii=False))
-
-
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-
-def clean_due(due):
-    if due in (None, "", "none", "null"):
-        return None
-    if not DATE_RE.match(str(due)):
-        raise ValueError("due must be YYYY-MM-DD")
-    return str(due)
-
-
-def list_todos(include_done=False):
-    todos = read_todos()
-    if not include_done:
-        cutoff = now() - 86400  # done items stay visible for a day
-        todos = [t for t in todos if not t["done"] or (t.get("completed") or 0) > cutoff]
-    todos.sort(key=lambda t: (t["done"], t["due"] or "9999", t["created"]))
-    return todos
-
-
-def create_todo(title, notes="", due=None, list_name="Inbox"):
-    title = (title or "").strip()
-    if not title:
-        raise ValueError("title is required")
-    with locked():
-        todos = read_todos()
-        t = now()
-        todo = {"id": uuid.uuid4().hex[:10], "title": title[:300], "notes": notes or "", "due": clean_due(due),
-                "list": (list_name or "Inbox").strip() or "Inbox", "done": False,
-                "created": t, "updated": t, "completed": None}
-        todos.append(todo)
-        write_todos(todos)
-        return todo
-
-
-def update_todo(tid, **changes):
-    with locked():
-        todos = read_todos()
-        for todo in todos:
-            if todo["id"] == tid:
-                if "title" in changes and changes["title"] is not None:
-                    todo["title"] = str(changes["title"]).strip()[:300] or todo["title"]
-                if "notes" in changes and changes["notes"] is not None:
-                    todo["notes"] = str(changes["notes"])
-                if "due" in changes:
-                    todo["due"] = clean_due(changes["due"])
-                if "list" in changes and changes["list"]:
-                    todo["list"] = str(changes["list"]).strip()
-                if "done" in changes and changes["done"] is not None:
-                    todo["done"] = bool(changes["done"])
-                    todo["completed"] = now() if todo["done"] else None
-                todo["updated"] = now()
-                write_todos(todos)
-                return todo
-        return None
-
-
-def delete_todo(tid):
-    with locked():
-        todos = read_todos()
-        kept = [t for t in todos if t["id"] != tid]
-        if len(kept) == len(todos):
-            return False
-        write_todos(kept)
-        return True
-
-
-def changes():
-    notes = max([n["updated"] for n in list_notes()] or [0])
-    todos = max([t["updated"] for t in read_todos()] or [0])
-    return {"notes": notes, "todos": todos}
-
-
 # ---------------------------------------------------------------- artifacts
 
 ARTIFACTS = HOME / "artifacts.json"
 ARTIFACT_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 ARTIFACT_TYPES = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav",
                   ".ogg": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac"}
-ARTIFACT_MAX_BYTES = 10 * 1024 * 1024  # what the Bluey apps accept for one attachment
+ARTIFACT_MAX_BYTES = 10 * 1024 * 1024  # what the Keramik apps accept for one attachment
 
 
 class ArtifactError(Exception):
@@ -377,7 +188,7 @@ def share_artifact(path, cfg):
                 return public_artifact(aid, entry)
         aid = str(uuid.uuid4())
         items[aid] = {"path": str(real), "name": real.name[:120], "mime": mime, "size": st.st_size,
-                      "mtime": st.st_mtime, "created": now()}
+                      "mtime": st.st_mtime, "created": round(time.time(), 3)}
         write_atomic(ARTIFACTS, json.dumps(items, indent=1, ensure_ascii=False))
         return public_artifact(aid, items[aid])
 
@@ -448,7 +259,7 @@ def authorized(headers, cfg):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "BlueyHub/" + VERSION
+    server_version = "KeramikHub/" + VERSION
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):  # quiet; no request bodies or keys in logs
@@ -464,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def body_json(self):
         length = int(self.headers.get("Content-Length") or 0)
-        if length > 5_000_000:
+        if length > 20_000_000:  # a note can hold a lot of handwriting
             raise ValueError("body too large")
         self.body_consumed = True
         raw = self.rfile.read(length) if length else b""
@@ -482,12 +293,19 @@ class Handler(BaseHTTPRequestHandler):
                                         "authorized": self.authorized()})
         if not self.authorized():
             return self.send_json(401, {"error": "unauthorized"})
+        # Your Tailscale login signs in every request from your devices, also one another website makes your browser send.
+        if method != "GET" and self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin"):
+            return self.send_json(403, {"error": "not from another website"})
         if path.startswith("/hermes/"):
             return self.proxy(method, path[len("/hermes"):], query)
         try:
             parts = path.strip("/").split("/")
+            if parts[0] == "bots":
+                return self.bots(method, [unquote(p) for p in parts[1:]], query)
             if parts[0] == "artifacts":
                 return self.artifacts(method, parts)
+            if parts == ["workspace"] and method == "POST":
+                return self.send_json(200, sync(self.body_json()))
             if parts[0] == "changes" and method == "GET":
                 return self.send_json(200, changes())
             if parts[0] == "notes":
@@ -513,19 +331,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(200, list_todos("all=1" in query))
                 if len(parts) == 1 and method == "POST":
                     b = self.body_json()
-                    return self.send_json(201, create_todo(b.get("title"), b.get("notes", ""), b.get("due"), b.get("list", "Inbox")))
+                    return self.send_json(201, create_todo(b.get("title"), b.get("notes", ""), b.get("due")))
                 if len(parts) == 2:
                     tid = parts[1]
                     if method == "PATCH":
                         b = self.body_json()
-                        allowed = {k: b[k] for k in ("title", "notes", "due", "list", "done") if k in b}
+                        allowed = {k: b[k] for k in ("title", "notes", "due", "important", "done") if k in b}
                         t = update_todo(tid, **allowed)
                         return self.send_json(200, t) if t else self.send_json(404, {"error": "no such todo"})
                     if method == "DELETE":
                         return self.send_json(200 if delete_todo(tid) else 404, {})
             return self.send_json(404, {"error": "not found"})
-        except ValueError as e:
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
             return self.send_json(400, {"error": str(e)})
+
+    def bots(self, method, parts, query):
+        try:
+            body = self.body_json() if method in ("POST", "PUT", "PATCH") else {}
+            if not isinstance(body, dict):
+                raise BotError(400, "expected a JSON object")
+            return self.send_json(*handle_bots(method, parts, dict(parse_qsl(query)), body, self.server.cfg, HOME))
+        except BotError as e:
+            return self.send_json(e.status, {"error": str(e)})
+        except OSError as e:
+            return self.send_json(500, {"error": "Das ging auf dem Server nicht: %s" % e.strerror})
 
     def artifacts(self, method, parts):
         cfg = self.server.cfg
@@ -553,12 +382,22 @@ class Handler(BaseHTTPRequestHandler):
         cfg = self.server.cfg
         if not cfg.get("hermes_key"):
             return self.send_json(503, {"error": "Hermes API server isn't configured on this host"})
+        key = cfg["hermes_key"]
+        bot = re.match(r"/p/([^/]+)/", path)
+        if bot and bot.group(1) != "default":
+            home = bot_home(bot.group(1))
+            if not home:
+                return self.send_json(404, {"error": "Diesen Bot gibt es in Hermes nicht mehr."})
+            try:
+                key = bot_key(home)
+            except OSError as e:
+                return self.send_json(500, {"error": "Can't set up this bot's API key: %s" % e.strerror})
         url = cfg["hermes_url"].rstrip("/") + path + ("?" + query if query else "")
         length = int(self.headers.get("Content-Length") or 0)
         self.body_consumed = True
         data = self.rfile.read(length) if length else None
         req = urllib.request.Request(url, data=data, method=method)
-        req.add_header("Authorization", "Bearer " + cfg["hermes_key"])
+        req.add_header("Authorization", "Bearer " + key)
         for h in ("Content-Type", "Accept", "Idempotency-Key", "X-Hermes-Session-Id", "X-Hermes-Session-Key"):
             if self.headers.get(h):
                 req.add_header(h, self.headers[h])
@@ -623,7 +462,7 @@ def serve(host, port):
     with ThreadingHTTPServer(address, Handler) as httpd:
         httpd.daemon_threads = True
         httpd.cfg = cfg
-        print("Bluey Hub %s on http://%s:%d (data in %s)" % (VERSION, host, port, HOME), flush=True)
+        print("Keramik Hub %s on http://%s:%d (data in %s)" % (VERSION, host, port, HOME), flush=True)
         if not screen_enabled:
             httpd.serve_forever()
             return
@@ -641,7 +480,7 @@ def serve(host, port):
 # ---------------------------------------------------------------- CLI (for Hermes and you)
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="bluey-hub", description="Bluey's notes and todos.")
+    p = argparse.ArgumentParser(prog="bluey-hub", description="Keramik's notes and todos.")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve")
     s.add_argument("--host", default="127.0.0.1")
@@ -657,13 +496,13 @@ def main(argv=None):
     nr = n.add_parser("rm"); nr.add_argument("id")
 
     t = sub.add_parser("todo").add_subparsers(dest="action", required=True)
-    ta = t.add_parser("add"); ta.add_argument("title"); ta.add_argument("--due"); ta.add_argument("--list", default="Inbox"); ta.add_argument("--notes", default="")
+    ta = t.add_parser("add"); ta.add_argument("title"); ta.add_argument("--due"); ta.add_argument("--notes", default="")
     tl = t.add_parser("list"); tl.add_argument("--all", action="store_true")
     for name in ("done", "undo", "rm"):
         x = t.add_parser(name); x.add_argument("id")
-    te = t.add_parser("edit"); te.add_argument("id"); te.add_argument("--title"); te.add_argument("--due"); te.add_argument("--list"); te.add_argument("--notes")
+    te = t.add_parser("edit"); te.add_argument("id"); te.add_argument("--title"); te.add_argument("--due"); te.add_argument("--notes"); te.add_argument("--important", choices=("yes", "no"))
 
-    ar = sub.add_parser("artifact", help="share files Hermes made with the Bluey apps").add_subparsers(dest="action", required=True)
+    ar = sub.add_parser("artifact", help="share files Hermes made with the Keramik apps").add_subparsers(dest="action", required=True)
     ars = ar.add_parser("share"); ars.add_argument("path")
     ar.add_parser("list")
 
@@ -683,12 +522,13 @@ def main(argv=None):
             out = update_note(a.id, (cur["body"].rstrip("\n") + "\n" + a.text) if cur else None) if cur else None
         elif a.action == "rm": out = {"deleted": delete_note(a.id)}
     if a.cmd == "todo":
-        if a.action == "add": out = create_todo(a.title, a.notes, a.due, a.list)
+        if a.action == "add": out = create_todo(a.title, a.notes, a.due)
         elif a.action == "list": out = list_todos(a.all)
         elif a.action in ("done", "undo"): out = update_todo(a.id, done=(a.action == "done"))
         elif a.action == "rm": out = {"deleted": delete_todo(a.id)}
         elif a.action == "edit":
-            ch = {k: getattr(a, k) for k in ("title", "list", "notes") if getattr(a, k) is not None}
+            ch = {k: getattr(a, k) for k in ("title", "notes") if getattr(a, k) is not None}
+            if a.important: ch["important"] = a.important == "yes"
             if a.due is not None: ch["due"] = a.due
             out = update_todo(a.id, **ch)
     if a.cmd == "artifact":

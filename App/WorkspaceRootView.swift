@@ -3,114 +3,91 @@ import SwiftUI
 import GooglyShared
 #endif
 
+/// The app's sections, in the Mac's sidebar and the iPhone's menu.
 enum WorkspaceTab: String, CaseIterable, Identifiable {
-    case chat, todos, notes, pomodoro, stats, face
+    case chat, todos, notes
+    #if os(macOS)
+    case meetings
+    #endif
+    case pomodoro, stats, bots
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .chat: return "Chat"
-        case .todos: return "Todos"
+        #if os(macOS)
+        case .meetings: return "Meetings"
+        #endif
+        case .chat: return "Chats"
+        case .todos: return "Aufgaben"
         case .notes: return "Notizen"
         case .pomodoro: return "Pomodoro"
         case .stats: return "Statistik"
-        case .face: return "Gesicht"
+        case .bots: return "Bots"
         }
     }
     var icon: String {
         switch self {
+        #if os(macOS)
+        case .meetings: return "waveform"
+        #endif
         case .chat: return "text.bubble"
         case .todos: return "checklist"
         case .notes: return "note.text"
         case .pomodoro: return "timer"
         case .stats: return "chart.bar.xaxis"
-        case .face: return "face.smiling"
-        }
-    }
-    var selectedIcon: String {
-        switch self {
-        case .chat: return "text.bubble.fill"
-        case .todos: return "checklist.checked"
-        case .notes: return "note.text"
-        case .pomodoro: return "timer"
-        case .stats: return "chart.bar.xaxis"
-        case .face: return "face.smiling.inverse"
+        case .bots: return "person.2"
         }
     }
 }
 
-/// What every tab header needs from the root.
-struct HeaderInfo {
-    var connectionName: String?
-    var onSettings: () -> Void
-}
-
-/// The Bluey app: chat, todos, notes, pomodoro, statistics and his face.
-/// iPhone: large titles and a floating tab bar like T3 Code. Mac: a sidebar.
-struct WorkspaceRootView<Face: View, Settings: View>: View {
+#if os(macOS)
+/// The Mac's window: one sidebar with search, sections and the open section's list, and the section beside it.
+struct WorkspaceRootView<Settings: View>: View {
     @ObservedObject var model: WorkspaceModel
     @Binding var tab: WorkspaceTab
     var connectionName: String?
-    /// Optional Mac-only action to jump to Notes ▸ Meetings.
-    var openMeetings: (() -> Void)? = nil
-    /// The face tab in the Mac sidebar.
-    @ViewBuilder var face: () -> Face
     @ViewBuilder var settings: () -> Settings
     @Binding var showSettings: Bool
-    #if os(macOS)
     @Binding var showHermesScreen: Bool
     var openSettingsWindow: (() -> Void)?
-    #endif
+    /// Settings ▸ Fokus, the one home of the rhythm.
+    var openPomodoroSettings: (() -> Void)? = nil
     @StateObject private var ui = WorkspaceUI()
-    #if os(iOS)
-    @State private var keyboardVisible = false
-    #endif
-
-    private var info: HeaderInfo { HeaderInfo(connectionName: connectionName, onSettings: openSettings) }
+    @AppStorage(ColumnWidth.sidebar.key) private var sidebarWidth = ColumnWidth.sidebar.standard
+    @State private var windowWidth = 1200.0
+    private var shownSidebar: Double { ColumnWidth.fitting(sidebarWidth, in: ColumnWidth.sidebar.range, available: windowWidth) }
 
     private func openSettings() {
-        #if os(macOS)
-        if let openSettingsWindow { openSettingsWindow(); return }
-        #endif
-        showSettings = true
+        if let openSettingsWindow { openSettingsWindow() } else { showSettings = true }
     }
 
     var body: some View {
-        Group {
-            #if os(iOS)
+        HStack(spacing: 0) {
+            if ui.sidebarVisible {
+                MacSidebar(model: model, ui: ui, tab: $tab, connectionName: connectionName, openSettings: openSettings)
+                    .frame(width: shownSidebar)
+                ColumnDivider(title: "Breite der Seitenleiste", shown: shownSidebar, width: $sidebarWidth,
+                              standard: ColumnWidth.sidebar.standard, range: ColumnWidth.sidebar.range, available: windowWidth)
+            }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !ui.inDetail && !keyboardVisible {
-                        FloatingTabBar(tab: $tab, ui: ui)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .animation(.snappy(duration: 0.25), value: ui.inDetail)
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                    keyboardVisible = true
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                    keyboardVisible = false
-                }
-            #else
-            HStack(spacing: 0) {
-                sectionRail
-                Divider().overlay(Theme.line)
-                content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            #endif
+                .environment(\.paneLeadingInset, ui.sidebarVisible ? 0 : 104)
         }
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { windowWidth = $0 }
+        .overlay(alignment: .topLeading) {
+            if !ui.sidebarVisible { MacSidebarToggle(ui: ui).padding(.leading, 80).frame(height: MacChrome.barHeight) }
+        }
+        .background { MacShortcuts(ui: ui, tab: $tab) }
+        .onChange(of: ui.composeCount) { _, _ in
+            if tab == .meetings { model.newMeeting?() }
+            if tab == .bots { model.botCenter.creating = model.botCenter.canChange }
+        }
+        .ignoresSafeArea(edges: .top)
         .background(Theme.background)
-        .preferredColorScheme(.dark)
+        .workspaceColorScheme()
         .tint(Theme.accentLight)
         .sheet(isPresented: $showSettings) { settings() }
-        .onChange(of: tab) { _, next in
-            ui.endSearch()
-            ui.inDetail = false
-            #if os(macOS)
-            if next != .chat { showHermesScreen = false }
-            #endif
-        }
+        // The sidebar search spans every section, so it survives a change of section.
+        .onChange(of: tab) { _, next in if next != .chat { showHermesScreen = false } }
         .onChange(of: ui.requestedTab) { _, requested in
             guard let requested else { return }
             tab = requested
@@ -120,72 +97,14 @@ struct WorkspaceRootView<Face: View, Settings: View>: View {
 
     @ViewBuilder private var content: some View {
         switch tab {
-        case .chat:
-            #if os(macOS)
-            ChatTab(model: model, ui: ui, info: info, liveScreen: $showHermesScreen)
-            #else
-            ChatTab(model: model, ui: ui, info: info)
-            #endif
-        case .todos: TodosTab(model: model, ui: ui, info: info)
-        case .notes: NotesTab(model: model, ui: ui, info: info)
-        case .pomodoro: PomodoroTab(model: model, ui: ui, info: info)
-        case .stats: StatsTab(model: model, ui: ui, info: info)
-        case .face: face()
-        }
-    }
-
-    #if os(macOS)
-    private var sectionRail: some View {
-        VStack(spacing: 8) {
-            MiniBluey().frame(width: 24, height: 22)
-                .frame(height: 36)
-                .accessibilityHidden(true)
-            ForEach(WorkspaceTab.allCases) { item in
-                Button { tab = item } label: {
-                    Image(systemName: item.icon)
-                        .frame(width: 32, height: 30)
-                        .foregroundStyle(tab == item ? Theme.accentLight : Theme.soft)
-                        .background(tab == item ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: 8))
-                }
-                .help(item.title)
-                .accessibilityLabel(item.title)
-                .accessibilityAddTraits(tab == item ? .isSelected : [])
-            }
-            Spacer()
-            if let openMeetings {
-                Button(action: openMeetings) {
-                    Image(systemName: "waveform.and.mic")
-                        .frame(width: 32, height: 30)
-                        .foregroundStyle(Theme.soft)
-                }
-                .help("Meetings in Notizen (⌃⌥M)")
-                .accessibilityLabel("Meetings")
-            }
-            Button(action: openSettings) {
-                Image(systemName: "gearshape").frame(width: 32, height: 30)
-            }
-            .help("Einstellungen").accessibilityLabel("Einstellungen")
-        }
-        .buttonStyle(.plain)
-        .font(.system(size: 14))
-        .foregroundStyle(Theme.soft)
-        .padding(.vertical, 4)
-        .frame(width: 46)
-        .background(Theme.panel)
-    }
-    #endif
-}
-
-struct ConnectionDot: View {
-    var connected: Bool
-    var name: String?
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(connected ? Theme.green : Theme.soft.opacity(0.5)).frame(width: 6, height: 6)
-            Text(connected ? (name ?? "Verbunden") : "Mac nicht verbunden")
-                .font(.plexSans(11))
-                .foregroundStyle(Theme.soft)
-                .lineLimit(1)
+        case .chat: ChatTab(model: model, ui: ui, liveScreen: $showHermesScreen)
+        case .todos: TodosTab(model: model, ui: ui)
+        case .notes: NotesTab(model: model, ui: ui)
+        case .meetings: model.meetingsPane?(.content, ui.search) ?? AnyView(EmptyView())
+        case .pomodoro: PomodoroTab(model: model, ui: ui, openSettings: openPomodoroSettings)
+        case .bots: BotsTab(center: model.botCenter, model: model) { tab = .chat }
+        case .stats: StatsTab(model: model, ui: ui)
         }
     }
 }
+#endif

@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8">
+<!-- Runs through every mood, reaction and activity and prints the smallest gap between Keramik's parts
+     (units: his head is 176 wide). Everything must stay above 0. Slow; the hash "0/4" runs a quarter of it.
+     chrome --headless=new --use-angle=metal --allow-file-access-from-files --virtual-time-budget=100000 \
+            --dump-dom "file://$PWD/design/robot/check-gaps.html#0/4" -->
+<div id="ka3d" style="position:absolute;width:200px;height:220px"></div><pre id="log"></pre>
+<script>window.KA_FILL=.84;window.KA_SNAP=true;window.KA_BODY=true;onerror=function(m,f,l){document.getElementById('log').textContent+='ERR '+m+':'+l+'\n'}</script>
+<script src="../../vendor/keramik-3d/three.min.js"></script><script src="../../vendor/keramik-3d/keramik-body.js"></script><script src="../../vendor/keramik-3d/keramik-3d.js"></script>
+<script>
+(function(){
+  var T=THREE,b=ka._body,out=[],v=new T.Vector3();
+  function pts(mesh,step){var a=mesh.geometry.attributes.position,r=[];for(var i=0;i<a.count;i+=step)r.push(new T.Vector3(a.getX(i),a.getY(i),a.getZ(i)));return r;}
+  var arm=b.arms.map(function(a){return [[a.pod,pts(a.pod,5)],[a.hand,pts(a.hand,5)]]}), feet=b.feet.map(function(f){return [f,pts(f,6)]}), torso=[b.torso,pts(b.torso,4)], ears=b.ears.map(function(e){return [e,pts(e,8)]});
+  function low(set,f,space){var m=1e9;set[1].forEach(function(p){v.copy(p);set[0].localToWorld(v);b.rig.worldToLocal(v);if(space)b.apart.toHead(v);m=Math.min(m,f(v.x,v.y,v.z))});return m;}
+  function cloud(set){return set[1].map(function(p){return set[0].localToWorld(p.clone())})}
+  function near(A,B){var m=1e9;A.forEach(function(p){B.forEach(function(q){var d=p.distanceToSquared(q);if(d<m)m=d})});return Math.sqrt(m);}
+  var seen={};
+  function note(k,val,at){if(!seen[k]||val<seen[k][0])seen[k]=[val,at];}
+  function check(at){
+    b.stage.updateMatrixWorld(true);
+    arm.forEach(function(a,i){var s=i?'L':'R';a.forEach(function(x){note('Arm-Körper',low(x,b.apart.body),at+s);note('Arm-Kopf',low(x,b.apart.head,true),at+s)});});
+    note('Kopf-Körper',low(torso,b.apart.head,true),at);
+    feet.forEach(function(f){note('Fuß-Körper',low(f,b.apart.body),at)});
+    var hands=arm.map(function(a){return cloud(a[1])}), pods=arm.map(function(a){return cloud(a[0])});
+    note('Hand-Hand',near(hands[0],hands[1]),at);
+    var e=ears.map(cloud), f=feet.map(cloud);
+    [0,1].forEach(function(i){note('Arm-Ohr',Math.min(near(hands[i],e[i]),near(pods[i],e[i])),at);note('Arm-Fuß',Math.min(near(hands[i],f[i]),near(pods[i],f[i])),at)});
+  }
+  var jobs=[]; ka.moods.forEach(function(m){jobs.push(['mood '+m,function(){ka.setMood(m)},16])}); ka.reactions.forEach(function(m){jobs.push([m,function(){ka.react(m)},m==='timer'?44:30])}); jobs.push(['act',function(){ka.activity('tasks')},60]); jobs.push(['aus',function(){ka.setMood('neutral')},45]);
+  var part=(location.hash.slice(1)||'0/1').split('/').map(Number); jobs=jobs.filter(function(_,i){return i%part[1]===part[0]});
+  var g=[[.9,.9],[-.9,-.9],[.9,-.9],[-.9,.9]];
+  jobs.forEach(function(j,q){j[1]();for(var i=0;i<j[2];i++){if(i%6===0){var w=g[(q+i/6)%4];ka.look(w[0],w[1]);}ka._advance(.1);check(j[0]+' '+(i/10).toFixed(1)+' ');}});
+  document.getElementById('log').textContent+=JSON.stringify(seen);
+})();
+</script>

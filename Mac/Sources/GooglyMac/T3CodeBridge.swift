@@ -1,5 +1,7 @@
 import AppKit
 import Foundation
+import GooglyShared
+import SQLite3
 
 /// A local project folder that can receive tasks as new threads in T3 Code.
 struct T3CodeProject: Identifiable, Hashable, Sendable {
@@ -117,7 +119,65 @@ enum T3CodeBridge {
         lastProjectPath = normalized
     }
 
-    /// Discovers local folders likely to be T3 Code projects (saved picks, ~/.t3/projects, ~/Programming, CodexProjects, Bluey Notes).
+    /// The projects in T3 Code's own list, last used first. Read-only from its database: the CLI can add and
+    /// rename projects but not list them.
+    static func registeredProjects(database: URL? = nil) -> [TaskProject] {
+        let file = database ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".t3/userdata/statev2.sqlite")
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(file.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return [] }
+        defer { sqlite3_close(db) }
+        sqlite3_busy_timeout(db, 500)
+        let sql = """
+        SELECT p.title, p.workspace_root FROM projection_projects p
+        LEFT JOIN orchestration_v2_projection_threads t ON t.project_id = p.project_id AND t.deleted_at IS NULL
+        WHERE p.deleted_at IS NULL AND p.archived_at IS NULL
+        GROUP BY p.project_id ORDER BY MAX(t.updated_at) DESC, p.updated_at DESC
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(statement) }
+        var projects: [TaskProject] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let title = sqlite3_column_text(statement, 0), let path = sqlite3_column_text(statement, 1) else { continue }
+            projects.append(TaskProject(name: String(cString: title), path: String(cString: path)))
+        }
+        return projects
+    }
+
+    /// What a thread is doing right now.
+    struct ThreadStatus: Equatable, Sendable {
+        var state: TaskRoute.State
+        var link: String?
+        var lastReply: String?
+    }
+
+    static func threadStatus(
+        _ id: String,
+        runner: CommandRunner = { try await T3CodeBridge.runProcess(executable: $0, arguments: $1, stdinText: $2) }
+    ) async throws -> ThreadStatus {
+        guard let binary = cliPath else { throw Failure.cliNotFound }
+        let out = try await runner(binary, ["thread", "show", "--json", "--messages", "1", id], nil)
+        guard out.exitCode == 0, let status = parseStatus(out.stdout) else {
+            throw Failure.commandFailed(String((out.stderr.isEmpty ? out.stdout : out.stderr).prefix(200)))
+        }
+        return status
+    }
+
+    static func parseStatus(_ json: String) -> ThreadStatus? {
+        guard let body = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              let thread = body["thread"] as? [String: Any], let status = thread["status"] as? String else { return nil }
+        let reply = (body["messages"] as? [[String: Any]])?.last { $0["role"] as? String == "assistant" }?["text"] as? String
+        let state: TaskRoute.State
+        if (thread["pendingRequestCount"] as? Int ?? 0) > 0 { state = .waiting }
+        else if status == "completed" { state = .finished }
+        else if ["failed", "error", "interrupted", "cancelled"].contains(status) { state = .failed }
+        else { state = .running }
+        return ThreadStatus(state: state, link: thread["link"] as? String,
+                            lastReply: state == .failed ? (body["error"] as? String ?? reply) : reply)
+    }
+
+    /// Discovers local folders likely to be T3 Code projects (saved picks, ~/.t3/projects, ~/Programming, CodexProjects, the notes folder).
     static func discoverProjects() -> [T3CodeProject] {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
@@ -137,7 +197,15 @@ enum T3CodeBridge {
         if let last = lastProjectPath { append(last, source: .saved) }
         for path in savedProjectPaths { append(path, source: .saved) }
 
-        // 2. Projects inside ~/.t3/projects
+        // 2. T3 Code's own list. Guessing from folders is only for when it can't be read.
+        let registered = registeredProjects()
+        for project in registered { append(project.path, name: project.name, source: .t3) }
+        if !registered.isEmpty {
+            append(MeetingNotes.root.path, name: "Notizordner (Meetings)", source: .notes)
+            return projects
+        }
+
+        // 3. Projects inside ~/.t3/projects
         let t3ProjectsDir = home.appendingPathComponent(".t3/projects", isDirectory: true)
         if let children = try? fm.contentsOfDirectory(at: t3ProjectsDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
             for child in children.sorted(by: { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }) {
@@ -147,7 +215,7 @@ enum T3CodeBridge {
             }
         }
 
-        // 3. Git repositories in ~/Programming (1 level deep) and CodexProjects (~/Documents)
+        // 4. Git repositories in ~/Programming (1 level deep) and CodexProjects (~/Documents)
         let programmingDir = home.appendingPathComponent("Programming", isDirectory: true)
         if let children = try? fm.contentsOfDirectory(at: programmingDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
             for child in children.sorted(by: { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }) {
@@ -161,9 +229,9 @@ enum T3CodeBridge {
             append(repo.path, name: repo.name, source: .repo)
         }
 
-        // 4. Bluey Notes itself as a clean catch-all workspace for non-repo tasks.
+        // 5. The notes folder itself as a clean catch-all workspace for non-repo tasks.
         try? fm.createDirectory(at: MeetingNotes.root, withIntermediateDirectories: true)
-        append(MeetingNotes.root.path, name: "Bluey Notes (Meetings)", source: .notes)
+        append(MeetingNotes.root.path, name: "Notizordner (Meetings)", source: .notes)
 
         return projects
     }

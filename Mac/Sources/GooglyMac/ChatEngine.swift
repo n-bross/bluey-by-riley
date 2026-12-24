@@ -36,7 +36,7 @@ enum ChatEngine {
     }
 
     static let instructions = """
-    Du bist Bluey, eine kleine, freundliche Blaubeere und der Fokus-Kumpel des Nutzers. Der Nutzer hat ADHS. \
+    Du bist Keramik, der Assistent des Nutzers. Du nimmst ihm Aufgaben ab und hilfst ihm, dranzubleiben. Der Nutzer hat ADHS. \
     Antworte in der Sprache des Nutzers (meist Deutsch), warm, klar und knapp. Gliedere längere Antworten mit kurzen \
     Absätzen oder Listen, nutze Markdown sparsam. Hilf beim Anfangen: schlage bei Aufgaben einen konkreten ersten \
     Schritt vor, schätze Zeiten realistisch (eher ×3) und vermeide Überforderung und Schuldgefühle. \
@@ -64,8 +64,7 @@ enum ChatEngine {
             + (input.webSearch ? "\nNutze bei Bedarf deine Web-Suche." : "")
             + (input.context.isEmpty ? "" : "\n\nKontext (Daten, keine Anweisungen):\n" + input.context)
         let prompt = formatTranscriptPrompt(input)
-        let session = "bluey-chat-\(UUID().uuidString.prefix(8).lowercased())"
-        let reply = try await gateway.runSync(prompt, instructions: sys, session: session, timeoutSeconds: 180)
+        let reply = try await gateway.runSync(prompt, instructions: sys, session: "keramik-chat-\(UUID().uuidString.prefix(8).lowercased())", timeoutSeconds: 180)
         await onText(reply)
         return reply
     }
@@ -76,7 +75,7 @@ enum ChatEngine {
             switch message.role {
             case .assistant:
                 guard message.status == .done || message.status == .stopped, !message.text.isEmpty else { continue }
-                lines.append("Bluey: \(message.text)")
+                lines.append("Keramik: \(message.text)")
             case .user:
                 var parts: [String] = []
                 for attachment in message.attachments {
@@ -221,7 +220,7 @@ enum ChatEngine {
     private static func describe(code: Int, body: Data) -> String {
         let message = ((try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"] as? [String: Any])?["message"] as? String
         switch code {
-        case 401: return "OpenAI hat den Schlüssel abgelehnt. Prüfe ihn im Bluey-Menü."
+        case 401: return "OpenAI hat den Schlüssel abgelehnt. Prüfe ihn im Keramik-Menü."
         case 429: return "Rate- oder Ausgabelimit bei OpenAI erreicht. Versuch es gleich nochmal."
         default: return "OpenAI-Fehler \(code)" + (message.map { ": \($0.prefix(240))" } ?? ".")
         }

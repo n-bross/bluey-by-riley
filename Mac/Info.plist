@@ -3,9 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Bluey</string>
+	<string>Keramik</string>
 	<key>CFBundleExecutable</key>
 	<string>GooglyMac</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>co.visionairy.googly.mac</string>
 	<key>CFBundleURLTypes</key>
@@ -18,7 +20,7 @@
 		</dict>
 	</array>
 	<key>CFBundleName</key>
-	<string>Bluey</string>
+	<string>Keramik</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -30,16 +32,16 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Bluey verbindet sich über Bluetooth mit deinem Huion Note X10, um Offline-Seiten lokal auszulesen und live zu zeichnen.</string>
+	<string>Keramik verbindet sich über Bluetooth mit deinem Huion Note X10, um Offline-Seiten lokal auszulesen und live zu zeichnen.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_googly._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Bluey talks to the character on your iPhone over your local network.</string>
+	<string>Keramik talks to the character on your iPhone over your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Hold the talk shortcut (⌃⌥Space by default) or the mic button to talk to Bluey, or start a call recording to capture your microphone.</string>
+	<string>Hold the talk shortcut (⌃⌥Space by default) or the mic button to talk to Keramik, or start a call recording to capture your microphone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Bluey turns what you say into text so it can answer you.</string>
+	<string>Keramik turns what you say into text so it can answer you.</string>
 </dict>
 </plist>

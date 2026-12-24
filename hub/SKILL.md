@@ -1,26 +1,26 @@
 ---
 name: bluey-hub
-description: "The user's notes and todos (Bluey Hub): read, add, edit, tick off or delete notes and todos; anything about 'my notes', 'my todos', 'my list', 'remind me to', 'note this down'. Also how to hand audio files (voice samples, text_to_speech output) to the user's Bluey chat as playable attachments."
+description: "The user's notes and todos (Keramik Hub): read, add, edit, tick off or delete notes and todos; anything about 'my notes', 'my todos', 'my list', 'remind me to', 'note this down'. Also how to hand audio files (voice samples, text_to_speech output) to the user's Keramik chat as playable attachments."
 ---
 
-# Bluey Hub: the user's notes and todos
+# Keramik Hub: the user's notes and todos
 
-The user keeps their **notes** and **todos** in Bluey Hub on this machine. The Bluey app on their iPhone and Mac
+The user keeps their **notes** and **todos** in Keramik Hub on this machine. The Keramik app on their iPhone and Mac
 shows the same data live, so whatever you change here appears there within seconds. Always use the
-`bluey-hub` command (it prints JSON), never edit the files by hand.
+`bluey-hub` command (it prints JSON), never edit the files by hand. Deleting is final on all of their devices, so ask
+first unless they told you to delete exactly that.
 
 ## Todos
 
 ```bash
 bluey-hub todo list                 # open todos (and ones finished today); --all for everything
-bluey-hub todo add "Call the dentist" --due 2026-11-21 [--list Work] [--notes "ask about Friday"]
+bluey-hub todo add "Call the dentist" --due 2026-11-21 [--notes "ask about Friday"]
 bluey-hub todo done <id>            # tick off (undo: bluey-hub todo undo <id>)
-bluey-hub todo edit <id> --title "…" --due 2026-11-22 | --due none | --list Home | --notes "…"
+bluey-hub todo edit <id> --title "…" --due 2026-11-22 | --due none | --important yes | --notes "…"
 bluey-hub todo rm <id>
 ```
 
-Dates are `YYYY-MM-DD` in the user's local time (Europe/Berlin). "Today" means due today. Lists are free-form
-(default `Inbox`). When the user asks what's open, group by overdue / today / upcoming / no date. Keep the
+Dates are `YYYY-MM-DD` in the user's local time (Europe/Berlin). "Today" means due today. When the user asks what's open, group by overdue / today / upcoming / no date. Keep the
 user's ADHD-friendly rules: at most three main tasks a day, concrete first steps, never guilt-trip.
 
 ## Notes
@@ -41,6 +41,6 @@ When you've changed something, say what in one short line ("Added 'Call the dent
 
 ## Audio for the user
 
-When you make an audio file the user should hear in Bluey (e.g. with `text_to_speech`), keep it in `~/artifacts`
-(or leave it in your audio cache) and put its absolute path on its own line as `MEDIA:/path`. The Bluey app shares
-it through Bluey Hub and shows a player; files elsewhere are refused. Never post links to files.
+When you make an audio file the user should hear in Keramik (e.g. with `text_to_speech`), keep it in `~/artifacts`
+(or leave it in your audio cache) and put its absolute path on its own line as `MEDIA:/path`. The Keramik app shares
+it through Keramik Hub and shows a player; files elsewhere are refused. Never post links to files.

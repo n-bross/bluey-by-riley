@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only MCP server over stdio for Bluey's live and stored meetings.
+"""Read-only MCP server over stdio for Keramik's live and stored meetings.
 
 Uses Python 3.9+ standard library only.
-Prefers Bluey's local HTTP API (http://127.0.0.1:<port>) and falls back to
-reading stored meeting folders from ~/Documents/Bluey Notes/ when Bluey is
+Prefers Keramik's local HTTP API (http://127.0.0.1:<port>) and falls back to
+reading stored meeting folders from the notes folder in ~/Documents when Keramik is
 not running or unreachable.
 """
 
@@ -35,8 +35,8 @@ APPLE_REFERENCE_EPOCH = 978307200  # 2001-01-01T00:00:00Z in Unix seconds
 SKIP_FOLDER_NAMES = frozenset({"Notizen", "Nachrichten", "Aufgaben"})
 
 SERVER_INSTRUCTIONS = (
-    "Read-only MCP server for Bluey's live meeting transcript and stored meetings. "
-    "Use get_meeting_status to check if Bluey is running and recording, "
+    "Read-only MCP server for Keramik's live meeting transcript and stored meetings. "
+    "Use get_meeting_status to check if Keramik is running and recording, "
     "get_live_transcript for the active meeting transcript, "
     "list_meetings to list or search stored meetings, and read_meeting to read "
     "a meeting's transcript, notes, and tasks. This server is strictly read-only "
@@ -47,7 +47,7 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
     {
         "name": "get_meeting_status",
         "description": (
-            "Prüft, ob Bluey läuft, ob gerade ein Meeting aufgenommen wird und liefert "
+            "Prüft, ob Keramik läuft, ob gerade ein Meeting aufgenommen wird und liefert "
             "Infos zum aktiven (oder im Datei-Fallback zum letzten) Meeting."
         ),
         "inputSchema": {
@@ -91,7 +91,7 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
     {
         "name": "list_meetings",
         "description": (
-            "Listet gespeicherte Bluey-Meetings (neueste zuerst) auf und unterstützt "
+            "Listet gespeicherte Keramik-Meetings (neueste zuerst) auf und unterstützt "
             "optional eine Groß-/Kleinschreibung-unabhängige Suche in Titel, Notizen "
             "und Transkript."
         ),
@@ -162,12 +162,12 @@ def log(message: str) -> None:
         pass
 
 
-class BlueyUnreachableError(Exception):
-    """Raised when Bluey's local HTTP API cannot be reached."""
+class KeramikUnreachableError(Exception):
+    """Raised when Keramik's local HTTP API cannot be reached."""
 
 
-class BlueyAPIError(Exception):
-    """Raised when Bluey's local HTTP API responds with an HTTP error."""
+class KeramikAPIError(Exception):
+    """Raised when Keramik's local HTTP API responds with an HTTP error."""
 
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
@@ -289,7 +289,7 @@ def _googly_support_dir() -> Path:
 
 
 def resolve_base_url() -> str:
-    """Determine Bluey's base URL from BLUEY_URL or web-port file (fallback 4777)."""
+    """Determine Keramik's base URL from BLUEY_URL or web-port file (fallback 4777)."""
     env_url = os.environ.get("BLUEY_URL", "").strip()
     if env_url:
         return env_url.rstrip("/")
@@ -312,9 +312,9 @@ def _is_loopback_host(hostname: Optional[str]) -> bool:
 
 
 def resolve_token(base_url: Optional[str] = None) -> Optional[str]:
-    """Read Bluey auth token from BLUEY_TOKEN or web-token file. Never log this value.
+    """Read Keramik auth token from BLUEY_TOKEN or web-token file. Never log this value.
 
-    The on-disk token only ever goes to a loopback Bluey. A remote base URL
+    The on-disk token only ever goes to a loopback Keramik. A remote base URL
     needs an explicit BLUEY_TOKEN (and HTTPS, enforced by the client).
     """
     if "BLUEY_TOKEN" in os.environ:
@@ -333,11 +333,13 @@ def resolve_token(base_url: Optional[str] = None) -> Optional[str]:
 
 
 def resolve_notes_dir() -> Path:
-    """Determine Bluey Notes directory from BLUEY_NOTES_DIR or default location."""
+    """Determine the notes directory from BLUEY_NOTES_DIR or default location."""
     env_dir = os.environ.get("BLUEY_NOTES_DIR", "").strip()
     if env_dir:
         return Path(env_dir).expanduser()
-    return Path.home() / "Documents" / "Bluey Notes"
+    documents = Path.home() / "Documents"
+    before_rename = documents / "Bluey Notes"
+    return before_rename if before_rename.exists() else documents / "Keramik Notizen"
 
 
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -347,8 +349,8 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 
-class BlueyHTTPClient:
-    """Minimal read-only HTTP client for Bluey's local API."""
+class KeramikHTTPClient:
+    """Minimal read-only HTTP client for Keramik's local API."""
 
     def __init__(
         self,
@@ -398,7 +400,7 @@ class BlueyHTTPClient:
         }
         token = self._current_token(base_url)
         if token and not _is_loopback_host(parsed.hostname) and parsed.scheme != "https":
-            raise BlueyUnreachableError(
+            raise KeramikUnreachableError(
                 "Entfernte BLUEY_URL ohne HTTPS: Token wird nicht unverschlüsselt gesendet."
             )
         if token:
@@ -419,17 +421,17 @@ class BlueyHTTPClient:
                     exc.close()
                 except OSError:
                     pass
-            raise BlueyAPIError(exc.code, body_text or exc.reason or f"HTTP {exc.code}") from exc
+            raise KeramikAPIError(exc.code, body_text or exc.reason or f"HTTP {exc.code}") from exc
         except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
-            raise BlueyUnreachableError(f"Bluey HTTP nicht erreichbar: {exc}") from exc
+            raise KeramikUnreachableError(f"Keramik HTTP nicht erreichbar: {exc}") from exc
 
         try:
             data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise BlueyAPIError(502, f"Ungültige JSON-Antwort von Bluey: {exc}") from exc
+            raise KeramikAPIError(502, f"Ungültige JSON-Antwort von Keramik: {exc}") from exc
 
         if not isinstance(data, dict):
-            raise BlueyAPIError(502, "Unerwartetes Antwortformat von Bluey (kein JSON-Objekt).")
+            raise KeramikAPIError(502, "Unerwartetes Antwortformat von Keramik (kein JSON-Objekt).")
         return data
 
 
@@ -602,8 +604,8 @@ def _load_meeting_from_folder(
     }
 
 
-class BlueyFileStore:
-    """Fallback reader for Bluey's stored meeting directories on disk."""
+class KeramikFileStore:
+    """Fallback reader for Keramik's stored meeting directories on disk."""
 
     def __init__(self, notes_dir: Optional[Path] = None) -> None:
         self._explicit_dir = notes_dir
@@ -679,25 +681,25 @@ class BlueyFileStore:
         return None, []
 
 
-class BlueyMeetingsService:
-    """Implements the four read-only Bluey MCP tools with HTTP + file fallback."""
+class KeramikMeetingsService:
+    """Implements the four read-only Keramik MCP tools with HTTP + file fallback."""
 
     def __init__(
         self,
-        http_client: Optional[BlueyHTTPClient] = None,
-        file_store: Optional[BlueyFileStore] = None,
+        http_client: Optional[KeramikHTTPClient] = None,
+        file_store: Optional[KeramikFileStore] = None,
     ) -> None:
-        self.http = http_client or BlueyHTTPClient()
-        self.files = file_store or BlueyFileStore()
+        self.http = http_client or KeramikHTTPClient()
+        self.files = file_store or KeramikFileStore()
 
-    def _handle_api_error(self, exc: BlueyAPIError, context: str) -> ToolInputError:
+    def _handle_api_error(self, exc: KeramikAPIError, context: str) -> ToolInputError:
         if exc.status in (401, 403):
             return ToolInputError(
-                f"Authentifizierung bei Bluey fehlgeschlagen (HTTP {exc.status}). "
+                f"Authentifizierung bei Keramik fehlgeschlagen (HTTP {exc.status}). "
                 "Bitte prüfe das Token in ~/Library/Application Support/Googly/web-token "
                 "oder die Umgebungsvariable BLUEY_TOKEN."
             )
-        return ToolInputError(f"Fehler beim Abruf von Bluey ({context}, HTTP {exc.status}): {exc.message}")
+        return ToolInputError(f"Fehler beim Abruf von Keramik ({context}, HTTP {exc.status}): {exc.message}")
 
     def get_meeting_status(self, arguments: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         try:
@@ -712,9 +714,9 @@ class BlueyMeetingsService:
                 "meeting": data.get("meeting"),
             }
             return json.dumps(structured, ensure_ascii=False, indent=2), structured
-        except BlueyAPIError as exc:
+        except KeramikAPIError as exc:
             raise self._handle_api_error(exc, "Status") from exc
-        except BlueyUnreachableError:
+        except KeramikUnreachableError:
             meetings = self.files.list_meetings(limit=1)
             latest = meetings[0] if meetings else None
             structured = {
@@ -726,7 +728,7 @@ class BlueyMeetingsService:
                 "error": None,
                 "meeting": latest,
                 "note": (
-                    "Bluey ist lokal nicht erreichbar; Status basiert auf gespeicherten "
+                    "Keramik ist lokal nicht erreichbar; Status basiert auf gespeicherten "
                     "Dateien (eine laufende Aufnahme kann so nicht erkannt werden)."
                 ),
             }
@@ -770,7 +772,7 @@ class BlueyMeetingsService:
                         items = listing.get("meetings")
                         if isinstance(items, list) and items:
                             latest_meeting = items[0]
-                    except (BlueyUnreachableError, BlueyAPIError):
+                    except (KeramikUnreachableError, KeramikAPIError):
                         pass
 
                 latest_id = latest_meeting.get("id") if isinstance(latest_meeting, dict) else None
@@ -817,22 +819,22 @@ class BlueyMeetingsService:
             body = transcript_text if transcript_text else "_Noch keine Transkript-Segmente vorhanden._"
             return f"{header}\n\n{body}", structured
 
-        except BlueyAPIError as exc:
+        except KeramikAPIError as exc:
             raise self._handle_api_error(exc, "Live-Transkript") from exc
-        except BlueyUnreachableError:
+        except KeramikUnreachableError:
             meetings = self.files.list_meetings(limit=1)
             latest_meeting = meetings[0] if meetings else None
             latest_id = latest_meeting["id"] if latest_meeting else None
             if latest_meeting:
                 msg = (
-                    "Bluey ist aktuell nicht erreichbar, daher ist kein Live-Transkript verfügbar. "
+                    "Keramik ist aktuell nicht erreichbar, daher ist kein Live-Transkript verfügbar. "
                     f"Das zuletzt gespeicherte Meeting ist „{latest_meeting['title']}“ "
                     f"(ID: {latest_meeting['id']}, Kurz-ID: {latest_meeting['shortId']}). "
                     f"Rufe read_meeting mit id=\"{latest_meeting['id']}\" auf, um es zu lesen."
                 )
             else:
                 msg = (
-                    "Bluey ist aktuell nicht erreichbar, daher ist kein Live-Transkript verfügbar. "
+                    "Keramik ist aktuell nicht erreichbar, daher ist kein Live-Transkript verfügbar. "
                     "Es wurden auch keine gespeicherten Meetings gefunden."
                 )
             structured = {
@@ -873,9 +875,9 @@ class BlueyMeetingsService:
                 "meetings": meetings,
             }
             return json.dumps(structured, ensure_ascii=False, indent=2), structured
-        except BlueyAPIError as exc:
+        except KeramikAPIError as exc:
             raise self._handle_api_error(exc, "Meeting-Liste") from exc
-        except BlueyUnreachableError:
+        except KeramikUnreachableError:
             meetings = self.files.list_meetings(limit=limit, query=clean_query)
             structured = {
                 "source": "files",
@@ -914,11 +916,11 @@ class BlueyMeetingsService:
             segments = data.get("segments") if isinstance(data.get("segments"), list) else []
             notes = data.get("notes") if isinstance(data.get("notes"), str) else ""
             tasks = data.get("tasks") if isinstance(data.get("tasks"), list) else []
-        except BlueyAPIError as exc:
+        except KeramikAPIError as exc:
             if exc.status == 404:
                 raise ToolInputError(f"Meeting mit ID '{meeting_id}' wurde nicht gefunden.") from exc
             raise self._handle_api_error(exc, f"Meeting {meeting_id}") from exc
-        except BlueyUnreachableError:
+        except KeramikUnreachableError:
             source = "files"
             found, ambiguous = self.files.find_meeting(meeting_id)
             if ambiguous:
@@ -994,8 +996,8 @@ class BlueyMeetingsService:
 class MCPServer:
     """JSON-RPC 2.0 MCP server over stdio (newline-delimited JSON)."""
 
-    def __init__(self, service: Optional[BlueyMeetingsService] = None) -> None:
-        self.service = service or BlueyMeetingsService()
+    def __init__(self, service: Optional[KeramikMeetingsService] = None) -> None:
+        self.service = service or KeramikMeetingsService()
         self._tool_handlers = {
             "get_meeting_status": self.service.get_meeting_status,
             "get_live_transcript": self.service.get_live_transcript,

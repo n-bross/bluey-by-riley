@@ -8,13 +8,13 @@ import GooglyShared
 /// The countdown runs by itself, so it stays right while the app sleeps.
 @MainActor
 enum PomodoroLiveActivity {
-    private static var current: Activity<BlueyPomodoroAttributes>? { Activity<BlueyPomodoroAttributes>.activities.first }
-    private static var last: BlueyPomodoroAttributes.ContentState?
+    private static var current: Activity<KeramikPomodoroAttributes>? { Activity<KeramikPomodoroAttributes>.activities.first }
+    private static var last: KeramikPomodoroAttributes.ContentState?
 
     static var isShowing: Bool { current != nil }
 
     static func update(from snapshot: WorkspaceSnapshot) {
-        guard BlueyLiveActivity.enabled, let state = content(from: snapshot) else { end(); return }
+        guard KeramikLiveActivity.enabled, let state = content(from: snapshot) else { end(); return }
         guard state != last || current == nil else { return }
         last = state
         // Stale once the phase is over: the Lock Screen then says "Runde vorbei".
@@ -22,20 +22,20 @@ enum PomodoroLiveActivity {
         if let current {
             Task { await current.update(content) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-            _ = try? Activity.request(attributes: BlueyPomodoroAttributes(), content: content, pushType: nil)
+            _ = try? Activity.request(attributes: KeramikPomodoroAttributes(), content: content, pushType: nil)
         }
     }
 
     static func end() {
         last = nil
-        for activity in Activity<BlueyPomodoroAttributes>.activities {
+        for activity in Activity<KeramikPomodoroAttributes>.activities {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
     }
 
-    private static func content(from snapshot: WorkspaceSnapshot) -> BlueyPomodoroAttributes.ContentState? {
+    private static func content(from snapshot: WorkspaceSnapshot) -> KeramikPomodoroAttributes.ContentState? {
         guard let p = snapshot.pomodoro, p.phase != .idle else { return nil }
-        let phase: BlueyPomodoroAttributes.ContentState.Phase = p.phase == .focus ? .focus : p.phase == .longBreak ? .longBreak : .shortBreak
+        let phase: KeramikPomodoroAttributes.ContentState.Phase = p.phase == .focus ? .focus : p.phase == .longBreak ? .longBreak : .shortBreak
         let todo = p.todoID.flatMap { id in snapshot.todos.first { $0.id == id && !$0.deleted }?.title } ?? p.label
         let now = Date()
         return .init(phase: phase, todo: todo.isEmpty ? "Fokus" : todo,

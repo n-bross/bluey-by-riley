@@ -18,10 +18,10 @@ enum ActivityWatch {
         "bluey-focus_" + (Host.current().localizedName ?? ProcessInfo.processInfo.hostName)
     }
 
-    // MARK: Bluey's own presence (reliable active time)
+    // MARK: Keramik's own presence (reliable active time)
 
     /// ActivityWatch's AFK watcher on macOS can miss sleep and lock (one "not-afk" event spanning a night),
-    /// so Bluey records presence itself: a heartbeat every 30 s from the real idle time and the lock state.
+    /// so Keramik records presence itself: a heartbeat every 30 s from the real idle time and the lock state.
     /// No heartbeats arrive while the Mac sleeps, so sleep can never count as active.
     static var presenceBucket: String {
         "bluey-presence_" + (Host.current().localizedName ?? ProcessInfo.processInfo.hostName)
@@ -60,7 +60,7 @@ enum ActivityWatch {
         }
     }
 
-    /// When Bluey started recording presence (nil if never), cached for ten minutes.
+    /// When Keramik started recording presence (nil if never), cached for ten minutes.
     private static func presenceStart() async -> Date? {
         if Date().timeIntervalSince(presenceChecked) < 600 { return presenceSince }
         presenceChecked = Date()
@@ -70,7 +70,7 @@ enum ActivityWatch {
         return presenceSince
     }
 
-    /// The AFK source for a period: Bluey's presence when it covers the period, ActivityWatch's watcher before that.
+    /// The AFK source for a period: Keramik's presence when it covers the period, ActivityWatch's watcher before that.
     private static func afkLine(from: Date) async -> String {
         if let since = await presenceStart(), from >= since.addingTimeInterval(-60) {
             return "afk = flood(query_bucket(\"\(presenceBucket)\"));"

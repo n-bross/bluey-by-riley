@@ -15,7 +15,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let pairingPanel = PairingPanel()
     private let avatarWindow = AvatarWindow()
     private let quickNotes = QuickNotesWindow()
-    private let controlWindow = BlueyControlWindow()
     private let huion = HuionBridge()
     private lazy var screenAnnotator = ScreenAnnotator(huion: huion)
     private var huionCancellables: Set<AnyCancellable> = []
@@ -44,18 +43,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.onOpenScreenAnnotator = { [weak self] in
                 self?.screenAnnotator.show()
             }
-            window.addWorkspaceTodo = { [weak self] title, notes in
-                guard let self else { return }
-                var partial = WorkspaceSnapshot()
-                partial.todos = [TodoItem(title: title, notes: notes)]
-                self.workspace.apply(partial)
+            window.workspace = self.workspaceWindow.model
+            window.onOpenChat = { [weak self] chat in
+                self?.workspaceWindow.model.selectedWorkspaceThread = chat
+                self?.workspaceWindow.show(tab: .chat)
             }
-            window.addWorkspaceNote = { [weak self] title, body in
-                guard let self else { return }
-                var partial = WorkspaceSnapshot()
-                partial.notes = [NoteItem(title: title, body: body)]
-                self.workspace.apply(partial)
-            }
+            self.workspace.listen(snapshot: { [weak window] _ in window?.todosChanged() }, delta: { _ in })
+            window.onNotes = { [weak self] in self?.workspace.setMeetings($0) }
             return window
         }
         return nil
@@ -73,14 +67,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var macTalkHeld = false
     private let workspace = WorkspaceStore()
     private lazy var web = WebServer(store: workspace)
+    /// Tasks, notes, the pomodoro and meeting notes also live in Keramik Hub, for the iPhone and Hermes.
+    private lazy var sync = WorkspaceSync(isMac: true, send: { try await HubNotesAPI.call("workspace", method: "POST", data: $0) },
+                                          mine: { [workspace] in workspace.snapshot }, receive: { [workspace] in workspace.apply($0) })
+    private lazy var history = HermesHistory(store: workspace, session: { [gateway = bridge.hermes] in await gateway.session($0, bot: $1) },
+                                             change: { [gateway = bridge.hermes] in await gateway.changeSession($0, bot: $1, $2) })
+    /// Sorts your tasks with the Hermes that also answers your chats.
+    private lazy var tasks: TaskRouter = {
+        let gateway = bridge.hermes
+        let router = TaskRouter(store: workspace, ask: { request, instructions in
+            try await gateway.runSync(request, instructions: instructions, session: TaskRouter.session, timeoutSeconds: 300,
+                                      viaHub: HubSettings.configured, listed: true)
+        })
+        router.nameSession = { _ = await gateway.changeSession(TaskRouter.session, ["title": TaskRouter.sessionTitle, "archived": false]) }
+        router.needsYou = { chat in gateway.waitingForYou.contains { $0.run.workspaceThreadID == chat } }
+        return router
+    }()
     private lazy var workspaceWindow = WorkspaceWindow(store: workspace)
 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let atLogin = LaunchClock.atLogin
+        LaunchClock.mark("ready to start")
         Fonts.registerBundled()
+        Settings.shared.appearance.apply()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = MenuIcon.make()
-        statusItem.button?.toolTip = "Bluey"
+        statusItem.button?.toolTip = "Keramik"
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -88,13 +101,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.onFace = { [weak self] face in
             guard let self else { return }
             self.server.send(face)
-            self.web.send(face: face)
-            self.workspaceWindow.animator.receive(face, at: Date().timeIntervalSinceReferenceDate)
             self.avatarWindow.update(face)
             if self.settings.notchMode { self.notch.face(face) }
         }
         overlay.onLook = { [weak self] point in self?.avatarWindow.look(at: point) }
-        if settings.showAvatarWindow { avatarWindow.show() }
         overlay.start()
         macTools.announce = { [weak self] text in self?.notch.announce(text) }
         showDemoBubbleIfAsked()
@@ -149,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bridge.onHermesChange = { [weak self] in
             guard let self else { return }
             self.notch.refreshHermes()
+            self.tasks.check()
             self.workspaceWindow.model.hermesApprovals = self.bridge.hermes.waitingForYou.compactMap { run, prompt in
                 guard let threadID = run.workspaceThreadID else { return nil }
                 return WorkspaceHermesApproval(threadID: threadID, runID: run.id, prompt: prompt)
@@ -158,12 +169,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if #available(macOS 15, *) {
             bridge.meetingContext = { [weak self] in self?.meetings?.hermesContextSummary() }
         }
-        notch.model.openSettings = { [weak self] in self?.showSettings(.focus) }  // from the notch's Pomodoro controls
+        notch.model.openSettings = { [weak self] in self?.showSettings(.focus) }  // the notch's timer button
         if ProcessInfo.processInfo.environment["GOOGLY_DEMO_SETTINGS"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSettings() }
         }
-        applyNotchMode()
         startWorkspace()
+        // You opened the app, so its window comes first; the notch, the robot and Codex follow once it's drawn.
+        if !atLogin { workspaceWindow.show() }
+        LaunchClock.afterFirstFrame { [weak self] in self?.startExtras() }
         if #available(macOS 15, *) {
             let detector = TeamsMeetingDetector()
             meetingDetector = detector
@@ -185,7 +198,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.onRequest = { [weak self] packet, reply in
             guard let self else { return }
             if WorkspacePhoneLink.handles(packet.command) {
-                WorkspacePhoneLink.handle(packet, store: self.workspace, reply: reply)
+                WorkspacePhoneLink.handle(packet, store: self.workspace, transcript: { id in
+                    guard #available(macOS 15, *) else { return nil }
+                    return self.meetings?.archive.first { $0.id == id }?.transcript
+                }, reply: reply)
             } else if packet.command?.hasPrefix("focus") == true {
                 self.focus.heartbeat()
                 let args = packet.text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
@@ -214,30 +230,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.start()
         host.onChange = { [weak self] in self?.refreshIcon() }
         codex.onEvent = { [weak self] event in self?.codexEvent(event) }
-        codex.warmUp()
 
         registerShortcuts()
-        if settings.hidden { applyHidden() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.updateNotchPresence() }
         }
     }
 
-    /// Todos, notes, chats and the pomodoro: shared with the phone, the web app and the Bluey window.
+    /// Everything that isn't the window: the notch, the floating robot, the Huion tablet and Codex.
+    private func startExtras() {
+        applyNotchMode()
+        startHuion()
+        if settings.showAvatarWindow { avatarWindow.show() }
+        if settings.hidden { applyHidden() }
+        codex.warmUp()
+        if #available(macOS 15, *) {
+            // The meetings themselves load when you open them; the iPhone's notes shouldn't wait for that.
+            Task { [workspace] in workspace.setMeetings(await Task.detached(priority: .utility) { MeetingSession.savedNotes() }.value) }
+        }
+        LaunchClock.mark("everything running")
+    }
+
+    /// Tasks in the Mac's apps are offered in chats while computer control is on; switching it off stops a running one.
+    private func applyComputerUse() {
+        guard settings.computerControl, ComputerUse.isInstalled else {
+            codex.stopComputer()
+            workspace.computer = nil
+            return
+        }
+        workspace.computer = { [codex] in try await codex.runComputerTask($0, chat: $1, earlier: $2, onStep: $3) }
+    }
+
+    /// Asked for by voice: runs as a chat, and he says how it went.
+    private func startComputerTask(_ task: String) -> String {
+        do {
+            let chat = try workspace.send(ChatRequest(threadID: nil, text: task, model: ChatModelInfo.computer.id))
+            Task {
+                guard let answer = await workspace.answer(in: chat), answer.status != .stopped else { return }
+                let text = answer.status == .failed ? answer.error ?? "Das hat nicht geklappt." : answer.text
+                codexEvent(.finished(note: "The task in the Mac's apps (\"\(CodexController.short(task, 160))\") \(answer.status == .failed ? "failed" : "is done"). Result: \(CodexController.short(text, 900))",
+                                     line: CodexController.short(text, 160)))
+            }
+            return "Started. It works in the background and reports back when it's done. Say so in a few words."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// Todos, notes, chats and the pomodoro: shared with the phone, the web app and the Keramik window.
     private func startWorkspace() {
         workspace.chatContext = { [weak self] in
             guard let session = self?.focus.current, session.status != .ended else { return "" }
-            return "Laufende Bluey-Fokus-Session: \(session.task) (\(session.status.rawValue), noch \(Int(session.remaining / 60)) Min.)"
+            return "Laufende Keramik-Fokus-Session: \(session.task) (\(session.status.rawValue), noch \(Int(session.remaining / 60)) Min.)"
         }
         workspace.listen(snapshot: { [weak self] snapshot in
             self?.server.broadcast(Packet(command: "wsState", text: WorkspaceCoding.string(snapshot)))
         }, delta: { [weak self] delta in
             self?.server.broadcast(Packet(command: "chatDelta", text: WorkspaceCoding.string(delta)))
         })
+        workspace.listen(snapshot: { [weak self] _ in self?.sync.changed() }, delta: { _ in })
+        sync.start(every: 20)
         workspace.onPomodoroChange = { [weak self] old, new in self?.pomodoroChanged(from: old, to: new) }
+        focus.onRhythmChange = { [weak self] rhythm in self?.copyRhythmToWorkspace(rhythm) }
         workspace.enableHermes(bridge.hermes)
+        applyComputerUse()
+        host.startComputerTask = { [weak self] in self?.startComputerTask($0) ?? "" }
+        RealtimeHost.bots = { [weak self] in self?.workspace.snapshot.bots ?? [] }
         workspace.start()
+        history.start()
+        tasks.start()
+        workspaceWindow.model.retrySorting = { [weak self] in self?.tasks.retry() }
+        copyRhythmToWorkspace(focus.pomodoro)
         web.focusState = { [weak self] in
             guard let self else { return nil }
             return FocusSync(current: self.focus.current, history: self.focus.history, revision: 0, developerMode: self.focus.developerMode)
@@ -249,35 +313,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         web.start()
         workspaceWindow.phoneName = { [weak self] in self?.server.phoneNames.first }
-        workspaceWindow.openWebApp = { [weak self] in self?.openWebApp() }
-        workspaceWindow.pairPhone = { [weak self] in self?.pairingPanel.show() }
         if #available(macOS 15, *) {
-            workspaceWindow.openMeetings = { [weak self] in self?.openMeetings() }
-            // Lazy: the meeting archive loads the first time Notes ▸ Meetings is shown.
-            workspaceWindow.model.meetingsPane = { [weak self] header, search in
-                self?.meetings?.embeddedView(header: header, search: search) ?? AnyView(EmptyView())
+            // Lazy: the meeting archive loads the first time Meetings is shown.
+            workspaceWindow.model.meetingsPane = { [weak self] part, search in
+                self?.meetings?.embeddedView(part, search: search) ?? AnyView(EmptyView())
             }
+            workspaceWindow.model.newMeeting = { [weak self] in self?.meetings?.startNewTimedMeeting() }
         }
         workspaceWindow.model.focusCommand = { [weak self] command, task, minutes in
             self?.runFocusCommand(command, ["task": task, "minutes": minutes]) ?? ""
         }
         workspaceWindow.openSettingsWindow = { [weak self] in self?.openSettings() }
+        workspaceWindow.openPomodoroSettings = { [weak self] in self?.showSettings(.focus) }
         workspaceWindow.model.answerHermesApproval = { [gateway = bridge.hermes] approval, answer in
             let result = await gateway.respond(runID: approval.runID, promptID: approval.prompt.id, choice: answer)
             guard ["Allowed.", "Denied.", "Answer sent to Hermes."].contains(result) else {
                 throw WorkspaceError(result)
             }
         }
-        workspaceWindow.model.loadHermesModels = { [gateway = bridge.hermes] in try await gateway.modelCatalog() }
+        workspaceWindow.model.loadHermesModels = { [gateway = bridge.hermes] in try await gateway.modelCatalog(bot: $0) }
         workspaceWindow.model.currentFocus = focus.current
         workspaceWindow.model.focusHistory = focus.history
-        startHuion()
-        if CommandLine.arguments.contains("--window") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.workspaceWindow.show() }
-        }
     }
 
-    /// Connects the Huion Note X10 (USB + BLE), handwriting OCR, Bluey Hub sync, and the Screen Annotator.
+    /// Connects the Huion Note X10 (USB + BLE), handwriting OCR, Keramik Hub sync, and the Screen Annotator.
     private func startHuion() {
         let uiHuion = workspaceWindow.model.huion
         uiHuion.isAvailable = true
@@ -364,7 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     ocrText: note.body.isEmpty ? nil : note.body
                 )
             } else if let offset {
-                // Standalone video timer: save a timecode-named copy to ~/Documents/Bluey Notes/Huion
+                // Standalone video timer: save a timecode-named copy to the notes folder
                 let stamp = InkDrawing.formatFileTime(offset)
                 _ = HuionArchive.save(drawing: drawing, namePrefix: "video-\(stamp)-notiz")
             }
@@ -376,14 +435,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let res = try await HuionOCR.transcribe(drawing, model: model)
             return (res.title, res.markdown, res.todos)
         }
-        uiHuion.syncNoteToHub = { note in
-            try await HuionOCR.syncToHub(note: note)
-        }
         uiHuion.exportDrawing = { drawing, name in
             HuionArchive.save(drawing: drawing, namePrefix: name)?.svg
         }
 
-        // Offline BLE page import -> local archive + Bluey Note + background AI OCR + Bluey Hub sync.
+        // Offline BLE page import -> local archive + Keramik Note + background AI OCR.
         huion.onOfflinePageImported = { [weak self] pageIndex, drawing in
             guard let self else { return false }
             let archived = HuionArchive.save(drawing: drawing, namePrefix: "page-\(pageIndex + 1)")
@@ -395,7 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             self.workspace.save()
 
-            // Run AI handwriting OCR + Bluey Hub sync asynchronously so transfer stays fast.
+            // Run AI handwriting OCR asynchronously so transfer stays fast.
             let ocrModel = self.workspace.snapshot.defaultModel ?? ChatEngine.fallbackModel
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -404,16 +460,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if !res.title.isEmpty { note.title = res.title }
                     note.body = res.markdown
                     self.workspaceWindow.model.update(note)
-                    if let hubID = try? await HuionOCR.syncToHub(note: note) {
-                        note.hubNoteID = hubID
-                        self.workspaceWindow.model.update(note)
-                    }
                 }
             }
             return archived != nil
         }
 
-        // Screen Annotator -> Bluey Chat, Hermes, Bluey Note, or automatic Meeting timeline snapshot.
+        // Screen Annotator -> Keramik Chat, Hermes, Keramik Note, or automatic Meeting timeline snapshot.
         screenAnnotator.onMeetingDrawingSnapshot = { [weak self] offset, drawing, png in
             guard let self, !drawing.isEmpty else { return }
             if #available(macOS 15, *), let meetings = self.meetings, meetings.recording {
@@ -434,7 +486,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
-        screenAnnotator.onSendToBluey = { [weak self] png, prompt in
+        screenAnnotator.onSendToKeramik = { [weak self] png, prompt in
             guard let self else { return }
             do {
                 let att = try self.workspace.storeAttachment(png, name: "bildschirm-markierung.png", mime: "image/png")
@@ -501,9 +553,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Bluey cheers when a pomodoro phase ends and, if asked, watches the screen during focus phases.
+    /// Keramik cheers when a pomodoro phase ends and, if asked, watches the screen during focus phases.
     private func pomodoroChanged(from old: PomodoroState?, to new: PomodoroState?) {
         guard let new else { return }
+        copyWorkspaceLengthsToRhythm(new.settings)
         let finishedNaturally = old.map { o in
             o.isRunning && o.phase != new.phase &&
                 abs(new.updatedAt.timeIntervalSince(o.startedAt!.addingTimeInterval(o.pausedRemaining ?? o.duration))) < 0.01
@@ -528,40 +581,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func openWorkspace() { workspaceWindow.show() }
+    // One Pomodoro rhythm everywhere: Settings ▸ Fokus, the Pomodoro tab (Mac, iPhone, web),
+    // the notch and Keramik's focus breaks all use the same lengths. These two keep them in step.
 
-    func application(_ application: NSApplication, open urls: [URL]) {
-        if urls.contains(where: { $0.scheme == "bluey-control" && $0.host == "open" }) {
-            openControlWindow()
+    private func copyRhythmToWorkspace(_ r: PomodoroRhythm) {
+        var state = workspace.snapshot.pomodoro ?? PomodoroState()
+        let s = state.settings
+        guard s.focusMinutes != r.focusMinutes || s.shortBreakMinutes != r.shortBreakMinutes
+                || s.longBreakMinutes != r.longBreakMinutes || s.roundsPerLongBreak != r.roundsBeforeLongBreak else { return }
+        state.settings.focusMinutes = r.focusMinutes
+        state.settings.shortBreakMinutes = r.shortBreakMinutes
+        state.settings.longBreakMinutes = r.longBreakMinutes
+        state.settings.roundsPerLongBreak = r.roundsBeforeLongBreak
+        state.updatedAt = max(Date(), state.updatedAt.addingTimeInterval(0.001))
+        var partial = WorkspaceSnapshot()
+        partial.pomodoro = state
+        workspace.apply(partial)
+    }
+
+    private func copyWorkspaceLengthsToRhythm(_ s: PomodoroSettings) {
+        var r = focus.pomodoro
+        guard s.focusMinutes != r.focusMinutes || s.shortBreakMinutes != r.shortBreakMinutes
+                || s.longBreakMinutes != r.longBreakMinutes || s.roundsPerLongBreak != r.roundsBeforeLongBreak else { return }
+        r.focusMinutes = s.focusMinutes
+        r.shortBreakMinutes = s.shortBreakMinutes
+        r.longBreakMinutes = s.longBreakMinutes
+        r.roundsBeforeLongBreak = s.roundsPerLongBreak
+        focus.setPomodoro(r)
+    }
+
+    /// "Keramik schaut mit" belongs to the Pomodoro tab's state; Settings ▸ Fokus shows it too.
+    private var pomodoroWatchesScreen: Bool {
+        get { workspace.snapshot.pomodoro?.settings.watchScreen ?? false }
+        set {
+            var state = workspace.snapshot.pomodoro ?? PomodoroState()
+            guard state.settings.watchScreen != newValue else { return }
+            state.settings.watchScreen = newValue
+            state.updatedAt = max(Date(), state.updatedAt.addingTimeInterval(0.001))
+            var partial = WorkspaceSnapshot()
+            partial.pomodoro = state
+            workspace.apply(partial)
         }
     }
 
-    @objc func openControlWindow() {
-        let openMeetings: (() -> Void)?
-        if #available(macOS 15, *) {
-            openMeetings = { [weak self] in self?.openMeetings() }
-        } else {
-            openMeetings = nil
-        }
-        controlWindow.show {
-            BlueyControlView(
-                animator: workspaceWindow.animator,
-                openSection: { [weak self] in self?.workspaceWindow.show(tab: $0) },
-                toggleListening: { [weak self] in self?.toggleAwake() },
-                isListening: { [weak self] in
-                    guard let self else { return false }
-                    return self.server.phoneNames.isEmpty ? self.notch.isListening : self.host.awake
-                },
-                openLive: { [weak self] in
-                    guard let self else { return }
-                    self.workspaceWindow.show(tab: .chat)
-                    let model = self.workspaceWindow.model
-                    model.openHermesScreen?(model.selectedWorkspaceThread)
-                },
-                openMeetings: openMeetings,
-                stopActions: { [weak self] in self?.stopActions() },
-                openSettings: { [weak self] in self?.openSettings() }
-            )
+    @objc private func openWorkspace() { workspaceWindow.show() }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        // Old links to the removed control window open the Keramik window, which has everything it had.
+        if urls.contains(where: { $0.scheme == "bluey-control" && $0.host == "open" }) {
+            workspaceWindow.show()
         }
     }
 
@@ -626,8 +694,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.message = "Folders Codex can work in when you ask Bluey"
+        panel.prompt = "Hinzufügen"
+        panel.message = "Ordner, in denen Codex arbeiten darf, wenn du Keramik fragst"
         guard panel.runModal() == .OK else { return }
         CodexProjects.added = CodexProjects.added + panel.urls.map(\.path).filter { !CodexProjects.added.contains($0) }
     }
@@ -676,7 +744,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func perform(_ action: ShortcutAction) {
         switch action {
         case .talk: break
-        case .typeToBluey: typeToBluey()
+        case .typeToKeramik: typeToKeramik()
+        case .newTask: newTask()
         case .hide: toggleHidden()
         case .wake: toggleAwake()
         case .stop: stopActions()
@@ -786,84 +855,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.broadcast(Packet(command: host.awake ? "sleep" : "wake"))
     }
 
+    /// Pomodoro in the menu shows where you are and offers a break. Its settings live only in
+    /// Settings ▸ Fokus, so there's one place to change them.
     private func pomodoroMenu() -> NSMenuItem {
         let menu = NSMenu()
         let p = focus.pomodoro
-        let summary = NSMenuItem(title: p.summary, action: nil, keyEquivalent: "")
+        let summary = NSMenuItem(title: p.enabled ? "\(Int(p.focusMinutes)) min Fokus · \(Int(p.shortBreakMinutes)) min Pause" : "Pomodoro ist aus", action: nil, keyEquivalent: "")
         summary.isEnabled = false
         menu.addItem(summary)
         if p.enabled {
-            let rounds = NSMenuItem(title: "Rounds done this cycle: \(focus.completedRounds) of \(p.roundsBeforeLongBreak)", action: nil, keyEquivalent: "")
+            let rounds = NSMenuItem(title: "\(focus.completedRounds) von \(p.roundsBeforeLongBreak) Runden in diesem Zyklus geschafft", action: nil, keyEquivalent: "")
             rounds.isEnabled = false
             menu.addItem(rounds)
         }
-        menu.addItem(.separator())
-        let on = item("Pomodoro Breaks", #selector(togglePomodoro))
-        on.state = p.enabled ? .on : .off
-        menu.addItem(on)
-        for (index, preset) in PomodoroRhythm.presets.enumerated() {
-            let m = item(preset.name, #selector(setPomodoroPreset(_:)))
-            m.tag = index
-            m.state = p.enabled && p.sameRhythm(preset.settings) ? .on : .off
-            menu.addItem(m)
+        if focus.rest == nil, p.enabled {
+            menu.addItem(.separator())
+            menu.addItem(item("Jetzt Pause machen", #selector(takeBreak)))
         }
-        menu.addItem(item("Custom Times…", #selector(customPomodoro)))
         menu.addItem(.separator())
-        let breaks = item("Start Breaks Automatically", #selector(toggleAutoBreaks))
-        breaks.state = p.autoStartBreaks ? .on : .off
-        menu.addItem(breaks)
-        let next = item("Start Next Round Automatically", #selector(toggleAutoNext))
-        next.state = p.autoStartFocus ? .on : .off
-        menu.addItem(next)
-        if focus.rest == nil, p.enabled { menu.addItem(item("Take a Break Now", #selector(takeBreak))) }
-        let root = NSMenuItem(title: "Pomodoro", action: nil, keyEquivalent: "")
-        root.submenu = menu
-        return root
+        menu.addItem(item("Pomodoro-Einstellungen …", #selector(openFocusSettings)))
+        return submenu("Pomodoro", menu)
     }
 
-    @objc private func togglePomodoro() { var p = focus.pomodoro; p.enabled.toggle(); focus.setPomodoro(p) }
-    @objc private func toggleAutoBreaks() { var p = focus.pomodoro; p.autoStartBreaks.toggle(); focus.setPomodoro(p) }
-    @objc private func toggleAutoNext() { var p = focus.pomodoro; p.autoStartFocus.toggle(); focus.setPomodoro(p) }
     @objc private func takeBreak() { host.showReply(focus.takeBreak()) }
     @objc private func skipBreak() { host.showReply(focus.skipBreak()) }
-    @objc private func setPomodoroPreset(_ item: NSMenuItem) {
-        guard PomodoroRhythm.presets.indices.contains(item.tag) else { return }
-        var p = PomodoroRhythm.presets[item.tag].settings
-        p.autoStartBreaks = focus.pomodoro.autoStartBreaks
-        p.autoStartFocus = focus.pomodoro.autoStartFocus
-        focus.setPomodoro(p)
-    }
-
-    @objc private func customPomodoro() {
-        NSApp.activate(ignoringOtherApps: true)
-        let p = focus.pomodoro
-        let alert = NSAlert()
-        alert.messageText = "Pomodoro Timer"
-        alert.informativeText = "Minutes for focus, short break and long break, and how many rounds come before the long break."
-        let labels = ["Focus (min)", "Break (min)", "Long break (min)", "Rounds before long break"]
-        let values = [p.focusMinutes, p.shortBreakMinutes, p.longBreakMinutes, Double(p.roundsBeforeLongBreak)]
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 120))
-        var fields: [NSTextField] = []
-        for (i, label) in labels.enumerated() {
-            let y = CGFloat(90 - i * 30)
-            let l = NSTextField(labelWithString: label)
-            l.frame = NSRect(x: 0, y: y + 2, width: 200, height: 20)
-            let f = NSTextField(string: String(Int(values[i])))
-            f.frame = NSRect(x: 210, y: y, width: 80, height: 24)
-            box.addSubview(l); box.addSubview(f); fields.append(f)
-        }
-        alert.accessoryView = box
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        var s = p
-        s.enabled = true
-        s.focusMinutes = Double(fields[0].stringValue) ?? p.focusMinutes
-        s.shortBreakMinutes = Double(fields[1].stringValue) ?? p.shortBreakMinutes
-        s.longBreakMinutes = Double(fields[2].stringValue) ?? p.longBreakMinutes
-        s.roundsBeforeLongBreak = Int(fields[3].stringValue) ?? p.roundsBeforeLongBreak
-        host.showReply(focus.setPomodoro(s))
-    }
+    @objc private func openFocusSettings() { showSettings(.focus) }
 
     /// The notch bar is for laptop-only moments: it steps aside while the phone is connected or an
     /// external monitor is in use (he's visible there instead).
@@ -874,9 +890,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.setHome(atTop: present)
     }
 
-    @objc private func typeToBluey() {
+    /// The task list with the cursor in its field: write it down, Hermes does the rest.
+    @objc private func newTask() { workspaceWindow.writeTask() }
+
+    @objc private func typeToKeramik() {
         if settings.hidden { toggleHidden() }
-        // Without the notch (mode off or eyes off) typing goes to the chat in the Bluey window.
+        // Without the notch (mode off or eyes off) typing goes to the chat in the Keramik window.
         if settings.notchMode, notch.openForTyping() { return }
         workspaceWindow.show(tab: .chat)
     }
@@ -907,7 +926,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshIcon()
     }
 
-    /// On launch, asks for whatever he still needs (so Bluey shows up in those Settings lists),
+    /// On launch, asks for whatever he still needs (so Keramik shows up in those Settings lists),
     /// and keeps a small status file so it's easy to check what's allowed.
     private func checkPermissions() {
         guard ProcessInfo.processInfo.environment["GOOGLY_DEMO_OUT"] == nil else { return }
@@ -927,11 +946,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer.fire()
     }
 
-    /// Meetings live in Notes ▸ Meetings; the separate window is only a pop-out from there.
+    /// Meetings are a section of the Keramik window; the separate window is only a pop-out from there.
     @objc func openMeetings() {
         guard #available(macOS 15, *), meetings != nil else { return }
-        workspaceWindow.model.pendingShowMeetings = true
-        workspaceWindow.show(tab: .notes)
+        workspaceWindow.show(tab: .meetings)
     }
 
     @objc private func toggleMeetingRecording() {
@@ -954,7 +972,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func stopActions() {
-        focus.pause("Stopped with ⌃⌥S")
+        focus.pause("Gestoppt mit \(ShortcutStore.get(.stop)?.display ?? "dem Menü")")
+        codex.stopComputer()
         host.stopActions()
     }
 
@@ -973,8 +992,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func editPersonality() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "His Personality"
-        alert.informativeText = "Describe who he is and how he talks. How he looks at and points at your screen stays built in."
+        alert.messageText = "Keramiks Persönlichkeit"
+        alert.informativeText = "Beschreib, wer er ist und wie er redet. Wie er auf deinen Bildschirm schaut und zeigt, bleibt fest eingebaut."
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 480, height: 220))
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
@@ -986,9 +1005,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         text.textContainerInset = NSSize(width: 6, height: 6)
         scroll.documentView = text
         alert.accessoryView = scroll
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Reset to Default")
+        alert.addButton(withTitle: "Sichern")
+        alert.addButton(withTitle: "Abbrechen")
+        alert.addButton(withTitle: "Zurücksetzen")
         alert.window.initialFirstResponder = text
         switch alert.runModal() {
         case .alertFirstButtonReturn: RealtimeHost.personality = text.string
@@ -1001,13 +1020,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func editKeys() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "OpenAI API Key"
-        alert.informativeText = "Saved privately on this Mac (not in the project files). The phone only ever gets short-lived keys."
+        alert.messageText = "OpenAI-Schlüssel"
+        alert.informativeText = "Bleibt privat auf diesem Mac. Das iPhone bekommt nur kurzlebige Schlüssel."
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
-        field.placeholderString = Keychain.get(.openai) == nil ? "sk-…" : "Key saved. Paste a new one to replace it."
+        field.placeholderString = Keychain.get(.openai) == nil ? "sk-…" : "Gespeichert. Zum Ersetzen neuen einfügen."
         alert.accessoryView = field
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Sichern")
+        alert.addButton(withTitle: "Abbrechen")
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1021,17 +1040,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Where he is.
         let phones = server.phoneNames
-        let where_ = phones.isEmpty ? (settings.notchMode ? "Bluey ist in der Notch" : "Wartet auf das iPhone …")
+        let where_ = phones.isEmpty ? (settings.notchMode ? "Keramik ist in der Notch" : "Wartet auf das iPhone …")
                                     : "iPhone verbunden: \(phones.joined(separator: ", "))"
-        let status = NSMenuItem(title: settings.hidden ? "Bluey ist ausgeblendet" : where_, action: nil, keyEquivalent: "")
+        let status = NSMenuItem(title: settings.hidden ? "Keramik ist ausgeblendet" : where_, action: nil, keyEquivalent: "")
         status.isEnabled = false
         menu.addItem(status)
         menu.addItem(.separator())
-        let open = NSMenuItem(title: "Bluey öffnen…", action: #selector(openWorkspace), keyEquivalent: "o")
+        let open = NSMenuItem(title: "Keramik öffnen…", action: #selector(openWorkspace), keyEquivalent: "o")
         open.keyEquivalentModifierMask = [.control, .option]
         open.target = self
         menu.addItem(open)
-        menu.addItem(item("Bluey-Steuerung öffnen …", #selector(openControlWindow)))
         let webItem = NSMenuItem(title: "Web-App öffnen (\(web.url.host ?? "127.0.0.1"):\(web.port))", action: #selector(openWebApp), keyEquivalent: "")
         webItem.target = self
         menu.addItem(webItem)
@@ -1053,7 +1071,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         // Talking to him.
-        menu.addItem(shortcutItem("Bluey schreiben …", #selector(typeToBluey), .typeToBluey))
+        menu.addItem(shortcutItem("Keramik schreiben …", #selector(typeToKeramik), .typeToKeramik))
+        menu.addItem(shortcutItem("Neue Aufgabe …", #selector(newTask), .newTask))
         let listening = phones.isEmpty ? notch.isListening : host.awake
         let wake = shortcutItem(listening ? "Zuhören beenden" : "Zuhören starten", #selector(toggleAwake), .wake)
         wake.isEnabled = !phones.isEmpty || settings.notchMode
@@ -1087,7 +1106,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                       #selector(toggleMeetingRecording), .meetingRecord))
             menu.addItem(shortcutItem("Meeting-Aufgabe an T3 Code…", #selector(openMeetingToT3), .meetingToT3))
         }
-        menu.addItem(item("Notizen- & Nachrichten-Ordner öffnen", #selector(openNotes)))
         menu.addItem(.separator())
 
         // Mac-Tools: microphone and Teams mute.
@@ -1109,8 +1127,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         // Control.
-        menu.addItem(shortcutItem(settings.hidden ? "Bluey einblenden" : "Bluey ausblenden", #selector(toggleHidden), .hide))
+        menu.addItem(shortcutItem(settings.hidden ? "Keramik einblenden" : "Keramik ausblenden", #selector(toggleHidden), .hide))
         menu.addItem(shortcutItem("Aktionen stoppen", #selector(stopActions), .stop))
+        // Developer tool: only shown while ⌥ is held when the menu opens.
+        if NSEvent.modifierFlags.contains(.option) {
+            menu.addItem(.separator())
+            menu.addItem(avatarTestMenu())
+        }
+        menu.addItem(.separator())
+        let prefs = NSMenuItem(title: "Einstellungen …", action: #selector(openSettings), keyEquivalent: ",")
+        prefs.target = self
+        menu.addItem(prefs)
+        menu.addItem(NSMenuItem(title: "Keramik beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    private func avatarTestMenu() -> NSMenuItem {
         let testMenu = NSMenu()
         for mood in KeramikTest.moods {
             let m = NSMenuItem(title: mood.title, action: #selector(testAvatarMood(_:)), keyEquivalent: "")
@@ -1122,12 +1153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let r = NSMenuItem(title: reaction.title, action: #selector(testAvatarReaction(_:)), keyEquivalent: "")
             r.target = self; r.representedObject = reaction.id; testMenu.addItem(r)
         }
-        menu.addItem(submenu("Avatar testen", testMenu))
-        menu.addItem(.separator())
-        let prefs = NSMenuItem(title: "Einstellungen …", action: #selector(openSettings), keyEquivalent: ",")
-        prefs.target = self
-        menu.addItem(prefs)
-        menu.addItem(NSMenuItem(title: "Bluey beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        return submenu("Avatar testen", testMenu)
     }
 
     /// A menu item that shows the action's current global shortcut.
@@ -1141,6 +1167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private lazy var settingsModel: SettingsModel = {
         let model = SettingsModel(focus: focus, hermes: bridge.hermes)
+        model.tasks = tasks
         model.journal = bridge.journal
         model.sendHubToPhone = { [weak self] in
             guard let self, let hub = HubSettings.phonePayload else { return "Hinterlege zuerst die Hub-Adresse." }
@@ -1158,24 +1185,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.pairPhone = { [weak self] in self?.pairPhone() }
         model.editPersonality = { [weak self] in self?.editPersonality() }
         model.allowComputerControl = { [weak self] in self?.allowComputerControl() }
-        model.computerControlChanged = { [weak self] in self?.restartIfAwake() }  // his tools change with it
+        model.computerControlChanged = { [weak self] in
+            self?.applyComputerUse()
+            self?.restartIfAwake()  // his tools change with it
+        }
         model.activityRunning = { [weak self] in self?.bridge.activityRunning ?? false }
         model.startActivityWatch = {
             NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/Applications/ActivityWatch.app"), configuration: NSWorkspace.OpenConfiguration())
         }
         model.servicesChanged = { [weak self] in
+            self?.applyComputerUse()
             self?.workspace.refreshModels()
             self?.restartIfAwake()
         }
-        model.openWebApp = { [weak self] in self?.openWebApp() }
         model.macTools = macTools
         model.openNotesFolder = { [weak self] in self?.openNotes() }
-        if #available(macOS 15, *) {
-            model.meetingRecordVideo = ({ [weak self] in self?.meetings?.recordVideo ?? true },
-                                        { [weak self] in self?.meetings?.recordVideo = $0 })
-            model.meetingAutoScreenshots = ({ [weak self] in self?.meetings?.autoScreenshots ?? true },
-                                            { [weak self] in self?.meetings?.autoScreenshots = $0 })
-        }
+        model.pomodoroWatchesScreen = ({ [weak self] in self?.pomodoroWatchesScreen ?? false },
+                                       { [weak self] in self?.pomodoroWatchesScreen = $0 })
         return model
     }()
     private lazy var settingsWindow = SettingsWindowController(model: settingsModel)
@@ -1189,18 +1215,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleQuickNotes() { quickNotes.toggle() }
     @objc private func toggleScreenAnnotator() { screenAnnotator.toggle() }
     @objc private func openHuionNotesTab() { workspaceWindow.show(tab: .notes) }
-    @objc private func syncHuionOffline() { huion.syncOfflinePages(pin: nil) }
-    @objc private func toggleHuionBLE() { if huion.bleState.isConnected { huion.disconnectBLE() } else { huion.connectBLE() } }
-    @objc private func startHuionBLELivePen() { huion.startBLELivePen() }
-    @objc private func toggleStandaloneVideoTimer() {
-        standaloneVideoTimerStartedAt = (standaloneVideoTimerStartedAt == nil) ? Date() : nil
-        syncRecordingClock()
-    }
-    @objc private func openHuionArchive() {
-        try? FileManager.default.createDirectory(at: HuionArchive.folder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(HuionArchive.folder)
-    }
-
     private func huionMenu() -> NSMenuItem {
         let menu = NSMenu()
         let stateItem = NSMenuItem(title: huion.statusHeadline, action: nil, keyEquivalent: "")
@@ -1212,16 +1226,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(m)
         }
         menu.addItem(.separator())
-        menu.addItem(item("Notizen mit Stift öffnen…", #selector(openHuionNotesTab)))
-        menu.addItem(item(standaloneVideoTimerStartedAt != nil ? "Video-Zeitstempel stoppen" : "Video-Zeitstempel starten",
-                          #selector(toggleStandaloneVideoTimer)))
-        menu.addItem(item("Offline-Seiten synchronisieren (BLE)", #selector(syncHuionOffline)))
-        menu.addItem(item(huion.bleState.isConnected ? "Bluetooth trennen" : "Per Bluetooth verbinden", #selector(toggleHuionBLE)))
-        if huion.bleState.isConnected {
-            menu.addItem(item("BLE Live-Stift aktivieren", #selector(startHuionBLELivePen)))
-        }
-        menu.addItem(.separator())
-        menu.addItem(item("Huion-Exportordner öffnen", #selector(openHuionArchive)))
+        // Bluetooth, offline sync, video timer and the export folder live in Notizen ▸ Huion.
+        menu.addItem(item("Notizen mit Stift öffnen …", #selector(openHuionNotesTab)))
         return submenu(huion.isAnyDeviceConnected ? "Huion Note ✓" : "Huion Note", menu)
     }
 
@@ -1240,21 +1246,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-/// The little blueberry blob with eyes for the menu bar.
+/// Keramik's face for the menu bar, tinted by macOS like every other icon there.
 enum MenuIcon {
     static func make() -> NSImage {
-        let image = NSImage(size: NSSize(width: 22, height: 18), flipped: true) { rect in
-            let body = NSBezierPath(ovalIn: NSRect(x: 1, y: 2, width: 20, height: 16))
-            NSGradient(colors: Palette.gradient.map { NSColor(hex: $0) })?.draw(in: body, angle: -60)
-            NSColor.white.setFill()
-            NSBezierPath(ovalIn: NSRect(x: 5, y: 6, width: 5.5, height: 5.5)).fill()
-            NSBezierPath(ovalIn: NSRect(x: 11.5, y: 6, width: 5.5, height: 5.5)).fill()
-            NSColor(hex: Palette.ink).setFill()
-            NSBezierPath(ovalIn: NSRect(x: 6.3, y: 6.8, width: 3, height: 3)).fill()
-            NSBezierPath(ovalIn: NSRect(x: 12.8, y: 6.8, width: 3, height: 3)).fill()
+        let image = NSImage(size: NSSize(width: 19, height: 14), flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.addPath(RobotMark().path(in: rect).cgPath)
+            context.fillPath(using: .evenOdd)
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = true
+        image.accessibilityDescription = "Keramik"
         return image
     }
 }

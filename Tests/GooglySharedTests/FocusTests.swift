@@ -4,7 +4,7 @@ import CryptoKit
 
 final class FocusTests: XCTestCase {
     func testDeveloperClockRunsFourTimesFasterAndPauseStillFreezesIt() {
-        var session = FocusSession(task: "Test Bluey", duration: 60, developerMode: true)
+        var session = FocusSession(task: "Test Keramik", duration: 60, developerMode: true)
         session.advance(1)
         XCTAssertEqual(session.elapsed, 4); XCTAssertEqual(session.realActiveElapsed, 1)
         XCTAssertEqual(session.checkInterval, 10); XCTAssertEqual(session.observationDuration, 40)

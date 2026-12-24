@@ -1,14 +1,13 @@
 import Foundation
 
-/// Which character the phone shows (and the Mac's optional avatar window uses).
+/// Which look of the user's own robot, Keramik, the phone shows (and the Mac's optional avatar window uses).
 public enum AvatarStyle: String, CaseIterable, Sendable {
-    case bluey, keramik, keramik3D
+    case keramik, keramik3D
 
     public var title: String {
         switch self {
-        case .bluey: return "Bluey"
-        case .keramik: return "Keramik"
-        case .keramik3D: return "Keramik 3D"
+        case .keramik: return "2D"
+        case .keramik3D: return "3D"
         }
     }
 
@@ -38,7 +37,7 @@ public enum KeramikTest {
     public static let power: [(id: String, title: String)] = [("shutdown", "Ausschalten"), ("boot", "Einschalten")]
 }
 
-/// Maps Bluey's moods onto the Keramik avatar's expressions. The avatar's HUD activities show sample
+/// Maps the app's moods onto the robot's expressions. The avatar's HUD activities show sample
 /// data, so only moods and reactions are used.
 public enum KeramikMapping {
     public static func mood(_ mood: Mood) -> String {
@@ -85,23 +84,26 @@ public struct KeramikReaction: Equatable, Sendable {
     }
 }
 
-/// The user's own Keramik avatar in a transparent web view: either the original 2D web component
-/// (`vendor/keramik-avatar`) or the 3D head (`vendor/keramik-3d`, three.js). Both take the same calls.
+/// Keramik, the user's own robot, in a transparent web view: either the original 2D web component
+/// (`vendor/keramik-avatar`) or the 3D robot (`vendor/keramik-3d`, three.js). Both take the same calls.
 /// Purely visual: it ignores touches, so gestures on the face keep working.
 public struct KeramikAvatarView {
     public var mood: String
-    /// Where the eyes look, -1…1 (y down), like Bluey's gaze. Nil lets them wander on their own.
+    /// Where the eyes look, -1…1 (y down), like Keramik's gaze. Nil lets them wander on their own.
     public var gaze: CGPoint?
     public var reaction: KeramikReaction?
     /// Size relative to the view's shorter fit; above 1 crops the empty margin around him.
     public var zoom: Double
-    /// True for the 3D head. Fixed once the view exists.
+    /// True for the 3D robot. Fixed once the view exists.
     public var model3D: Bool
+    /// The whole robot instead of only his head (3D only).
+    public var wholeBody: Bool
 
     public init(mood: String, gaze: CGPoint? = nil, reaction: KeramikReaction? = nil,
-                zoom: Double = 0.96, model3D: Bool = false) {
+                zoom: Double = 0.96, model3D: Bool = false, wholeBody: Bool = false) {
         self.zoom = zoom
         self.model3D = model3D
+        self.wholeBody = wholeBody
         self.mood = mood
         self.gaze = gaze
         self.reaction = reaction
@@ -188,7 +190,7 @@ public struct KeramikAvatarView {
         #endif
         coordinator.web = web
         coordinator.pending = self
-        web.loadHTMLString(model3D ? Self.modelPage(fill: zoom) : Self.page(zoom: zoom), baseURL: nil)
+        web.loadHTMLString(model3D ? Self.modelPage(fill: zoom, wholeBody: wholeBody) : Self.page(zoom: zoom), baseURL: nil)
         return web
     }
 
@@ -201,14 +203,14 @@ public struct KeramikAvatarView {
             + "\nwindow.ka = document.getElementById('bot');\n"
     }()
 
-    /// three.js, then the 3D head (which sets `window.ka`).
-    static let modelSources: [String] = ["three.min", "keramik-3d"].compactMap { name in
+    /// three.js, his parts, then the robot itself (which sets `window.ka`).
+    static let modelSources: [String] = ["three.min", "keramik-body", "keramik-3d"].compactMap { name in
         guard let url = Bundle.main.url(forResource: name, withExtension: "js") else { return nil }
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    /// `fill`: how much of the view the head takes up (0…1).
-    static func modelPage(fill: Double) -> String {
+    /// `fill`: how much of the view he takes up (0…1).
+    static func modelPage(fill: Double, wholeBody: Bool) -> String {
         """
         <!doctype html><html><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
@@ -216,7 +218,7 @@ public struct KeramikAvatarView {
           html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
           #ka3d { position: absolute; inset: 0; }
         </style>
-        <script>window.KA_FILL = \(String(format: "%.2f", fill)); window.KA_MAX_FPS = 30;</script></head>
+        <script>window.KA_FILL = \(String(format: "%.2f", fill)); window.KA_MAX_FPS = 30; window.KA_BODY = \(wholeBody);</script></head>
         <body><div id="ka3d"></div></body></html>
         """
     }

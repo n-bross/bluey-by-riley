@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import GooglyShared
 
-/// A small floating window with the user's Keramik avatar, mirroring the mood Bluey shows on the phone.
+/// A small floating window with Keramik, the user's own robot, mirroring the mood he shows on the phone.
 /// Drag it anywhere; it stays above other windows and never takes focus.
 @MainActor
 final class AvatarWindow {
@@ -20,7 +20,7 @@ final class AvatarWindow {
 
     private struct Content: View {
         @ObservedObject var model: Model
-        var body: some View { KeramikAvatarView(mood: model.mood, gaze: model.gaze, reaction: model.reaction, zoom: 0.84, model3D: true) }
+        var body: some View { KeramikAvatarView(mood: model.mood, gaze: model.gaze, reaction: model.reaction, zoom: 0.84, model3D: true, wholeBody: true) }
     }
 
     private let model = Model()
@@ -74,7 +74,7 @@ final class AvatarWindow {
     }
 
     private func makePanel() -> NSPanel {
-        let size = NSSize(width: 340, height: 316)
+        let size = NSSize(width: 340, height: 380)
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let panel = NSPanel(contentRect: NSRect(x: screen.maxX - size.width - 24, y: screen.minY + 24,
                                                 width: size.width, height: size.height),

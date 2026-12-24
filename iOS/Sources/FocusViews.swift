@@ -10,11 +10,11 @@ struct FocusFaceHUD: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(focus.rest != nil ? "Break time ☕︎" : (focus.current.flatMap { $0.status == .ended ? nil : $0.task } ?? "What's the mission?"))
-                        .font(.fredoka(22)).lineLimit(2)
+                    Text(focus.rest != nil ? "Pause ☕︎" : (focus.current.flatMap { $0.status == .ended ? nil : $0.task } ?? "Woran arbeiten wir?"))
+                        .font(.heading(22)).lineLimit(2)
                     Text(status).font(.plexMono(10)).foregroundStyle(.white.opacity(0.65))
                     if focus.developerMode {
-                        Text("Developer Mode · 4× clock · checks every 10s")
+                        Text("Entwicklermodus · Uhr 4× · Prüfung alle 10 s")
                             .font(.plexMono(10)).foregroundStyle(.white.opacity(0.8))
                     }
                     if !feedback.isEmpty {
@@ -30,18 +30,18 @@ struct FocusFaceHUD: View {
             HStack(alignment: .bottom, spacing: 12) {
                 HStack(spacing: 2) {
                     if !link.connected {
-                        icon("qrcode.viewfinder", label: "Pair Mac", action: pair)
+                        icon("qrcode.viewfinder", label: "Mac koppeln", action: pair)
                     } else if focus.rest != nil {
-                        icon("forward.end.fill", label: "Skip break") { focus.command("focusSkipBreak") }
+                        icon("forward.end.fill", label: "Pause überspringen") { focus.command("focusSkipBreak") }
                     } else if let session = focus.current, session.status != .ended {
                         icon(session.status == .running ? "pause.fill" : "play.fill",
-                             label: session.status == .running ? "Pause focus" : "Resume focus") {
+                             label: session.status == .running ? "Fokus pausieren" : "Fokus fortsetzen") {
                             focus.command(session.status == .running ? "focusPause" : "focusResume")
                         }.disabled(!focus.fresh)
-                        icon("stop.fill", label: "End focus") { focus.command("focusEnd") }
+                        icon("stop.fill", label: "Fokus beenden") { focus.command("focusEnd") }
                             .disabled(!focus.fresh)
                     }
-                    icon("scope", label: "Focus sessions", action: open)
+                    icon("scope", label: "Fokus-Sessions", action: open)
                     Image(systemName: voiceIcon)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(live.state == .asleep ? .white.opacity(0.35) : .white)
@@ -57,7 +57,7 @@ struct FocusFaceHUD: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-                    .accessibilityLabel("Time remaining")
+                    .accessibilityLabel("Restzeit")
                     .accessibilityValue(FocusSession.clock(countdown))
             }
         }
@@ -93,26 +93,26 @@ struct FocusFaceHUD: View {
     }
     private var voiceStatus: String {
         switch live.state {
-        case .asleep: return "Hold Bluey to speak"
-        case .waking: return "Voice connecting"
-        case .listening: return "Listening. Hold Bluey to ask"
-        case .asking: return "Recording your request"
-        case .thinking: return "Thinking"
-        case .speaking: return "Replying"
+        case .asleep: return "Halte Keramik zum Sprechen"
+        case .waking: return "Sprache verbindet"
+        case .listening: return "Hört zu. Halte Keramik zum Fragen"
+        case .asking: return "Nimmt deine Frage auf"
+        case .thinking: return "Denkt nach"
+        case .speaking: return "Antwortet"
         }
     }
     private var status: String {
-        guard link.connected else { return "Pair your Mac to focus together" }
+        guard link.connected else { return "Koppel deinen Mac, um gemeinsam zu fokussieren" }
         if let rest = focus.rest { return "\(rest.title) · stand up, stretch, look away from the screen" }
-        guard let session = focus.current, session.status != .ended else { return "Hold Bluey and describe a task" }
-        guard focus.fresh else { return "Connection lost · monitoring will pause" }
-        if session.status == .paused { return "Paused" }
-        guard let check = session.checks.last(where: { $0.activity != .paused }) else { return "Focusing together" }
+        guard let session = focus.current, session.status != .ended else { return "Halte Keramik und sag eine Aufgabe" }
+        guard focus.fresh else { return "Verbindung weg · die Prüfung pausiert" }
+        if session.status == .paused { return "Pausiert" }
+        guard let check = session.checks.last(where: { $0.activity != .paused }) else { return "Gemeinsam im Fokus" }
         switch check.activity {
-        case .offTask: return "Off task · \(check.probability.focusPercent) estimate\(check.nudged ? " · nudged" : "")"
-        case .onTask: return "On task"
-        case .uncertain: return "Not sure yet · checking again"
-        default: return "Last check unavailable · trying again"
+        case .offTask: return "Abgelenkt · geschätzt \(check.probability.focusPercent)\(check.nudged ? " · angestupst" : "")"
+        case .onTask: return "Bei der Sache"
+        case .uncertain: return "Noch unsicher · prüft nochmal"
+        default: return "Letzte Prüfung fehlt · versucht es nochmal"
         }
     }
 }
@@ -128,7 +128,7 @@ struct FocusDashboard: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Toggle("Developer Mode", isOn: Binding(
+                        Toggle("Entwicklermodus", isOn: Binding(
                             get: { focus.developerMode },
                             set: { focus.command("focusDeveloperMode", developerMode: $0) }
                         )).disabled(!link.connected || !focus.fresh)
@@ -136,63 +136,63 @@ struct FocusDashboard: View {
                         Text("4× clock and a screen check every 10 real seconds. Repeated off-task checks nudge after about 20–30 real seconds, plus request time. Applies immediately; test sessions are labelled in history.")
                             .font(.plexSans(12)).foregroundStyle(.secondary)
                         if focus.developerMode {
-                            Button("Test a nudge") { focus.command("focusTestNudge") }
+                            Button("Anstupsen testen") { focus.command("focusTestNudge") }
                                 .buttonStyle(.bordered).disabled(!link.connected || !focus.fresh)
                         }
                     }
                     if let finished = focus.current, finished.status == .ended {
-                        Text("Lovely bit of focus.").font(.fredoka(26))
+                        Text("Schön fokussiert.").font(.heading(26))
                         FocusSummary(session: finished)
                             .padding(16).background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
                     }
                     if let session = focus.current, session.status != .ended {
                         FocusSummary(session: session)
-                        Text(focus.fresh ? session.detail : "Connection lost. Reconnect before resuming.")
+                        Text(focus.fresh ? session.detail : "Verbindung weg. Verbinde dich, bevor du weitermachst.")
                             .font(.plexSans(13)).foregroundStyle(.secondary)
                         HStack {
-                            Button(session.status == .running ? "Pause" : "Resume") {
+                            Button(session.status == .running ? "Pause" : "Weiter") {
                                 focus.command(session.status == .running ? "focusPause" : "focusResume")
                             }
-                            Button("End focus") { focus.command("focusEnd") }
+                            Button("Fokus beenden") { focus.command("focusEnd") }
                         }.buttonStyle(.bordered).disabled(!link.connected || !focus.fresh)
                     } else {
-                        Text("A little company. A little focus.").font(.fredoka(26))
-                        Text("Hold Bluey and say what you're working on, or type it here.").font(.plexSans(14))
-                        TextField("What are we working on?", text: $task).textFieldStyle(.roundedBorder)
+                        Text("Gemeinsam geht Fokus leichter.").font(.heading(26))
+                        Text("Halte Keramik und sag, woran du arbeitest, oder schreib es hier.").font(.plexSans(14))
+                        TextField("Woran arbeiten wir?", text: $task).textFieldStyle(.roundedBorder)
                             .accessibilityIdentifier("focusTask")
-                        Stepper("\(Int(minutes)) minutes", value: $minutes, in: 1...240, step: 5)
+                        Stepper("\(Int(minutes)) Minuten", value: $minutes, in: 1...240, step: 5)
                             .onAppear { minutes = focus.pomodoro.enabled ? focus.pomodoro.focusMinutes : 30 }
                             .onChange(of: focus.pomodoro.focusMinutes) { _, value in minutes = value }
-                        Button("Start focus") { focus.command("focusStart", task: task, minutes: minutes) }
+                        Button("Fokus starten") { focus.command("focusStart", task: task, minutes: minutes) }
                             .buttonStyle(.borderedProminent).disabled(task.trimmingCharacters(in: .whitespaces).isEmpty || !link.connected)
                             .accessibilityIdentifier("startFocus")
                     }
                     if let rest = focus.rest {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("\(rest.title) · \(FocusSession.clock(rest.remaining))").font(.fredoka(24)).foregroundStyle(Color(hex: 0x5BE49B))
-                            Text("Stand up, move, drink some water, look into the distance. Bluey will call you back for round \(focus.completedRounds + 1).")
+                            Text("\(rest.title) · \(FocusSession.clock(rest.remaining))").font(.heading(24)).foregroundStyle(Color(hex: 0x5BE49B))
+                            Text("Steh auf, beweg dich, trink was, schau in die Ferne. Keramik ruft dich zu Runde \(focus.completedRounds + 1) zurück.")
                                 .font(.plexSans(13)).foregroundStyle(.secondary)
-                            Button("Skip break") { focus.command("focusSkipBreak") }.buttonStyle(.bordered)
+                            Button("Pause überspringen") { focus.command("focusSkipBreak") }.buttonStyle(.bordered)
                         }
                         .padding(16).background(Color(hex: 0x5BE49B).opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                     }
                     PomodoroSettingsView(focus: focus).disabled(!link.connected)
                     if !focus.message.isEmpty { Text(focus.message).font(.plexSans(13)).foregroundStyle(.secondary) }
-                    Text("While focusing, Bluey sends the Mac display with your active window, task, elapsed time, idle duration and recent check results to OpenAI every \(focus.developerMode ? 10 : 15) real seconds. Brief detours are fine. Stillness isn't distraction.")
+                    Text("Im Fokus schickt Keramik alle \(focus.developerMode ? 10 : 15) Sekunden den Mac-Bildschirm mit aktivem Fenster, Aufgabe, Zeit, Inaktivität und den letzten Ergebnissen an OpenAI. Kurze Abstecher sind okay. Stillsitzen gilt nicht als Ablenkung.")
                         .font(.plexSans(13)).foregroundStyle(.secondary)
-                    Text("Screen Recording is required on Mac; microphone is needed for voice. Screenshots aren't saved by Bluey. Pause, end, lock, sleep or disconnect stops capture. Resume is always manual. OpenAI processing follows your API account's data controls.")
+                    Text("Auf dem Mac braucht das die Bildschirmaufnahme, für Sprache das Mikrofon. Keramik speichert keine Screenshots. Pause, Ende, Sperren, Ruhezustand oder Trennen stoppen die Aufnahme, weiter geht es nur von Hand. Bei OpenAI gelten die Datenschutzeinstellungen deines API-Kontos.")
                         .font(.plexSans(13)).foregroundStyle(.secondary)
                     Divider()
-                    Text("Your focus sessions").font(.fredoka(23))
-                    if focus.history.isEmpty { Text("Your first timeline will appear here when you finish.").foregroundStyle(.secondary) }
+                    Text("Deine Fokus-Sessions").font(.heading(23))
+                    if focus.history.isEmpty { Text("Hier erscheint dein erster Zeitverlauf, sobald du fertig bist.").foregroundStyle(.secondary) }
                     ForEach(focus.history) { session in
                         FocusSummary(session: session)
                             .padding(16).background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
                     }
                 }.padding(24)
-            }.background(Color.black).navigationTitle("bluey · focus friend")
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Back to Bluey") { dismiss() } } }
-        }.preferredColorScheme(.dark).tint(Color(hex: Palette.berry2))
+            }.background(Color.black).navigationTitle("Fokus")
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Zurück zu Keramik") { dismiss() } } }
+        }.preferredColorScheme(.dark).tint(Color(hex: Palette.blue2))
     }
 }
 
@@ -202,27 +202,27 @@ private struct FocusSummary: View {
     @State private var inspection: Inspection?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(session.task).font(.fredoka(22))
+            Text(session.task).font(.heading(22))
             if session.usedDeveloperMode == true {
-                Text("Developer test · \(FocusSession.clock(session.realActiveElapsed)) real active time · timeline uses focus-clock time")
+                Text("Entwicklertest · \(FocusSession.clock(session.realActiveElapsed)) echte aktive Zeit · der Verlauf nutzt die Fokus-Uhr")
                     .font(.plexMono(11)).foregroundStyle(.secondary)
             }
             Text("\(session.startedAt.formatted(date: .abbreviated, time: .shortened)) · \(FocusSession.clock(session.elapsed)) active")
                 .font(.plexMono(11)).foregroundStyle(.secondary)
             if let activity = session.activity {
-                Text("ActivityWatch: \(ActivitySummary.duration(activity.activeSeconds)) keyboard/mouse time, \(ActivitySummary.duration(activity.afkSeconds)) away"
+                Text("ActivityWatch: \(ActivitySummary.duration(activity.activeSeconds)) an Tastatur und Maus, \(ActivitySummary.duration(activity.afkSeconds)) weg"
                      + (activity.apps.isEmpty ? "" : " · " + activity.apps.prefix(3).map { "\($0.name) \(ActivitySummary.duration($0.seconds))" }.joined(separator: ", ")))
                     .font(.plexMono(11)).foregroundStyle(.secondary)
             }
             Button { inspect("all") } label: {
                 FocusTimeline(session: session).frame(height: 40)
-            }.buttonStyle(.plain).accessibilityLabel("Inspect focus checks")
+            }.buttonStyle(.plain).accessibilityLabel("Fokus-Prüfungen ansehen")
             HStack(spacing: 16) {
-                legend("On task", .green, category: "on_task")
-                legend("Off task", Color(hex: 0xEBAC73), category: "off_task")
-                legend("Unknown", .gray, category: "uncertain")
+                legend("Bei der Sache", .green, category: "on_task")
+                legend("Abgelenkt", Color(hex: 0xEBAC73), category: "off_task")
+                legend("Unklar", .gray, category: "uncertain")
             }.font(.plexSans(11))
-            Text("Tap a category to inspect its checks. Grey also includes unchecked time. Pauses are excluded.")
+            Text("Tipp auf eine Kategorie, um ihre Prüfungen zu sehen. Grau enthält auch ungeprüfte Zeit. Pausen zählen nicht.")
                 .font(.plexSans(11)).foregroundStyle(.secondary)
         }
         .sheet(item: $inspection) { selection in FocusCheckList(session: session, category: selection.id) }
@@ -234,7 +234,7 @@ private struct FocusSummary: View {
         Button { inspect(category) } label: {
             HStack(spacing: 5) { Rectangle().fill(color).frame(width: 9, height: 9); Text(name) }
                 .frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Inspect \(name) checks")
+        }.buttonStyle(.plain).accessibilityLabel("Prüfungen „\(name)“ ansehen")
     }
 }
 
@@ -251,7 +251,7 @@ private struct FocusCheckList: View {
         }
     }
     private var distractions: [(label: String, count: Int)] {
-        let labels = checks.map { $0.distractionLabel ?? "No details recorded" }
+        let labels = checks.map { $0.distractionLabel ?? "Keine Details gespeichert" }
         return Dictionary(grouping: labels, by: { $0 })
             .map { (label: $0.key, count: $0.value.count) }
             .sorted { $0.count == $1.count ? $0.label < $1.label : $0.count > $1.count }
@@ -261,24 +261,24 @@ private struct FocusCheckList: View {
             List {
                 Section {
                     Picker("Show checks", selection: $category) {
-                        Text("All").tag("all")
-                        Text("On task").tag("on_task")
-                        Text("Off task").tag("off_task")
-                        Text("Unknown").tag("uncertain")
+                        Text("Alle").tag("all")
+                        Text("Bei der Sache").tag("on_task")
+                        Text("Abgelenkt").tag("off_task")
+                        Text("Unklar").tag("uncertain")
                     }.pickerStyle(.segmented)
-                    Text("Each check is a periodic observation. Developer Mode checks every 10 real seconds with a 4× clock. Category probabilities and overall decision confidence are separate model estimates, not guarantees.")
+                    Text("Jede Prüfung ist eine Momentaufnahme. Der Entwicklermodus prüft alle 10 Sekunden mit vierfacher Uhr. Wahrscheinlichkeiten und Sicherheit sind getrennte Schätzungen des Modells, keine Garantien.")
                         .font(.plexSans(13)).foregroundStyle(.secondary)
                 }
                 if category == "off_task", !checks.isEmpty {
-                    Section("Distractions") {
+                    Section("Ablenkungen") {
                         ForEach(distractions, id: \.label) { distraction in
                             LabeledContent(distraction.label, value: distraction.count == 1 ? "1 check" : "\(distraction.count) checks")
                         }
                     }
                 }
-                Section("Latest checks first") {
+                Section("Neueste zuerst") {
                     if checks.isEmpty {
-                        Text("No checks recorded in this category yet. Unchecked time has no confidence estimate.")
+                        Text("In dieser Kategorie gibt es noch keine Prüfungen. Für ungeprüfte Zeit gibt es keine Schätzung.")
                             .foregroundStyle(.secondary)
                     }
                     ForEach(checks) { check in
@@ -287,7 +287,7 @@ private struct FocusCheckList: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack {
-                                    Text(check.activity.focusName).font(.fredoka(20))
+                                    Text(check.activity.focusName).font(.heading(20))
                                     Spacer()
                                     Text(FocusSession.clock(check.elapsed)).font(.plexMono(12))
                                 }
@@ -295,21 +295,21 @@ private struct FocusCheckList: View {
                                     Text(distraction).font(.plexSans(13))
                                 }
                                 if let estimate = check.estimate(for: check.activity) {
-                                    Text("Category probability \(estimate.focusPercent) · confidence \(check.confidence.focusPercent)")
+                                    Text("Wahrscheinlichkeit \(estimate.focusPercent) · Sicherheit \(check.confidence.focusPercent)")
                                         .font(.plexSans(12)).foregroundStyle(.secondary)
                                 } else if check.activity == .unavailable {
-                                    Text("Check unavailable or stale · no valid estimate")
+                                    Text("Prüfung fehlt oder ist veraltet · keine gültige Schätzung")
                                         .font(.plexSans(12)).foregroundStyle(.secondary)
                                 } else {
-                                    Text("Category probability not saved · confidence \(check.confidence.focusPercent)")
+                                    Text("Wahrscheinlichkeit nicht gespeichert · Sicherheit \(check.confidence.focusPercent)")
                                         .font(.plexSans(12)).foregroundStyle(.secondary)
                                 }
                             }.padding(.vertical, 4)
                         }
                     }
                 }
-            }.navigationTitle("Focus checks")
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            }.navigationTitle("Fokus-Prüfungen")
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fertig") { dismiss() } } }
         }.preferredColorScheme(.dark)
     }
 }
@@ -322,40 +322,40 @@ private struct FocusCheckDetail: View {
                 LabeledContent("Observation", value: check.activity.focusName)
                 LabeledContent("Active session time", value: FocusSession.clock(check.elapsed))
                 if check.activity == .offTask {
-                    LabeledContent("Distraction", value: check.distractionLabel ?? "No details recorded")
+                    LabeledContent("Ablenkung", value: check.distractionLabel ?? "Keine Details gespeichert")
                 }
             }
             if check.activity == .unavailable {
-                Text("This check failed or arrived too late. It has no valid confidence estimate and does not count toward a nudge.")
+                Text("Diese Prüfung schlug fehl oder kam zu spät. Sie hat keine gültige Schätzung und zählt nicht fürs Anstupsen.")
             } else {
-                Section("Category probabilities") {
+                Section("Wahrscheinlichkeiten") {
                     ForEach([FocusActivity.onTask, .offTask, .uncertain], id: \.rawValue) { category in
-                        LabeledContent(category.focusName, value: check.estimate(for: category)?.focusPercent ?? "Not saved")
+                        LabeledContent(category.focusName, value: check.estimate(for: category)?.focusPercent ?? "Nicht gespeichert")
                     }
                 }
-                Section("Decision confidence") {
+                Section("Sicherheit der Entscheidung") {
                     LabeledContent("Overall confidence", value: check.confidence.focusPercent)
-                    Text("Confidence is reported separately by the API. It is not the probability of a particular category.")
+                    Text("Die Sicherheit meldet die API getrennt. Sie ist nicht die Wahrscheinlichkeit einer Kategorie.")
                         .font(.plexSans(13)).foregroundStyle(.secondary)
                 }
                 if check.probabilities == nil {
-                    Text("This older check saved only the Off task probability and overall confidence. The other probabilities weren't saved.")
+                    Text("Diese ältere Prüfung hat nur die Wahrscheinlichkeit für „Abgelenkt“ und die Sicherheit gespeichert.")
                         .foregroundStyle(.secondary)
                 }
-                if check.nudged { Label("Bluey gave a gentle nudge after this check", systemImage: "bubble.left") }
+                if check.nudged { Label("Danach hat Keramik dich sanft angestupst", systemImage: "bubble.left") }
             }
-        }.navigationTitle("Check details")
+        }.navigationTitle("Details der Prüfung")
     }
 }
 
 private extension FocusActivity {
     var focusName: String {
         switch self {
-        case .onTask: return "On task"
-        case .offTask: return "Off task"
-        case .uncertain: return "Unknown"
-        case .unavailable: return "Unavailable"
-        case .paused: return "Paused"
+        case .onTask: return "Bei der Sache"
+        case .offTask: return "Abgelenkt"
+        case .uncertain: return "Unklar"
+        case .unavailable: return "Fehlt"
+        case .paused: return "Pausiert"
         }
     }
 }
@@ -378,7 +378,7 @@ struct FocusTimeline: View {
                 context.fill(Path(rect), with: .color(check.activity == .onTask ? .green : Color(hex: 0xEBAC73)))
             }
         }.overlay(Rectangle().stroke(.white.opacity(0.3), lineWidth: 1))
-            .accessibilityLabel("Focus timeline: green on task, peach off task, grey unknown")
+            .accessibilityLabel("Fokusverlauf: grün bei der Sache, pfirsich abgelenkt, grau unklar")
     }
 }
 
@@ -390,12 +390,12 @@ private struct PomodoroSettingsView: View {
         let p = focus.pomodoro
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Pomodoro").font(.fredoka(22))
+                Text("Pomodoro").font(.heading(22))
                 Spacer()
                 Toggle("Pomodoro", isOn: binding(\.enabled)).labelsHidden()
             }
-            Text(p.enabled ? "After each focus round Bluey sends you on a break, and after \(p.roundsBeforeLongBreak) rounds on a long one. Round \(focus.completedRounds + 1) is next."
-                           : "Off: focus sessions simply end, no breaks.")
+            Text(p.enabled ? "Nach jeder Fokusrunde schickt Keramik dich in die Pause, nach \(p.roundsBeforeLongBreak) Runden in eine lange. Als Nächstes kommt Runde \(focus.completedRounds + 1)."
+                           : "Aus: Fokus-Sessions enden einfach, ohne Pausen.")
                 .font(.plexSans(12)).foregroundStyle(.secondary)
             if p.enabled {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -407,19 +407,19 @@ private struct PomodoroSettingsView: View {
                                 focus.setPomodoro(s)
                             }
                             .buttonStyle(.bordered)
-                            .tint(p.sameRhythm(preset.settings) ? Color(hex: Palette.berry1) : .gray)
+                            .tint(p.sameRhythm(preset.settings) ? Color(hex: Palette.blue1) : .gray)
                         }
                     }
                 }
-                Stepper("Focus: \(Int(p.focusMinutes)) min", value: number(\.focusMinutes), in: 1...240, step: 5)
-                Stepper("Break: \(Int(p.shortBreakMinutes)) min", value: number(\.shortBreakMinutes), in: 1...60)
-                Stepper("Long break: \(Int(p.longBreakMinutes)) min", value: number(\.longBreakMinutes), in: 1...120, step: 5)
-                Stepper("Long break after \(p.roundsBeforeLongBreak) rounds", value: Binding(
+                Stepper("Fokus: \(Int(p.focusMinutes)) Min.", value: number(\.focusMinutes), in: 1...240, step: 5)
+                Stepper("Pause: \(Int(p.shortBreakMinutes)) Min.", value: number(\.shortBreakMinutes), in: 1...60)
+                Stepper("Lange Pause: \(Int(p.longBreakMinutes)) Min.", value: number(\.longBreakMinutes), in: 1...120, step: 5)
+                Stepper("Lange Pause nach \(p.roundsBeforeLongBreak) Runden", value: Binding(
                     get: { p.roundsBeforeLongBreak }, set: { var s = p; s.roundsBeforeLongBreak = $0; focus.setPomodoro(s) }), in: 1...12)
-                Toggle("Start breaks automatically", isOn: binding(\.autoStartBreaks))
-                Toggle("Start the next round automatically", isOn: binding(\.autoStartFocus))
+                Toggle("Pausen automatisch starten", isOn: binding(\.autoStartBreaks))
+                Toggle("Nächste Runde automatisch starten", isOn: binding(\.autoStartFocus))
                 if focus.rest == nil, focus.current.map({ $0.status != .ended }) == true {
-                    Button("Take a break now") { focus.command("focusBreak") }.buttonStyle(.bordered)
+                    Button("Jetzt Pause machen") { focus.command("focusBreak") }.buttonStyle(.bordered)
                 }
             }
         }

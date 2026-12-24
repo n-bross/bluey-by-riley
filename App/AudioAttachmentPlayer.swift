@@ -122,12 +122,12 @@ struct AudioAttachmentPlayer: View {
             button
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Text(attachment.name).font(.plexSans(12)).foregroundStyle(.white).lineLimit(1)
+                    Text(attachment.name).font(.ui(12)).foregroundStyle(Theme.text).lineLimit(1)
                     Spacer(minLength: 6)
-                    Text(timeLabel).font(.plexMono(11)).foregroundStyle(Theme.soft).monospacedDigit()
+                    Text(timeLabel).font(.code(11)).foregroundStyle(Theme.soft).monospacedDigit()
                 }
                 if case .failed(let message) = state {
-                    Text(message).font(.plexSans(11)).foregroundStyle(Theme.peach).lineLimit(2)
+                    Text(message).font(.ui(11)).foregroundStyle(Theme.peach).lineLimit(2)
                 } else {
                     progressBar
                 }
@@ -170,7 +170,7 @@ struct AudioAttachmentPlayer: View {
         GeometryReader { geo in
             let fraction = progress
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12))
+                Capsule().fill(Theme.cardStrong)
                 Capsule().fill(Theme.accentLight).frame(width: max(0, geo.size.width * fraction))
             }
             .frame(height: 4)
@@ -208,7 +208,7 @@ struct AudioAttachmentPlayer: View {
         if case .ready = state { return }
         state = .loading
         guard let data = await fetch(), !data.isEmpty else {
-            state = .failed("Audio nicht verfügbar. Ist der Mac bzw. Bluey Hub erreichbar?")
+            state = .failed("Audio nicht verfügbar. Ist der Mac bzw. Keramik Hub erreichbar?")
             return
         }
         guard let probe = try? AVAudioPlayer(data: data) else {

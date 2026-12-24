@@ -19,7 +19,6 @@ extension View {
         #endif
     }
 
-    func glassCapsule(interactive: Bool = true, tint: Color? = nil) -> some View { glass(in: Capsule(), interactive: interactive, tint: tint) }
     func glassCircle(interactive: Bool = true, tint: Color? = nil) -> some View { glass(in: Circle(), interactive: interactive, tint: tint) }
 
     @available(iOS 26.0, macOS 26.0, *)

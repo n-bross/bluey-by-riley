@@ -2,7 +2,7 @@ import AppKit
 
 /// Runs Codex jobs for him: one `codex app-server` process (JSON-RPC over stdio), signed in with your
 /// ChatGPT account, with full access and no approvals (Riley's call; codex_stop and ⌃⌥S are the brakes).
-/// Every thread lives in ~/Documents/Bluey (one "Bluey" project in the Codex app). He starts threads, sends follow-ups, stops them, and passes Codex's
+/// Every thread lives in ~/Documents/Keramik (one "Keramik" project in the Codex app). He starts threads, sends follow-ups, stops them, and passes Codex's
 /// approval requests to you. Finished jobs and approvals come out through `onEvent`.
 @MainActor
 final class CodexController {
@@ -46,12 +46,27 @@ final class CodexController {
     /// Threads this app-server process has loaded (others need thread/resume first).
     private var loaded: Set<String> = []
 
+    /// A computer task that's running right now (see `ComputerUse`), by Codex thread.
+    private struct ComputerRun {
+        var turnID: String?
+        var apps: [ComputerUse.App] = []
+        var steps = 0
+        /// The calls that passed `ComputerUse.decide`.
+        var allowed: Set<String> = []
+        var answer = ""
+        let onStep: (String) -> Void
+        let done: CheckedContinuation<String, Error>
+    }
+    private var computerRuns: [String: ComputerRun] = [:]
+    /// The chat the last computer task belonged to and its Codex thread, for follow-ups.
+    private var computerThread: (chat: UUID, id: String)?
+
     enum CodexError: LocalizedError {
         case notInstalled, failed(String)
         var errorDescription: String? {
             switch self {
-            case .notInstalled: return "Codex isn't installed on this Mac."
-            case .failed(let why): return "Codex said: \(why.prefix(200))"
+            case .notInstalled: return "Codex ist auf diesem Mac nicht installiert."
+            case .failed(let why): return "Codex meldet: \(why.prefix(200))"
             }
         }
     }
@@ -97,7 +112,7 @@ final class CodexController {
         buffer = Data()
         loaded = []
         let ready = Task { @MainActor in
-            _ = try await self.request("initialize", ["clientInfo": ["name": "bluey", "title": "Bluey", "version": "1.0"]])
+            _ = try await self.request("initialize", ["clientInfo": ["name": "bluey", "title": "Keramik", "version": "1.0"]])
             self.notify("initialized")
         }
         self.ready = ready
@@ -109,8 +124,10 @@ final class CodexController {
         input = nil
         ready = nil
         loaded = []
-        for (_, waiter) in waiting { waiter.resume(throwing: CodexError.failed("Codex stopped unexpectedly.")) }
+        for (_, waiter) in waiting { waiter.resume(throwing: CodexError.failed("Codex wurde unerwartet beendet.")) }
         waiting = [:]
+        computerThread = nil
+        for thread in computerRuns.keys { endComputerRun(thread, .failure(CodexError.failed("Codex wurde unerwartet beendet."))) }
         approvals = []
         for i in jobs.indices where ["starting", "working", "waiting for approval"].contains(jobs[i].status) {
             jobs[i].status = "stopped (Codex quit)"
@@ -188,6 +205,7 @@ final class CodexController {
 
     private func notification(_ method: String, _ params: [String: Any]) {
         let thread = params["threadId"] as? String
+        if let thread, computerRuns[thread] != nil { return computerNotification(thread, method, params) }
         switch method {
         case "turn/started":
             guard let i = index(thread) else { return }
@@ -220,13 +238,13 @@ final class CodexController {
                 let why = ((turn["error"] as? [String: Any])?["message"] as? String).map { Self.short($0) } ?? "no reason given"
                 onEvent?(.finished(
                     note: "Codex hit a problem in \(job.project) (job: \"\(Self.short(job.prompt, 160))\"). Error: \(why)",
-                    line: "Codex tripped over something in \(job.project). Have a look?"))
+                    line: "Codex ist in \(job.project) über etwas gestolpert. Schaust du mal?"))
             default:
                 jobs[i].status = "done"
                 let summary = job.lastMessage.map { Self.short($0, 900) } ?? "(no summary)"
                 onEvent?(.finished(
                     note: "Codex finished in \(job.project) (job: \"\(Self.short(job.prompt, 160))\"). Codex's own summary: \(summary)",
-                    line: "Codex is done in \(job.project)."))
+                    line: "Codex ist in \(job.project) fertig."))
             }
             onChange?()
         default:
@@ -236,6 +254,10 @@ final class CodexController {
 
     /// Approvals shouldn't come (full access, never ask), but if one does, say yes so Codex keeps going.
     private func serverRequest(id: Any, method: String, params: [String: Any]) {
+        // A computer task may only use its own tools, and each call goes through `ComputerUse.decide`.
+        if let thread = params["threadId"] as? String, thread == computerThread?.id, method != "mcpServer/elicitation/request" {
+            return respond(id, error: "Not available in this task.")
+        }
         switch method {
         case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
             respond(id, result: ["decision": "acceptForSession"])
@@ -244,9 +266,134 @@ final class CodexController {
         case "item/permissions/requestApproval":
             let asked = params["permissions"] as? [String: Any] ?? [:]
             respond(id, result: ["permissions": asked.filter { !($0.value is NSNull) }, "scope": "session"])
+        case "mcpServer/elicitation/request" where params["serverName"] as? String == ComputerUse.server:
+            respond(id, result: allowsComputerStep(params) ? ["action": "accept", "content": [:] as [String: Any]] : ["action": "decline"])
         default:
             // Questions and sign-in prompts we can't answer by voice: say no so Codex carries on.
-            respond(id, error: "Bluey can't answer \(method).")
+            respond(id, error: "Keramik can't answer \(method).")
+        }
+    }
+
+    // MARK: Computer tasks
+
+    var computerBusy: Bool { !computerRuns.isEmpty }
+
+    /// Works on `task` in the user's apps and returns the answer. `earlier` is what was said in this chat, for when
+    /// its Codex thread is gone. Cancelling the calling task stops it right away.
+    func runComputerTask(_ task: String, chat: UUID, earlier: String, onStep: @escaping (String) -> Void) async throws -> String {
+        guard ComputerUse.driverInstalled else { throw CodexError.failed("CuaDriver fehlt. Du findest es unter Einstellungen ▸ Allgemein.") }
+        try await ensureRunning()
+        var input = task
+        if computerThread?.chat != chat {
+            if let old = computerThread?.id { _ = try? await request("thread/unsubscribe", ["threadId": old]) }  // ends its driver too
+            computerThread = nil
+            let config = try await request("config/read", [:])["config"] as? [String: Any]
+            let servers = (config?["mcp_servers"] as? [String: Any])?.keys.sorted() ?? []
+            // An empty folder: there's nothing for it to read there.
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bluey-computer", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let result = try await request("thread/start", ComputerUse.thread(folder: folder.path, turningOff: servers))
+            guard let id = (result["thread"] as? [String: Any])?["id"] as? String else { throw CodexError.failed("kein Thread") }
+            computerThread = (chat, id)
+            if !earlier.isEmpty { input = "Bisher in diesem Chat:\n\(earlier)\n\nJetzt:\n\(task)" }
+        }
+        guard let thread = computerThread?.id else { throw CodexError.failed("kein Thread") }
+        try Task.checkCancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { done in
+                computerRuns[thread] = ComputerRun(onStep: onStep, done: done)
+                Task { @MainActor in
+                    do {
+                        let result = try await self.request("turn/start", ["threadId": thread, "input": [Self.text(input)]])
+                        guard let turn = (result["turn"] as? [String: Any])?["id"] as? String else { return }
+                        // Stopped before we even knew the turn's id.
+                        if self.computerRuns[thread] == nil { self.interrupt(thread, turn) } else { self.computerRuns[thread]?.turnID = turn }
+                    } catch {
+                        self.endComputerRun(thread, .failure(error))
+                    }
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in self.stopComputerRun(thread) }
+        }
+    }
+
+    /// The brakes: ends every computer task now. Calls that still arrive are declined.
+    func stopComputer() {
+        for thread in computerRuns.keys { stopComputerRun(thread) }
+    }
+
+    private func stopComputerRun(_ thread: String) {
+        guard let run = computerRuns[thread] else { return }
+        if let turn = run.turnID { interrupt(thread, turn) }
+        endComputerRun(thread, .failure(CancellationError()))
+    }
+
+    private func interrupt(_ thread: String, _ turn: String) {
+        Task { _ = try? await request("turn/interrupt", ["threadId": thread, "turnId": turn]) }
+    }
+
+    private func endComputerRun(_ thread: String, _ result: Result<String, Error>) {
+        guard let run = computerRuns.removeValue(forKey: thread) else { return }
+        run.done.resume(with: result)
+    }
+
+    private func allowsComputerStep(_ params: [String: Any]) -> Bool {
+        // The turn has to match too: a leftover of a task you just stopped mustn't slip into the next one.
+        guard let thread = params["threadId"] as? String, let run = computerRuns[thread], Settings.shared.computerControl,
+              let turn = run.turnID, params["turnId"] as? String == turn,
+              let meta = params["_meta"] as? [String: Any], meta["codex_approval_kind"] as? String == "mcp_tool_call",
+              let tool = meta["tool_name"] as? String else { return false }
+        let arguments = meta["tool_params"] as? [String: Any] ?? [:]
+        switch ComputerUse.decide(tool: tool, arguments: arguments) {
+        case .deny(let what):
+            run.onStep("Nicht erlaubt: \(what)")
+            return false
+        case .allow(let app):
+            if let app {
+                computerRuns[thread]?.apps.removeAll { $0.id == app.id }
+                computerRuns[thread]?.apps.append(app)
+            }
+            computerRuns[thread]?.allowed.insert(Self.callKey(tool, arguments))
+            if let step = ComputerUse.step(tool: tool, arguments: arguments, app: app?.name ?? run.apps.last?.name) {
+                computerRuns[thread]?.steps += 1
+                run.onStep(step)
+            }
+            return true
+        }
+    }
+
+    private static func callKey(_ tool: String, _ arguments: [String: Any]) -> String {
+        let data = try? JSONSerialization.data(withJSONObject: arguments, options: .sortedKeys)
+        return tool + (data.map { String(decoding: $0, as: UTF8.self) } ?? "")
+    }
+
+    private func computerNotification(_ thread: String, _ method: String, _ params: [String: Any]) {
+        let item = params["item"] as? [String: Any]
+        let turn = params["turn"] as? [String: Any]
+        guard let current = computerRuns[thread]?.turnID, (turn?["id"] ?? params["turnId"]) as? String == current else { return }
+        switch (method, item?["type"] as? String) {
+        case ("item/completed", "agentMessage"):
+            if let text = item?["text"] as? String, !text.isEmpty { computerRuns[thread]?.answer = text }
+        case ("item/completed", "mcpToolCall") where item?["status"] as? String == "completed":
+            // Every call has to be one we said yes to. If Codex ever stops asking, stop Codex.
+            let key = Self.callKey(item?["tool"] as? String ?? "", item?["arguments"] as? [String: Any] ?? [:])
+            guard item?["server"] as? String == ComputerUse.server, computerRuns[thread]?.allowed.contains(key) == true else {
+                interrupt(thread, current)
+                return endComputerRun(thread, .failure(CodexError.failed("Ein Schritt lief ohne Freigabe. Ich habe abgebrochen.")))
+            }
+        case ("turn/completed", _):
+            guard let run = computerRuns[thread], let turn else { return }
+            if turn["status"] as? String == "interrupted" { return endComputerRun(thread, .failure(CancellationError())) }
+            if turn["status"] as? String == "failed" {
+                let why = (turn["error"] as? [String: Any])?["message"] as? String ?? "Codex ist nicht fertig geworden."
+                return endComputerRun(thread, .failure(CodexError.failed(why)))
+            }
+            let answer = run.answer.isEmpty ? "Fertig." : run.answer
+            let summary = (run.apps.map(\.name) + [run.steps == 1 ? "1 Schritt" : "\(run.steps) Schritte"]).joined(separator: " · ")
+            endComputerRun(thread, .success(run.steps == 0 ? answer : answer + "\n\n*\(summary)*"))
+        default:
+            break
         }
     }
 
@@ -273,14 +420,14 @@ final class CodexController {
         Task { try? await ensureRunning() }
     }
 
-    /// Starts a job in ~/Documents/Bluey and returns right away (Codex takes a while to spin up); problems
+    /// Starts a job in ~/Documents/Keramik and returns right away (Codex takes a while to spin up); problems
     /// arrive through `onEvent`. A named project is passed to Codex as the repo to work on.
     func start(project query: String?, prompt: String) -> String {
         let prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else { return "What should Codex do?" }
         guard Self.isInstalled else { return CodexError.notInstalled.localizedDescription }
         var full = prompt
-        var name = "Bluey"
+        var name = "Keramik"
         if let query, !query.trimmingCharacters(in: .whitespaces).isEmpty {
             switch CodexProjects.resolve(query) {
             case .one(let project):
@@ -289,12 +436,12 @@ final class CodexController {
             case .many(let names):
                 return "Several projects match \"\(query)\": \(names.prefix(6).joined(separator: ", ")). Ask the user which one in one short line."
             case .none:
-                return "No project called \"\(query)\". Projects: \(CodexProjects.all().map(\.name).prefix(20).joined(separator: ", ")). Ask which one, or leave the project out to work in the Bluey folder."
+                return "No project called \"\(query)\". Projects: \(CodexProjects.all().map(\.name).prefix(20).joined(separator: ", ")). Ask which one, or leave the project out to work in the Keramik folder."
             }
         }
         Task { @MainActor in
             do {
-                let folder = try CodexProjects.blueyFolder()
+                let folder = try CodexProjects.jobsFolder()
                 try await self.ensureRunning()
                 let result = try await self.request("thread/start", [
                     "cwd": folder.path, "sandbox": "danger-full-access", "approvalPolicy": "never",
@@ -308,7 +455,7 @@ final class CodexController {
                 _ = try await self.request("turn/start", ["threadId": thread, "input": [Self.text(full)]])
             } catch {
                 self.onEvent?(.finished(note: "Codex couldn't start the job (\"\(Self.short(prompt, 120))\"): \(error.localizedDescription)",
-                                        line: "Codex wouldn't start: \(Self.short(error.localizedDescription, 80))"))
+                                        line: "Codex startet nicht: \(Self.short(error.localizedDescription, 80))"))
             }
         }
         return "Codex is on it (\(name)). It'll ping you when it's done."
@@ -482,16 +629,16 @@ enum CodexProjects {
         return name?.isEmpty == false ? name : nil
     }
 
-    /// ~/Documents/Bluey: where every thread he starts lives. Made (as a git repo) on first use and added to
+    /// ~/Documents/Keramik: where every thread he starts lives. Made (as a git repo) on first use and added to
     /// the Codex app's sidebar so his chats show up together.
-    static func blueyFolder() throws -> URL {
+    static func jobsFolder() throws -> URL {
         let fm = FileManager.default
-        let folder = fm.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Bluey", isDirectory: true)
+        let folder = fm.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Keramik", isDirectory: true)
         if !fm.fileExists(atPath: folder.appendingPathComponent(".git").path) {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             let readme = folder.appendingPathComponent("README.md")
             if !fm.fileExists(atPath: readme.path) {
-                try "# Bluey\n\nCodex jobs started by Bluey, the blueberry on Riley's iPhone, run from here.\n"
+                try "# Keramik\n\nCodex jobs started by Keramik run from here.\n"
                     .write(to: readme, atomically: true, encoding: .utf8)
             }
             let git = Process()
@@ -552,7 +699,7 @@ enum CodexLine {
             guard let text = try? await LLMService.complete(
                 prompt: note, instructions: instructions,
                 provider: Settings.shared.llmProvider,
-                hermesSession: "bluey-codex-line", timeout: 20
+                hermesSession: "keramik-codex-line", timeout: 20
             ) else { return nil }
             let clean = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"")))
             return clean.isEmpty ? nil : clean

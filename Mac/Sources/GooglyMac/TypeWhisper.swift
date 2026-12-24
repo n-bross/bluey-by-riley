@@ -1,10 +1,10 @@
 import AppKit
 import Foundation
 
-/// TypeWhisper (https://typewhisper.com) as a local transcription engine. Bluey talks to it through its
+/// TypeWhisper (https://typewhisper.com) as a local transcription engine. Keramik talks to it through its
 /// command line tool, which finds the running app's local API (port and token) by itself:
 /// `typewhisper transcribe <file> --language de --json` → `{"text": …, "duration": …, "engine": …}`.
-/// The app must be running; Bluey starts it in the background once if it isn't.
+/// The app must be running; Keramik starts it in the background once if it isn't.
 enum TypeWhisper {
     static let cliCandidates = [
         "/usr/local/bin/typewhisper",

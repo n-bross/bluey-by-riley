@@ -2,14 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>BlueyAppGroup</key>
+	<key>KeramikAppGroup</key>
 	<string>group.$(BLUEY_BUNDLE_PREFIX)</string>
-	<key>BlueyBroadcastExtension</key>
+	<key>KeramikBroadcastExtension</key>
 	<string>$(BLUEY_BUNDLE_PREFIX).phone.broadcast</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Bluey</string>
+	<string>Keramik</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -45,13 +45,13 @@
 		<string>_googly._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Bluey scans a private pairing code on your Mac to securely connect.</string>
+	<string>Keramik scans a private pairing code on your Mac to securely connect.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Bluey finds the Mac app on your Wi-Fi so the character can look where it points.</string>
+	<string>Keramik finds the Mac app on your Wi-Fi so the character can look where it points.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Talk to your blueberry. He listens while he's awake (double tap him to wake him up or put him to sleep).</string>
+	<string>Damit du mit Keramik sprechen kannst. Zugehört wird nur, solange du das Zuhören eingeschaltet hast.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Bluey hängt Fotos an, wenn du sie im Chat auswählst.</string>
+	<string>Keramik hängt Fotos an, wenn du sie im Chat auswählst.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIAppFonts</key>

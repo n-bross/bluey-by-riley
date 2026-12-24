@@ -3,11 +3,11 @@ import SwiftUI
 import GooglyShared
 #endif
 
-/// Todos, ADHD-friendly: a quick add field, today / important filters and realistic (×3) estimates.
+/// Your tasks, ADHD-friendly: write one down, Hermes says who does it, you say go. What's left for you comes with a
+/// first step and a realistic (×3) estimate.
 struct TodosTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
-    var info: HeaderInfo
     @State private var newTitle = ""
     @State private var filter: Filter = .all
     @State private var showDone = false
@@ -42,29 +42,36 @@ struct TodosTab: View {
         let open = openTodos(in: todos)
         let done = todos.filter(\.done)
         return VStack(spacing: 0) {
-            TabHeader(ui: ui, model: model, tab: .todos, connectionName: info.connectionName, onSettings: info.onSettings) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Filter.allCases) { f in
-                            FilterChip(title: f.rawValue, selected: filter == f,
-                                       icon: f == .today ? "sun.max" : f == .important ? "star" : nil) { filter = f }
-                        }
-                    }
-                }
+            TabHeader(ui: ui, tab: .todos) {
+                #if os(macOS)
+                HStack(spacing: 2) { filters }
+                #else
+                HStack(spacing: 8) { filters }.padding(.horizontal, 16).padding(.bottom, 10)
+                #endif
             }
             addField
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
+                .workspaceColumn()
 
             if open.isEmpty && done.isEmpty {
-                BlueyEmptyState(title: filter == .all ? "Alles frei!" : "Nichts hier",
-                                subtitle: "Schreib oben, was dir im Kopf rumschwirrt. Klein anfangen zählt.", mood: .happy)
+                WorkspaceEmptyState(title: filter == .all ? "Alles frei!" : "Nichts hier",
+                                subtitle: "Schreib oben, was dir im Kopf rumschwirrt. Hermes sortiert, wer es macht.", symbol: "checklist")
             } else {
                 List {
                     if open.isEmpty {
-                        Text("Alles erledigt. Stark!").font(.plexSans(14)).foregroundStyle(Theme.soft).listRowBackground(Color.clear)
+                        Text("Alles erledigt. Stark!").font(.ui(14)).foregroundStyle(Theme.soft).listRowBackground(Color.clear)
                     }
-                    ForEach(open) { todo in row(todo) }
+                    let groups = Group.allCases.map { group in (group, open.filter { Group(of: $0) == group }) }.filter { !$0.1.isEmpty }
+                    ForEach(groups, id: \.0) { group, todos in
+                        // A row, not a section header: those stick to the top with a grey bar behind them.
+                        if groups.count > 1 {
+                            SectionLabel(group.rawValue).padding(.top, 10).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        ForEach(todos) { todo in row(todo) }
+                    }
+                    sortingNote.listRowBackground(Color.clear).listRowSeparator(.hidden)
                     if !done.isEmpty {
                         Section {
                             if showDone {
@@ -87,29 +94,77 @@ struct TodosTab: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .scrollDismissesKeyboard(.interactively)
+                #if os(macOS)
+                .padding(.horizontal, 8)
+                #endif
+                .workspaceColumn()
             }
         }
         .background(Theme.background)
         .onChange(of: ui.composeCount) { _, _ in ui.endSearch(); addFocused = true }
+        #if os(macOS)
+        .onChange(of: model.wantsNewTask, initial: true) { _, wanted in
+            guard wanted else { return }
+            ui.endSearch()
+            DispatchQueue.main.async { model.wantsNewTask = false; addFocused = true }
+        }
+        #endif
         .sheet(item: $editing) { todo in
             TodoEditor(todo: todo, save: { model.update($0) }, delete: { model.delete($0) })
-                .preferredColorScheme(.dark)
+                .workspaceColorScheme()
+        }
+    }
+
+    /// What's running and what's done comes first, so nothing you handed over gets lost.
+    private enum Group: String, CaseIterable {
+        case done = "Fertig, bitte ansehen", running = "Läuft", ready = "Kann losgehen", mine = "Für mich", unsorted = "Noch nicht verteilt"
+
+        init(of todo: TodoItem) {
+            guard let route = todo.route else { self = .unsorted; return }
+            switch route.state {
+            case .finished: self = .done
+            case .requested, .running, .waiting: self = .running
+            case .proposed, .failed: self = route.place == .me ? .mine : .ready
+            }
+        }
+    }
+
+    /// One quiet line about the sorting: what's wrong, or what Hermes learned last.
+    @ViewBuilder private var sortingNote: some View {
+        if let sorting = model.snapshot.sorting, sorting.enabled {
+            if let problem = sorting.problem {
+                HStack(spacing: 8) {
+                    Text("Hermes konnte nicht verteilen: \(problem)").foregroundStyle(Theme.peach)
+                    if let retry = model.retrySorting { Button("Nochmal", action: retry).buttonStyle(QuietButton()) }
+                }
+                .font(.ui(12))
+            } else if let lesson = sorting.lesson {
+                Label("Hermes hat gelernt: \(lesson)", systemImage: "lightbulb").font(.ui(12)).foregroundStyle(Theme.soft)
+            }
+        }
+    }
+
+    private var filters: some View {
+        ForEach(Filter.allCases) { f in
+            FilterChip(title: f.rawValue, selected: filter == f,
+                       icon: f == .today ? "sun.max" : f == .important ? "star" : nil) { filter = f }
         }
     }
 
     private var addField: some View {
         HStack(spacing: 10) {
-            Image(systemName: "plus.circle.fill").font(.system(size: 20)).foregroundStyle(Theme.accentLight)
-            TextField("Neues Todo…", text: $newTitle)
+            Image(systemName: "plus").font(.system(size: 14)).foregroundStyle(Theme.soft).frame(width: 20)
+            TextField("Neue Aufgabe …", text: $newTitle)
                 .textFieldStyle(.plain)
-                .font(.plexSans(15))
+                .font(.ui(15))
                 .focused($addFocused)
                 .onSubmit(add)
-            Button("Hinzufügen", action: add)
-                .font(.plexSans(13).weight(.semibold))
-                .buttonStyle(.plain)
-                .foregroundStyle(canAdd ? Theme.accentLight : Theme.soft)
-                .disabled(!canAdd)
+            if canAdd {
+                Button("Hinzufügen", action: add)
+                    .font(.ui(13).weight(.medium))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.accentLight)
+            }
             #if os(iOS)
             if addFocused {
                 Button { addFocused = false } label: {
@@ -124,7 +179,8 @@ struct TodosTab: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 46)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line).allowsHitTesting(false) }
     }
 
     private var canAdd: Bool { !newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -141,7 +197,11 @@ struct TodosTab: View {
         HStack(alignment: .top, spacing: 12) {
             Button { withAnimation { model.toggle(todo) } } label: {
                 Image(systemName: todo.done ? "checkmark.circle.fill" : "circle")
+                    #if os(macOS)
+                    .font(.system(size: 18, weight: .light))
+                    #else
                     .font(.system(size: 22))
+                    #endif
                     .foregroundStyle(todo.done ? Theme.green : Theme.soft)
             }
             .buttonStyle(.plain)
@@ -149,21 +209,27 @@ struct TodosTab: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(todo.title)
-                    .font(.plexSans(15))
-                    .foregroundStyle(todo.done ? Theme.soft : .white)
+                    .font(.ui(15))
+                    .foregroundStyle(todo.done ? Theme.soft : Theme.text)
                     .strikethrough(todo.done, color: Theme.soft)
-                HStack(spacing: 10) {
+                if todo.due != nil || todo.estimateMinutes != nil { HStack(spacing: 10) {
                     if let due = todo.due {
-                        Label(Self.dueText(due), systemImage: "calendar")
+                        HStack(spacing: 4) { Image(systemName: "calendar"); Text(Self.dueText(due)) }
                             .foregroundStyle(!todo.done && Calendar.current.startOfDay(for: due) < Calendar.current.startOfDay(for: Date()) ? Theme.peach : Theme.soft)
                     }
                     if let minutes = todo.estimateMinutes {
-                        Label("\(minutes) min · ×3 ≈ \(minutes * 3) min", systemImage: "clock")
+                        HStack(spacing: 4) { Image(systemName: "clock"); Text("\(minutes) min · ×3 ≈ \(minutes * 3) min") }
                     }
                     if !todo.notes.isEmpty { Image(systemName: "text.alignleft") }
                 }
-                .font(.plexSans(11))
-                .foregroundStyle(Theme.soft)
+                .font(.ui(12))
+                .foregroundStyle(Theme.soft) }
+                if !todo.done {
+                    TaskDestination(model: model, todo: todo) { chat in
+                        ui.requestedChat = chat
+                        ui.requestedTab = .chat
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -178,6 +244,7 @@ struct TodosTab: View {
         }
         .padding(.vertical, 6)
         .listRowBackground(Color.clear)
+        .listRowSeparatorTint(Theme.line)
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { model.delete(todo) } label: { Label("Löschen", systemImage: "trash") }
         }
@@ -244,7 +311,7 @@ private struct TodoEditor: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Todo")
+            .navigationTitle("Aufgabe")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

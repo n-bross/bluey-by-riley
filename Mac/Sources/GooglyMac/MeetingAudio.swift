@@ -74,7 +74,7 @@ final class MeetingAudio: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         case microphone, display, writer, droppedSamples
         var errorDescription: String? {
             switch self {
-            case .microphone: return "Erlaube Bluey den Mikrofonzugriff in den Systemeinstellungen."
+            case .microphone: return "Erlaube Keramik den Mikrofonzugriff in den Systemeinstellungen."
             case .display: return "Für die Aufnahme ist ein aktiver Bildschirm erforderlich."
             case .writer: return "Die Audiodatei konnte nicht geschrieben werden."
             case .droppedSamples: return "Die Aufnahme wurde unterbrochen, weil Audio nicht schnell genug gespeichert werden konnte."
@@ -540,7 +540,7 @@ final class MeetingAudio: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
                 AVEncoderBitRateKey: 64_000
             ], sourceFormatHint: description)
             input.expectsMediaDataInRealTime = true
-            // Fragmented MPEG-4: the file stays playable up to the last 2 s even if Bluey crashes or the
+            // Fragmented MPEG-4: the file stays playable up to the last 2 s even if Keramik crashes or the
             // Mac loses power mid-chunk (a plain .m4a is only readable once finishWriting() ran).
             writer.movieFragmentInterval = Self.fragmentInterval
             guard writer.canAdd(input) else { throw Failure.writer }

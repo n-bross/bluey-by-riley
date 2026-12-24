@@ -8,6 +8,7 @@ final class SettingsModel: ObservableObject {
     let settings = Settings.shared
     let focus: FocusCompanion
     let hermes: HermesGateway
+    var tasks: TaskRouter?
 
     var applyNotchMode: () -> Void = {}
     var applyNotchEyes: () -> Void = {}
@@ -20,12 +21,10 @@ final class SettingsModel: ObservableObject {
     var activityRunning: () -> Bool = { false }
     var startActivityWatch: () -> Void = {}
     var servicesChanged: () -> Void = {}
-    var openWebApp: () -> Void = {}
     var openNotesFolder: () -> Void = {}
     var macTools: MacToolsController?
-    /// The meeting capture defaults live on the meeting model; the app wires these in.
-    var meetingRecordVideo: (get: () -> Bool, set: (Bool) -> Void) = ({ true }, { _ in })
-    var meetingAutoScreenshots: (get: () -> Bool, set: (Bool) -> Void) = ({ true }, { _ in })
+    /// "Keramik schaut mit" lives on the shared Pomodoro state; the app wires it in.
+    var pomodoroWatchesScreen: (get: () -> Bool, set: (Bool) -> Void) = ({ false }, { _ in })
 
     @Published var section: SettingsSection = SettingsSection.demo ?? .general
     @Published var typeWhisperNote = ""
@@ -115,12 +114,9 @@ final class SettingsWindowController {
         if window == nil {
             let hosting = NSHostingController(rootView: SettingsView(model: model))
             let window = NSWindow(contentViewController: hosting)
-            window.title = "Bluey · Einstellungen"
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.appearance = NSAppearance(named: .darkAqua)
-            window.backgroundColor = NSColor(Theme.background)
+            window.title = "Keramik · Einstellungen"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            WorkspaceWindow.integrateTitleBar(window)
             window.setContentSize(NSSize(width: 880, height: 660))
             window.contentMinSize = NSSize(width: 760, height: 520)
             window.isReleasedWhenClosed = false
@@ -129,6 +125,7 @@ final class SettingsWindowController {
             self.window = window
         }
         model.objectWillChange.send()
+        if CommandLine.arguments.contains("--in-back") { window?.orderBack(nil); return }  // see WorkspacePreview
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
@@ -146,7 +143,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: return "Allgemein"
-        case .notch: return "Notch & Avatar"
+        case .notch: return "Notch & Roboter"
         case .meetings: return "Meetings & Transkription"
         case .notes: return "Notizen & Sync"
         case .ai: return "Hermes, KI & MCP"
@@ -158,12 +155,12 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
-        case .general: return "Mauszeiger, Computersteuerung und Persönlichkeit."
-        case .notch: return "Wie Bluey in der Notch und auf dem Bildschirm erscheint."
+        case .general: return "Aussehen, Mauszeiger, Computersteuerung und Persönlichkeit."
+        case .notch: return "Wie Keramik in der Notch und auf dem Bildschirm erscheint."
         case .meetings: return "Aufnahme, Audio-Sicherung und welche Engine transkribiert."
-        case .notes: return "Bluey Hub, Tagesjournal und Notizordner."
+        case .notes: return "Keramik Hub, Tagesjournal und Notizordner."
         case .ai: return "Hermes, Sprachdienste, KI-Modelle, Schlüssel und der Meetings-MCP-Server."
-        case .focus: return "Pomodoro-Rhythmus und Fokus-Checks."
+        case .focus: return "Ein Pomodoro-Rhythmus für den Pomodoro-Tab, die Notch und Keramiks Fokus-Sessions."
         case .macTools: return "Mikrofon und Teams per Kurzbefehl stummschalten."
         case .shortcuts: return "Globale Tastenkürzel und die Kopplung mit dem iPhone."
         }
@@ -182,19 +179,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
-    var tint: Color {
-        switch self {
-        case .general: return Color(hex: 0x7C8499)
-        case .notch: return Theme.accent
-        case .meetings: return Theme.red
-        case .notes: return Color(hex: 0xD9A441)
-        case .ai: return Color(hex: 0x8E6CF0)
-        case .focus: return Color(hex: 0x3FAE7A)
-        case .macTools: return Color(hex: 0xE07A3F)
-        case .shortcuts: return Theme.blue
-        }
-    }
-
     /// GOOGLY_DEMO_SETTINGS=<rawValue> opens a section directly (for screenshots).
     static var demo: SettingsSection? {
         ProcessInfo.processInfo.environment["GOOGLY_DEMO_SETTINGS"].flatMap(SettingsSection.init(rawValue:))
@@ -207,22 +191,14 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Divider().overlay(Theme.line)
+            Rectangle().fill(Theme.line).frame(width: 1)
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.section.title)
-                        .font(.fredoka(24))
-                        .foregroundStyle(Theme.text)
-                    Text(model.section.summary)
-                        .font(.plexSans(12.5))
-                        .foregroundStyle(Theme.soft)
-                }
-                .padding(.horizontal, 28)
-                .padding(.top, 34)
-                .padding(.bottom, 6)
+                WorkspacePaneHeader(section: "Einstellungen", title: model.section.title, leading: { EmptyView() }, actions: { EmptyView() })
                 pane
                     .formStyle(.grouped)
                     .scrollContentBackground(.hidden)
+                    .frame(maxWidth: MacChrome.contentWidth + 40)
+                    .frame(maxWidth: .infinity)
                     .id(model.section)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -230,7 +206,6 @@ struct SettingsView: View {
         }
         .frame(minWidth: 760, minHeight: 520)
         .ignoresSafeArea(edges: .top)
-        .preferredColorScheme(.dark)
         .tint(Theme.accentLight)
         .onDisappear { model.stopRecording(register: model.recording != nil) }
     }
@@ -247,43 +222,41 @@ struct SettingsView: View {
             if let tools = model.macTools {
                 MacToolsPane(tools: tools, openShortcuts: { model.section = .shortcuts })
             } else {
-                Form { Text("Mac-Tools sind nur in der Bluey-App verfügbar.").foregroundStyle(.secondary) }
+                Form { Text("Mac-Tools sind nur in der Keramik-App verfügbar.").foregroundStyle(.secondary) }
             }
         case .shortcuts: ShortcutsPane(model: model)
         }
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 1) {
             ForEach(SettingsSection.allCases) { section in
                 let selected = model.section == section
-                Button { model.section = section } label: {
+                SidebarRow(selected: selected) { model.section = section } content: {
                     HStack(spacing: 10) {
-                        Image(systemName: section.icon)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 22, height: 22)
-                            .background(section.tint, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        Text(section.title)
-                            .font(.plexSans(13).weight(selected ? .semibold : .regular))
-                            .foregroundStyle(selected ? Theme.text : Theme.text.opacity(0.82))
-                            .lineLimit(1)
+                        Image(systemName: section.icon).font(.system(size: 13)).foregroundStyle(selected ? Theme.text : Theme.soft).frame(width: 18)
+                        Text(section.title).font(.ui(13.5).weight(selected ? .medium : .regular)).foregroundStyle(Theme.text).lineLimit(1)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 8)
-                    .frame(height: 32)
-                    .background(selected ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .contentShape(Rectangle())
+                    .frame(height: 34)
                 }
-                .buttonStyle(.plain)
+                .help(section.summary)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             Spacer()
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 46)  // clears the traffic lights
-        .frame(width: 236)
+        .padding(.horizontal, 8)
+        .padding(.top, MacChrome.barHeight + 4)  // clears the traffic lights
+        .frame(width: 232)
         .background(Theme.panel)
+    }
+}
+
+private extension View {
+    /// The small explanation under a section, aligned with its rows.
+    func settingsFootnote() -> some View {
+        font(.ui(12)).foregroundStyle(Theme.soft).multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -293,24 +266,21 @@ private struct GeneralPane: View {
 
     var body: some View {
         Form {
-            Section("Mauszeiger") {
-                Picker("Stil", selection: model.bind({ s.pointerStyle }, { s.pointerStyle = $0 })) {
-                    ForEach(PointerStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+            Section("Aussehen") {
+                Picker("Erscheinungsbild", selection: model.bind({ s.appearance }, { s.appearance = $0; $0.apply() })) {
+                    ForEach(AppAppearance.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+            }
+            Section("Mauszeiger") {
                 Picker("Größe", selection: model.bind({ Int(s.cursorSize) }, { s.cursorSize = Double($0) })) {
                     Text("Klein").tag(48); Text("Mittel").tag(72); Text("Groß").tag(96); Text("Sehr groß").tag(120)
                 }
                 .pickerStyle(.segmented)
-                if s.pointerStyle == .blueberry {
-                    Picker("Spur", selection: model.bind({ s.trail }, { s.trail = $0 })) {
-                        ForEach(PointerTrail.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                }
                 Toggle("Mauszeiger anzeigen", isOn: model.bind({ s.showCursor }, { s.showCursor = $0 }))
             }
-            Section("Computersteuerung") {
-                Toggle("Bluey darf auf Anfrage klicken, tippen und Apps öffnen", isOn: model.bind({ s.computerControl }, { s.computerControl = $0; model.computerControlChanged() }))
+            Section {
+                Toggle("Keramik darf auf Anfrage klicken, tippen und Apps öffnen", isOn: model.bind({ s.computerControl }, { s.computerControl = $0; model.computerControlChanged() }))
                 if s.computerControl && !ComputerControl.isTrusted {
                     HStack {
                         Label("Bedienungshilfen müssen freigegeben sein", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -318,10 +288,23 @@ private struct GeneralPane: View {
                         Button("Freigeben …", action: model.allowComputerControl)
                     }
                 }
+                if s.computerControl {
+                    LabeledContent("Aufgaben im Hintergrund") {
+                        if ComputerUse.isInstalled {
+                            Label("Bereit", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.green)
+                        } else if !ComputerUse.driverInstalled {
+                            Link("CuaDriver laden …", destination: ComputerUse.downloadPage)
+                        } else {
+                            Text("Codex fehlt").foregroundStyle(Theme.soft)
+                        }
+                    }
+                }
+            } header: { Text("Computersteuerung") } footer: {
+                Text("Schalte im Chat „Am Mac“ ein oder sag es Keramik: Er arbeitet dann mit CuaDriver und deinem ChatGPT-Abo in deinen Apps, ohne Maus und Fenster zu übernehmen. Was er dort liest, geht an OpenAI. Passwort-Apps, Terminals und Systemeinstellungen sind gesperrt. \(ShortcutStore.get(.stop)?.display ?? "„Aktionen stoppen“ im Menü") stoppt sofort.")
+                    .settingsFootnote()
             }
-            Section("Persönlichkeit & Web-App") {
+            Section("Persönlichkeit") {
                 Button("Persönlichkeit bearbeiten …", action: model.editPersonality)
-                Button("Web-App im Browser öffnen", action: model.openWebApp)
             }
         }
     }
@@ -330,25 +313,21 @@ private struct GeneralPane: View {
 private struct NotchPane: View {
     @ObservedObject var model: SettingsModel
     private var s: Settings { model.settings }
-    @AppStorage(AvatarStyle.defaultsKey) private var avatar = AvatarStyle.keramik3D
 
     var body: some View {
         Form {
             Section {
-                Toggle("Bluey in der Notch (auch ohne iPhone)", isOn: model.bind({ s.notchMode }, { s.notchMode = $0; model.applyNotchMode() }))
+                Toggle("Keramik in der Notch (auch ohne iPhone)", isOn: model.bind({ s.notchMode }, { s.notchMode = $0; model.applyNotchMode() }))
                 Toggle(isOn: model.bind({ s.showNotchEyes }, { s.showNotchEyes = $0; model.applyNotchEyes() })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Notch-Augen anzeigen")
-                        Text("Aus entfernt das Overlay ganz und stoppt seine Timer. Bluey bleibt über Menü und Kurzbefehle erreichbar.")
+                        Text("Aus entfernt das Overlay ganz und stoppt seine Timer. Keramik bleibt über Menü und Kurzbefehle erreichbar.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             } header: { Text("Notch") }
-            Section("Avatar") {
-                Picker("Avatar", selection: $avatar) {
-                    ForEach(AvatarStyle.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                Toggle("Schwebendes Avatarfenster", isOn: model.bind({ s.showAvatarWindow }, { s.showAvatarWindow = $0; model.setAvatarWindow($0) }))
+            Section("Roboter") {
+                Toggle("Keramik auf dem Schreibtisch zeigen", isOn: model.bind({ s.showAvatarWindow }, { s.showAvatarWindow = $0; model.setAvatarWindow($0) }))
                 Toggle("Augen folgen dem Mauszeiger im Leerlauf", isOn: model.bind({ s.followMouse }, { s.followMouse = $0 }))
             }
         }
@@ -397,11 +376,11 @@ private struct ShortcutsPane: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if !model.shortcutNote.isEmpty { Text(model.shortcutNote).foregroundStyle(.secondary) }
-                    Text("Klicke einen Kurzbefehl an und drücke die neue Tastenkombination. Kurzbefehle funktionieren auch, wenn Bluey im Hintergrund ist.")
+                    Text("Klicke einen Kurzbefehl an und drücke die neue Tastenkombination. Kurzbefehle funktionieren auch, wenn Keramik im Hintergrund ist.")
                         .foregroundStyle(.secondary)
                     Button("Standardeinstellungen wiederherstellen", action: model.resetShortcuts)
                 }
-                .font(.caption)
+                .settingsFootnote()
             }
         }
     }
@@ -414,40 +393,37 @@ private struct FocusPane: View {
     var body: some View {
         Form {
             Section {
-                HStack(spacing: 12) {
-                    Image(systemName: "timer").font(.title2).foregroundStyle(Theme.accentLight)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Pomodoro").font(.headline)
-                        Text(p.enabled ? "Nach jeder Fokusrunde schlägt Bluey eine Pause vor." : "Ohne Pomodoro endet der Fokus nach Ablauf der Zeit.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Toggle("", isOn: model.bind({ p.enabled }, { var s = p; s.enabled = $0; model.setPomodoro(s) }))
-                        .toggleStyle(.switch).labelsHidden()
+                HStack(spacing: 10) {
+                    ForEach(PomodoroRhythm.presets, id: \.name) { preset in PresetCard(preset: preset, model: model) }
                 }
-                if p.enabled {
-                    HStack(spacing: 10) {
-                        ForEach(PomodoroRhythm.presets, id: \.name) { preset in PresetCard(preset: preset, model: model) }
-                    }
-                    .padding(.vertical, 4)
-                    CycleBar(settings: p).frame(height: 30).padding(.vertical, 2)
+                .padding(.vertical, 4)
+                CycleBar(settings: p).frame(height: 30).padding(.vertical, 2)
+                MinuteRow(title: "Fokusrunde", value: p.focusMinutes, range: 1...240, step: 5) { var s = p; s.focusMinutes = $0; model.setPomodoro(s) }
+                MinuteRow(title: "Kurze Pause", value: p.shortBreakMinutes, range: 1...60, step: 1) { var s = p; s.shortBreakMinutes = $0; model.setPomodoro(s) }
+                MinuteRow(title: "Lange Pause", value: p.longBreakMinutes, range: 1...120, step: 5) { var s = p; s.longBreakMinutes = $0; model.setPomodoro(s) }
+                Stepper(value: model.bind({ p.roundsBeforeLongBreak }, { var s = p; s.roundsBeforeLongBreak = $0; model.setPomodoro(s) }), in: 1...12) {
+                    HStack { Text("Lange Pause nach"); Spacer(); Text("\(p.roundsBeforeLongBreak) Runden").monospacedDigit().foregroundStyle(.secondary) }
                 }
+            } header: { Text("Rhythmus") } footer: {
+                Text("Gilt überall: im Pomodoro-Tab auf Mac, iPhone und im Web, in der Notch und für Keramiks Fokus-Sessions.")
+                    .settingsFootnote()
             }
-            if p.enabled {
-                Section("Zeiten") {
-                    MinuteRow(title: "Fokusrunde", value: p.focusMinutes, range: 1...240, step: 5) { var s = p; s.focusMinutes = $0; model.setPomodoro(s) }
-                    MinuteRow(title: "Kurze Pause", value: p.shortBreakMinutes, range: 1...60, step: 1) { var s = p; s.shortBreakMinutes = $0; model.setPomodoro(s) }
-                    MinuteRow(title: "Lange Pause", value: p.longBreakMinutes, range: 1...120, step: 5) { var s = p; s.longBreakMinutes = $0; model.setPomodoro(s) }
-                    Stepper(value: model.bind({ p.roundsBeforeLongBreak }, { var s = p; s.roundsBeforeLongBreak = $0; model.setPomodoro(s) }), in: 1...12) {
-                        HStack { Text("Lange Pause nach"); Spacer(); Text("\(p.roundsBeforeLongBreak) Runden").monospacedDigit().foregroundStyle(.secondary) }
-                    }
-                }
-                Section("Ablauf") {
+            Section {
+                Toggle("Keramik schaut im Pomodoro-Tab mit", isOn: model.bind(model.pomodoroWatchesScreen.get, model.pomodoroWatchesScreen.set))
+            } header: { Text("Pomodoro-Tab") } footer: {
+                Text("Jede Fokusrunde startet eine Keramik-Fokus-Session: Der Mac prüft den Bildschirm und stupst dich an, wenn du abschweifst.")
+                    .settingsFootnote()
+            }
+            Section {
+                Toggle("Nach einer Fokus-Session Pausen vorschlagen", isOn: model.bind({ p.enabled }, { var s = p; s.enabled = $0; model.setPomodoro(s) }))
+                if p.enabled {
                     Toggle("Pausen automatisch starten", isOn: model.bind({ p.autoStartBreaks }, { var s = p; s.autoStartBreaks = $0; model.setPomodoro(s) }))
                     Toggle("Nächste Runde automatisch starten", isOn: model.bind({ p.autoStartFocus }, { var s = p; s.autoStartFocus = $0; model.setPomodoro(s) }))
-                    Text("Bei manueller Fortsetzung fragt Bluey nach der Pause, bevor er den Bildschirm wieder prüft.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
+            } header: { Text("Keramiks Fokus-Sessions") } footer: {
+                Text(p.enabled ? "Bei manueller Fortsetzung fragt Keramik nach der Pause, bevor er den Bildschirm wieder prüft."
+                               : "Aus: Eine Fokus-Session endet einfach nach Ablauf der Zeit.")
+                    .settingsFootnote()
             }
             Section("Entwicklung") {
                 Toggle("Entwicklermodus (vierfaches Tempo, Prüfung alle 10 s)", isOn: model.bind({ model.focus.developerMode }, { model.focus.setDeveloperMode($0) }))
@@ -465,8 +441,9 @@ private struct PresetCard: View {
         let selected = model.pomodoro.sameRhythm(preset.settings)
         let parts = preset.name.split(separator: " ", maxSplits: 1).map(String.init)
         Button {
-            var s = preset.settings
-            s.autoStartBreaks = model.pomodoro.autoStartBreaks; s.autoStartFocus = model.pomodoro.autoStartFocus
+            var s = model.pomodoro
+            s.focusMinutes = preset.settings.focusMinutes; s.shortBreakMinutes = preset.settings.shortBreakMinutes
+            s.longBreakMinutes = preset.settings.longBreakMinutes; s.roundsBeforeLongBreak = preset.settings.roundsBeforeLongBreak
             model.setPomodoro(s)
         } label: {
             VStack(spacing: 4) {
@@ -527,7 +504,7 @@ private struct MinuteRow: View {
     }
 }
 
-/// What Bluey writes down about your day, and what goes to Hermes.
+/// What Keramik writes down about your day, and what goes to Hermes.
 private struct JournalSections: View {
     @ObservedObject var model: SettingsModel
     private var s: Settings { model.settings }
@@ -539,14 +516,14 @@ private struct JournalSections: View {
                     Image(systemName: "book.closed").font(.title2).foregroundStyle(Theme.accentLight)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Tagesjournal").font(.headline)
-                        Text("Übersicht deiner Arbeit aus ActivityWatch, Fokus-Sessions und Hermes-Aufträgen. Frag Bluey „Was habe ich heute gemacht?“")
+                        Text("Übersicht deiner Arbeit aus ActivityWatch, Fokus-Sessions und Hermes-Aufträgen. Frag Keramik „Was habe ich heute gemacht?“")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Toggle("", isOn: model.bind({ s.journalEnabled }, { s.journalEnabled = $0 })).toggleStyle(.switch).labelsHidden()
                 }
                 HStack {
-                    Text("Eine Datei pro Tag unter ~/Documents/Bluey Journal")
+                    Text("Eine Datei pro Tag in \(AppFolders.shown(ActivityJournal.folder))")
                     Spacer()
                     Button("Ordner öffnen") {
                         try? FileManager.default.createDirectory(at: ActivityJournal.folder, withIntermediateDirectories: true)
@@ -573,8 +550,8 @@ private struct JournalSections: View {
             } header: {
                 Text("Journal an Hermes")
             } footer: {
-                Text("Hermes erhält pro Tag eine eigene Session, um Fragen zu deiner Arbeit beantworten zu können. Hat der Mac einen Tag verpasst, sendet Bluey das Journal beim nächsten Start. Dazu gehören Fenstertitel. Sie bleiben zwischen Bluey, deinen Journaldateien und Hermes.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Hermes erhält pro Tag eine eigene Session, um Fragen zu deiner Arbeit beantworten zu können. Hat der Mac einen Tag verpasst, sendet Keramik das Journal beim nächsten Start. Dazu gehören Fenstertitel. Sie bleiben zwischen Keramik, deinen Journaldateien und Hermes.")
+                    .settingsFootnote()
             }
         }
     }
@@ -584,7 +561,7 @@ private struct HubSection: View {
     @ObservedObject var model: SettingsModel
     var body: some View {
         Section {
-            TextField("https://shipyard-1.your-tailnet.ts.net:8790", text: model.bind({ HubSettings.url }, { HubSettings.url = $0 }))
+            TextField("https://server.dein-tailnet.ts.net:8790", text: model.bind({ HubSettings.url }, { HubSettings.url = $0 }))
             SecureField("Schlüssel (mit Tailscale optional)", text: model.bind({ HubSettings.key }, { HubSettings.key = $0 }))
             HStack {
                 Button("Test") { Task { model.hubNote = "Verbindung wird geprüft …"; model.hubNote = await HubNotesAPI.health() } }
@@ -592,9 +569,9 @@ private struct HubSection: View {
                 Spacer()
             }
             if !model.hubNote.isEmpty { Text(model.hubNote).font(.caption).foregroundStyle(.secondary) }
-        } header: { Text("Bluey Hub") } footer: {
-            Text("Der Bluey Hub läuft auf demselben Server wie Hermes. So sind Notizen, Todos und Chats auch ohne Mac erreichbar. Über Tailscale reicht dein Login. Das iPhone erhält die Adresse beim Verbinden.")
-                .font(.caption).foregroundStyle(.secondary)
+        } header: { Text("Keramik Hub") } footer: {
+            Text("Der Keramik Hub läuft auf demselben Server wie Hermes. Aufgaben, Notizen und die Notizen aus deinen Meetings gleichen sich darüber von selbst ab, auch wenn der Mac aus ist. Transkripte und Aufnahmen bleiben auf dem Mac. Über Tailscale reicht dein Login. Das iPhone erhält die Adresse beim Verbinden.")
+                .settingsFootnote()
         }
     }
 }
@@ -633,8 +610,9 @@ private struct HermesSections: View {
                 .pickerStyle(.segmented)
             } footer: {
                 Text("Hermes wendet zuerst seine eigenen Freigaberegeln an. Diese Einstellung gilt, wenn danach noch eine Entscheidung erforderlich ist.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .settingsFootnote()
             }
+            if let tasks = model.tasks { TaskSortingSection(model: model, tasks: tasks) }
             Section("ActivityWatch") {
                 HStack {
                     Circle().fill(model.activityRunning() ? Color(hex: Keramik.green) : Color(hex: Keramik.amber)).frame(width: 8, height: 8)
@@ -697,6 +675,14 @@ private struct TranscriptionSection: View {
             }
         } header: {
             Text("Meeting-Transkription & Spracherkennung")
+        }
+        Section {
+            Toggle(isOn: model.bind({ s.meetingTaskSuggestions }, { s.meetingTaskSuggestions = $0 })) {
+                Text("Aufgaben aus dem Gespräch vorschlagen")
+                Text("Du sagst zu jedem Vorschlag Ja oder Nein. Dafür geht der neue Text alle paar Minuten an deine Standard-KI: \(s.llmProvider.title).")
+            }
+        } header: {
+            Text("Aufgaben")
         }
     }
 }
@@ -834,12 +820,9 @@ private struct MeetingsPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Bildschirmvideo aufnehmen", isOn: model.bind(model.meetingRecordVideo.get, model.meetingRecordVideo.set))
-                Toggle("Folien-Screenshots speichern", isOn: model.bind(model.meetingAutoScreenshots.get, model.meetingAutoScreenshots.set))
-            } header: { Text("Aufnahme") } footer: {
-                Text("Die Bildquelle wählst du beim Start in Notizen ▸ Meetings unter „Aufnahmeoptionen“.")
+                Text("Bildschirmvideo, Folien-Screenshots und Bildquelle stellst du direkt beim Aufnehmen ein: Meetings ▸ Aufnahmeoptionen.")
                     .font(.caption).foregroundStyle(.secondary)
-            }
+            } header: { Text("Aufnahme") }
             TranscriptionSection(model: model)
             if model.settings.transcriptionProvider == .typewhisper {
                 Section("TypeWhisper") {
@@ -847,7 +830,7 @@ private struct MeetingsPane: View {
                         Circle().fill(TypeWhisper.isInstalled ? (TypeWhisper.isAppRunning ? Theme.green : Theme.yellow) : Theme.red)
                             .frame(width: 8, height: 8)
                         Text(!TypeWhisper.isInstalled ? "Nicht installiert (Befehl „typewhisper“ fehlt)"
-                             : (TypeWhisper.isAppRunning ? "App läuft" : "App läuft nicht – Bluey startet sie bei Bedarf"))
+                             : (TypeWhisper.isAppRunning ? "App läuft" : "App läuft nicht – Keramik startet sie bei Bedarf"))
                         Spacer()
                         Button("Prüfen") {
                             Task {
@@ -863,11 +846,10 @@ private struct MeetingsPane: View {
                 }
             }
             Section {
-                LabeledContent("Ablage", value: "~/Documents/Bluey Notes/<Meeting>/audio")
-                Button("Bluey Notes Ordner öffnen", action: model.openNotesFolder)
+                LabeledContent("Ablage", value: "\(AppFolders.shown(MeetingNotes.root))/<Meeting>/audio")
             } header: { Text("Audio-Sicherung") } footer: {
                 Text("Jede Aufnahme sichert Mikrofon und Mac-Audio getrennt, unabhängig von der Engine. Die Dateien werden alle 2 Sekunden fortgeschrieben und bleiben auch nach einem Absturz abspielbar. In jeder Transkript-Zeile spielt ▶ den Abschnitt ab.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .settingsFootnote()
             }
         }
     }
@@ -881,8 +863,27 @@ private struct NotesSyncPane: View {
             HubSection(model: model)
             JournalSections(model: model)
             Section("Ordner") {
-                Button("Bluey Notes Ordner öffnen", action: model.openNotesFolder)
+                Button("Notizordner öffnen", action: model.openNotesFolder)
             }
+        }
+    }
+}
+
+/// Who decides where your tasks go, and whether they start by themselves.
+private struct TaskSortingSection: View {
+    @ObservedObject var model: SettingsModel
+    let tasks: TaskRouter
+
+    var body: some View {
+        Section {
+            Toggle("Hermes sortiert neue Aufgaben", isOn: model.bind({ tasks.enabled }, { tasks.enabled = $0 }))
+            Toggle("Ohne Nachfrage starten", isOn: model.bind({ tasks.startsByItself }, { tasks.startsByItself = $0 }))
+                .disabled(!tasks.enabled)
+        } header: {
+            Text("Aufgaben")
+        } footer: {
+            Text("Hermes schlägt vor, ob es eine Aufgabe selbst macht, ein Agent in einem T3-Code-Projekt oder du. Was du änderst, lernt es in seinem Skill „\(TaskRouter.skill)“. Ohne Nachfrage laufen höchstens \(TaskRouter.atOnce) gleichzeitig, den Rest startest du mit „Los“.")
+                .settingsFootnote()
         }
     }
 }
@@ -920,14 +921,14 @@ private struct MCPSection: View {
                 Text(model.mcpNote).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
         } header: { Text("Meetings-MCP-Server") } footer: {
-            Text("Nur lesend. Liest das Live-Transkript über Blueys lokale API und gespeicherte Meetings auch, wenn Bluey nicht läuft. Einrichtung für Hermes und T3 Code: docs/mcp-meetings.md.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text("Nur lesend. Liest das Live-Transkript über Keramiks lokale API und gespeicherte Meetings auch, wenn Keramik nicht läuft. Einrichtung für Hermes und T3 Code: docs/mcp-meetings.md.")
+                .settingsFootnote()
         }
     }
 
     private func copy(claude: Bool) {
         guard let bundled = Bundle.main.url(forResource: "bluey_meetings_mcp", withExtension: "py", subdirectory: "mcp") else {
-            model.mcpNote = "Das Skript liegt nicht im App-Bundle. Baue Bluey mit scripts/build-mac.sh."
+            model.mcpNote = "Das Skript liegt nicht im App-Bundle. Baue Keramik mit scripts/build-mac.sh."
             return
         }
         let target = Self.installedScript

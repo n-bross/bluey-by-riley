@@ -21,7 +21,7 @@ public struct WorkspaceStats: Codable, Equatable, Sendable {
     public var totalPomodoros: Int
     public var notes: Int
     public var chats: Int
-    /// Share of on-task checks across Bluey focus sessions (screen checks), last 7 days.
+    /// Share of on-task checks across Keramik focus sessions (screen checks), last 7 days.
     public var onTaskShare: Double?
     public var focusSessions: Int
     public var days: [Day]

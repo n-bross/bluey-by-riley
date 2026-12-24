@@ -1,7 +1,7 @@
 import Foundation
 import CryptoKit
 
-// The Bluey workspace: todos, notes, chats and the pomodoro, shared by the Mac, the iPhone and the web app.
+// The Keramik workspace: todos, notes, chats and the pomodoro, shared by the Mac, the iPhone and the web app.
 // The Mac keeps the authoritative copy. Every item carries `updatedAt`; merging keeps the newest version
 // of each item (last writer wins), and deletions are tombstones so they sync too.
 
@@ -17,6 +17,8 @@ public struct TodoItem: Codable, Identifiable, Equatable, Sendable {
     public var completedAt: Date?
     public var updatedAt: Date
     public var deleted: Bool
+    /// Who takes it. Nil until it's sorted.
+    public var route: TaskRoute?
 
     public init(id: UUID = UUID(), title: String, notes: String = "", done: Bool = false, important: Bool = false,
                 due: Date? = nil, estimateMinutes: Int? = nil, now: Date = Date()) {
@@ -38,6 +40,7 @@ public struct TodoItem: Codable, Identifiable, Equatable, Sendable {
         completedAt = try c.decodeIfPresent(Date.self, forKey: .completedAt)
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
         deleted = try c.decodeIfPresent(Bool.self, forKey: .deleted) ?? false
+        route = try c.decodeIfPresent(TaskRoute.self, forKey: .route)
     }
 }
 
@@ -51,7 +54,7 @@ public struct NoteItem: Codable, Identifiable, Equatable, Sendable {
     public var deleted: Bool
     /// Optional vector handwriting / sketch attached directly to this note (Apple Notes style).
     public var drawing: InkDrawing?
-    /// Linked note ID in Bluey Hub (`~/bluey-hub/notes/<id>.md`), when synced.
+    /// The copy that used to be pushed to Keramik Hub by hand. The hub drops it once the note itself arrives.
     public var hubNoteID: String?
     /// Origin tag such as "huion-live", "huion-offline", or "screen-annotation".
     public var source: String?
@@ -92,6 +95,28 @@ public struct NoteItem: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+/// What a meeting left behind, for the folder "Meetings" in the notes. The recording and its transcript stay on the Mac.
+public struct MeetingNote: Codable, Identifiable, Equatable, Sendable {
+    public struct Task: Codable, Equatable, Sendable {
+        public var title: String
+        public var done: Bool
+        public init(title: String, done: Bool) { self.title = title; self.done = done }
+    }
+    public var id: UUID
+    public var title: String
+    public var started: Date
+    public var minutes: Int
+    public var notes: String
+    public var tasks: [Task]
+    /// How many pieces of transcript the Mac has.
+    public var transcribed: Int
+
+    public init(id: UUID, title: String, started: Date, minutes: Int, notes: String, tasks: [Task], transcribed: Int) {
+        self.id = id; self.title = title; self.started = started; self.minutes = minutes
+        self.notes = notes; self.tasks = tasks; self.transcribed = transcribed
+    }
+}
+
 /// A file attached to a chat message. The bytes live on the Mac; this is what every device sees.
 public struct ChatAttachment: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
@@ -101,7 +126,7 @@ public struct ChatAttachment: Codable, Identifiable, Equatable, Sendable {
     /// Small JPEG preview (base64) for images, so phones and the web can show it without the file.
     public var thumbnail: String?
     /// Where the bytes come from when the Mac doesn't have them yet. `nil`: uploaded to the Mac.
-    /// `.hermesHub`: an artifact Hermes shared through Bluey Hub, fetched with the hub's own authentication
+    /// `.hermesHub`: an artifact Hermes shared through Keramik Hub, fetched with the hub's own authentication
     /// under the same `id` (never a server path or a URL).
     public var origin: Origin?
 
@@ -188,6 +213,9 @@ public struct ChatThread: Codable, Identifiable, Equatable, Sendable {
     public var isStreaming: Bool { messages.last?.status == .streaming }
 
     /// A short title from the first thing the user asked.
+    /// What this chat is called in Hermes, when it is with Hermes or a bot.
+    public static func hermesSession(_ id: UUID) -> String { "bluey-mac-" + id.uuidString.lowercased() }
+
     public static func title(from text: String) -> String {
         let line = text.split(whereSeparator: \.isNewline).first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
         guard !line.isEmpty else { return "Neuer Chat" }
@@ -197,6 +225,9 @@ public struct ChatThread: Codable, Identifiable, Equatable, Sendable {
 
 /// A model the user can pick for chatting.
 public struct ChatModelInfo: Codable, Equatable, Hashable, Sendable, Identifiable {
+    /// Not a model to pick from the list: chats with it work in the Mac's apps. Offered when the Mac can do that.
+    public static let computer = ChatModelInfo(id: "computer", name: "Am Mac")
+
     public var id: String
     public var name: String
     public init(id: String, name: String? = nil) { self.id = id; self.name = name ?? id }
@@ -209,7 +240,7 @@ public struct PomodoroSettings: Codable, Equatable, Sendable {
     public var shortBreakMinutes: Double = 5
     public var longBreakMinutes: Double = 15
     public var roundsPerLongBreak: Int = 4
-    /// Starts a Bluey focus session (screen checks on the Mac) with every focus phase.
+    /// Starts a Keramik focus session (screen checks on the Mac) with every focus phase.
     public var watchScreen: Bool = false
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -376,6 +407,12 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
     /// Chat models the Mac can use. Only the Mac fills this in.
     public var models: [ChatModelInfo] = []
     public var defaultModel: String?
+    /// Where tasks can go. Only the Mac fills this in.
+    public var sorting: TaskSorting?
+    /// Hermes' bots you can talk to and give tasks.
+    public var bots: [HermesBot]?
+    /// Newest first. Only the Mac fills this in.
+    public var meetings: [MeetingNote]?
 
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -387,6 +424,9 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
         pomodoroLog = try c.decodeIfPresent([PomodoroRecord].self, forKey: .pomodoroLog) ?? []
         models = try c.decodeIfPresent([ChatModelInfo].self, forKey: .models) ?? []
         defaultModel = try c.decodeIfPresent(String.self, forKey: .defaultModel)
+        sorting = try? c.decodeIfPresent(TaskSorting.self, forKey: .sorting)
+        bots = try? c.decodeIfPresent([HermesBot].self, forKey: .bots)
+        meetings = try? c.decodeIfPresent([MeetingNote].self, forKey: .meetings)
     }
 
     public var isEmpty: Bool { todos.isEmpty && notes.isEmpty && threads.isEmpty && pomodoro == nil && pomodoroLog.isEmpty }
@@ -396,6 +436,7 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
     public mutating func merge(_ other: WorkspaceSnapshot) -> Bool {
         let before = self
         todos = Self.merged(todos, other.todos, \.updatedAt)
+        TaskRoute.keep(in: &todos, from: before.todos)
         notes = Self.merged(notes, other.notes, \.updatedAt)
         threads = Self.merged(threads, other.threads, \.updatedAt)
         Self.keepAttachmentOrigins(in: &threads, from: before.threads)
@@ -403,6 +444,9 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
         if let theirs = other.pomodoro, theirs.updatedAt > (pomodoro?.updatedAt ?? .distantPast) { pomodoro = theirs }
         if !other.models.isEmpty { models = other.models }
         if let model = other.defaultModel { defaultModel = model }
+        if let theirs = other.sorting { sorting = theirs }
+        if let theirs = other.bots { bots = theirs }
+        if let theirs = other.meetings { meetings = theirs }
         return self != before
     }
 

@@ -1,5 +1,20 @@
-import Foundation
+import AppKit
 import GooglyShared
+
+/// Light, dark or whatever macOS uses right now. The notch is always dark.
+enum AppAppearance: String, CaseIterable {
+    case system, light, dark
+    var title: String {
+        switch self {
+        case .system: return "Automatisch"
+        case .light: return "Hell"
+        case .dark: return "Dunkel"
+        }
+    }
+    @MainActor func apply() {
+        NSApp.appearance = self == .system ? nil : NSAppearance(named: self == .dark ? .darkAqua : .aqua)
+    }
+}
 
 /// User choices from the menu bar, kept between launches.
 final class Settings {
@@ -12,6 +27,11 @@ final class Settings {
     var cursorSize: Double {
         get { defaults.object(forKey: "cursorSize") as? Double ?? 72 }
         set { defaults.set(newValue, forKey: "cursorSize"); onChange?() }
+    }
+
+    var appearance: AppAppearance {
+        get { defaults.string(forKey: "appearance").flatMap(AppAppearance.init(rawValue:)) ?? .system }
+        set { defaults.set(newValue.rawValue, forKey: "appearance"); onChange?() }
     }
 
     var showCursor: Bool {
@@ -42,7 +62,7 @@ final class Settings {
         set { defaults.set(newValue, forKey: "computerControl"); onChange?() }
     }
 
-    /// Bluey lives in the MacBook's notch and works without the phone (voice and focus run on the Mac).
+    /// Keramik lives in the MacBook's notch and works without the phone (voice and focus run on the Mac).
     var notchMode: Bool {
         get { defaults.object(forKey: "notchMode") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "notchMode"); onChange?() }
@@ -55,7 +75,7 @@ final class Settings {
         set { defaults.set(newValue, forKey: "showNotchEyes"); onChange?() }
     }
 
-    /// Keep a daily journal of what you worked on (~/Documents/Bluey Journal).
+    /// Keep a daily journal of what you worked on (`ActivityJournal.folder`).
     var journalEnabled: Bool {
         get { defaults.object(forKey: "journalEnabled") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "journalEnabled"); onChange?() }
@@ -67,7 +87,7 @@ final class Settings {
         set { defaults.set(newValue, forKey: "journalToHermes"); onChange?() }
     }
 
-    /// From this hour, today's journal goes to Hermes (finished days go the next time Bluey runs).
+    /// From this hour, today's journal goes to Hermes (finished days go the next time Keramik runs).
     var journalHour: Int {
         get { defaults.object(forKey: "journalHour") as? Int ?? 18 }
         set { defaults.set(min(23, max(0, newValue)), forKey: "journalHour"); onChange?() }
@@ -79,19 +99,7 @@ final class Settings {
         set { defaults.set(newValue, forKey: "hidden"); onChange?() }
     }
 
-    /// What his pointer looks like (the Keramik drone by default).
-    var pointerStyle: PointerStyle {
-        get { PointerStyle(rawValue: defaults.string(forKey: "pointerStyle") ?? "") ?? .drone }
-        set { defaults.set(newValue.rawValue, forKey: "pointerStyle"); onChange?() }
-    }
-
-    /// How the cursor's path shows while it flies.
-    var trail: PointerTrail {
-        get { PointerTrail(rawValue: defaults.string(forKey: "trail") ?? "") ?? .comet }
-        set { defaults.set(newValue.rawValue, forKey: "trail"); onChange?() }
-    }
-
-    /// Shows the user's Keramik avatar in a small floating window.
+    /// Shows the robot in a small floating window.
     var showAvatarWindow: Bool {
         get { defaults.object(forKey: "showAvatarWindow") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "showAvatarWindow"); onChange?() }
@@ -214,6 +222,12 @@ final class Settings {
     var meetingAutoStopSilentMinutes: Int {
         get { defaults.object(forKey: "meetingAutoStopSilentMinutes") as? Int ?? 15 }
         set { defaults.set(max(0, newValue), forKey: "meetingAutoStopSilentMinutes"); onChange?() }
+    }
+
+    /// Search the transcript for tasks while a meeting runs and suggest them.
+    var meetingTaskSuggestions: Bool {
+        get { defaults.object(forKey: "meetingTaskSuggestions") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "meetingTaskSuggestions"); onChange?() }
     }
 
     var localSTTURL: String {

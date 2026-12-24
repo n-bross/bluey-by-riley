@@ -3,7 +3,7 @@ import Network
 import CryptoKit
 import GooglyShared
 
-/// Serves the Bluey web app on this Mac (http://127.0.0.1:4777). Only this Mac can reach it, and every
+/// Serves the Keramik web app on this Mac (http://127.0.0.1:4777). Only this Mac can reach it, and every
 /// request needs the private token from the menu's "Web-App öffnen" link (kept as a cookie afterwards).
 @MainActor
 final class WebServer {
@@ -13,8 +13,6 @@ final class WebServer {
     private let store: WorkspaceStore
     private var streams: [ObjectIdentifier: NWConnection] = [:]
     private var listenerID: UUID?
-    private var lastFace: FaceState?
-    private var lastFaceSent = Date.distantPast
     let token: String
 
     /// Hooks into the rest of the app.
@@ -54,7 +52,7 @@ final class WebServer {
             self.port = port
             if publishesPort { Self.writePortFile(port) }
         } catch {
-            NSLog("Bluey web: could not listen on \(port): \(error)")
+            NSLog("Keramik web: could not listen on \(port): \(error)")
             if attempts > 0 { start(port: port + 1, attempts: attempts - 1) }
         }
         if listenerID == nil {
@@ -64,14 +62,6 @@ final class WebServer {
                 self?.broadcast(event: "delta", WorkspaceCoding.string(delta))
             })
         }
-    }
-
-    /// Bluey's face from the Mac cursor engine, at most ~15 times a second.
-    func send(face: FaceState) {
-        guard !streams.isEmpty, face != lastFace || Date().timeIntervalSince(lastFaceSent) > 1,
-              Date().timeIntervalSince(lastFaceSent) > 0.066 else { return }
-        lastFace = face; lastFaceSent = Date()
-        broadcast(event: "face", WorkspaceCoding.string(face))
     }
 
     func sendFocus(_ sync: FocusSync) {
@@ -195,7 +185,7 @@ final class WebServer {
         guard trustedOrigin(request) else { respond(connection, status: 403, text: "Forbidden"); return }
 
         if request.path == "/", let given = request.query["token"] {
-            guard constantTimeEquals(given) else { respond(connection, status: 403, text: "Ungültiger Link. Öffne die Web-App über das Bluey-Menü."); return }
+            guard constantTimeEquals(given) else { respond(connection, status: 403, text: "Ungültiger Link. Öffne die Web-App über das Keramik-Menü."); return }
             respond(connection, status: 302, headers: [
                 "Location": "/",
                 "Set-Cookie": "bluey_token=\(token); Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000",
@@ -203,7 +193,7 @@ final class WebServer {
             return
         }
         guard authorized(request) else {
-            respond(connection, status: 401, text: "Öffne die Web-App über „Web-App öffnen“ im Bluey-Menü auf dem Mac.")
+            respond(connection, status: 401, text: "Öffne die Web-App über „Web-App öffnen“ im Keramik-Menü auf dem Mac.")
             return
         }
 
@@ -353,6 +343,6 @@ final class WebServer {
            let data = try? Data(contentsOf: url) { return data }
         let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../Web/index.html").standardized
-        return (try? Data(contentsOf: source)) ?? Data("<h1>Bluey</h1><p>Web/index.html fehlt im App-Bundle.</p>".utf8)
+        return (try? Data(contentsOf: source)) ?? Data("<h1>Keramik</h1><p>Web/index.html fehlt im App-Bundle.</p>".utf8)
     }
 }

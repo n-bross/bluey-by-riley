@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import GooglyShared
 
-/// A concrete task or action item captured during a meeting, ready to send to T3 Code or Bluey Todos.
+/// A concrete task or action item captured during a meeting, ready to send to T3 Code or Keramik Todos.
 struct MeetingTask: Codable, Identifiable, Equatable, Sendable {
     var id: UUID
     var title: String
@@ -10,10 +10,14 @@ struct MeetingTask: Codable, Identifiable, Equatable, Sendable {
     var done: Bool
     var createdAt: Date
     var sourceQuote: String?
+    /// The part of the transcript the quote is from.
+    var sourceClip: String?
     var sentToT3At: Date?
     var t3ThreadID: String?
     var t3ProjectName: String?
     var t3ProjectPath: String?
+    /// The same task in your task list, where it's sorted and handed over.
+    var todoID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -47,10 +51,12 @@ struct MeetingTask: Codable, Identifiable, Equatable, Sendable {
         done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         sourceQuote = try c.decodeIfPresent(String.self, forKey: .sourceQuote)
+        sourceClip = try c.decodeIfPresent(String.self, forKey: .sourceClip)
         sentToT3At = try c.decodeIfPresent(Date.self, forKey: .sentToT3At)
         t3ThreadID = try c.decodeIfPresent(String.self, forKey: .t3ThreadID)
         t3ProjectName = try c.decodeIfPresent(String.self, forKey: .t3ProjectName)
         t3ProjectPath = try c.decodeIfPresent(String.self, forKey: .t3ProjectPath)
+        todoID = try c.decodeIfPresent(UUID.self, forKey: .todoID)
     }
 
     var isSentToT3: Bool { sentToT3At != nil }
@@ -212,8 +218,8 @@ enum MeetingTaskParser {
         // 1. Try JSON array (possibly inside a ```json fenced code block).
         if let jsonRange = extractJSONArray(from: trimmed),
            let data = jsonRange.data(using: .utf8),
-           let items = try? JSONDecoder().decode([ExtractedItem].self, from: data) {
-            let tasks = items.compactMap { item -> MeetingTask? in
+           let items = try? JSONDecoder().decode([ExtractedItem].self, from: data), !items.isEmpty {  // "- [ ] …" is an empty array, too
+            return items.compactMap { item -> MeetingTask? in
                 let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !title.isEmpty else { return nil }
                 let details = (item.details ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -224,26 +230,27 @@ enum MeetingTaskParser {
                     sourceQuote: quote?.isEmpty == false ? quote : nil
                 )
             }
-            if !tasks.isEmpty { return tasks }
         }
 
-        // 2. Fall back to Markdown checklist / bullet lines.
+        // 2. Fall back to Markdown checklist / bullet lines. Plain sentences ("Keine Aufgaben gefunden.") are no tasks.
         var results: [MeetingTask] = []
         for rawLine in trimmed.components(separatedBy: .newlines) {
             var line = rawLine.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty else { continue }
+            var isItem = false
             for prefix in ["- [ ] ", "* [ ] ", "- [x] ", "- [X] ", "- ", "* ", "• "] {
                 if line.hasPrefix(prefix) {
                     line = String(line.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+                    isItem = true
                     break
                 }
             }
             // Strip leading numbered list prefix like "1. " or "2) "
             if let range = line.range(of: #"^\d+[\.\)]\s+"#, options: .regularExpression) {
                 line = String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+                isItem = true
             }
-            // Skip headings or meta lines
-            if line.hasPrefix("#") || line.hasPrefix("```") || line.count < 3 { continue }
+            if !isItem || line.count < 3 { continue }
             // Strip surrounding bold markers if the whole title was bolded
             if line.hasPrefix("**"), line.hasSuffix("**"), line.count > 4 {
                 line = String(line.dropFirst(2).dropLast(2))
@@ -294,8 +301,16 @@ struct MeetingSession: Codable, Identifiable {
     var videoFilename: String?
     var manualNotes = ""
     var tasks: [MeetingTask] = []
+    /// Tasks Keramik found in the transcript that the user hasn't answered yet, and the ones they said no to.
+    /// Neither counts as a task: not in exports, not for T3 Code, not in the meetings API.
+    var suggestions: [MeetingTask] = []
+    var rejected: [MeetingTask] = []
+    /// Parts of the transcript that were already searched for tasks.
+    var searchedClips: Set<String> = []
     var trackedIntervals: [MeetingTimeInterval] = []
     var t3ProjectPath: String?
+    /// The same task in your task list, where it's sorted and handed over.
+    var todoID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -348,8 +363,29 @@ struct MeetingSession: Codable, Identifiable {
         videoFilename = try c.decodeIfPresent(String.self, forKey: .videoFilename)
         manualNotes = try c.decodeIfPresent(String.self, forKey: .manualNotes) ?? ""
         tasks = try c.decodeIfPresent([MeetingTask].self, forKey: .tasks) ?? []
+        suggestions = try c.decodeIfPresent([MeetingTask].self, forKey: .suggestions) ?? []
+        rejected = try c.decodeIfPresent([MeetingTask].self, forKey: .rejected) ?? []
+        searchedClips = try c.decodeIfPresent(Set<String>.self, forKey: .searchedClips) ?? []
         trackedIntervals = try c.decodeIfPresent([MeetingTimeInterval].self, forKey: .trackedIntervals) ?? []
         t3ProjectPath = try c.decodeIfPresent(String.self, forKey: .t3ProjectPath)
+    }
+
+    /// This meeting in the notes. Nil while there's nothing to read: only its time was tracked.
+    var note: MeetingNote? {
+        let own = manualNotes.trimmingCharacters(in: .whitespacesAndNewlines), transcribed = transcriptClips.count
+        guard !own.isEmpty || !tasks.isEmpty || transcribed > 0 else { return nil }
+        return MeetingNote(id: id, title: displayTitle, started: started, minutes: Int((trackedDuration() / 60).rounded()), notes: own,
+                           tasks: tasks.map { .init(title: $0.title, done: $0.done) }, transcribed: transcribed)
+    }
+
+    /// The notes of every saved meeting, newest first. Reads their files (iCloud may have to fetch them): not on the main thread.
+    static func savedNotes(in root: URL = MeetingNotes.root) -> [MeetingNote] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return folders.compactMap { folder in
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("mac-call.json")) else { return nil }
+            return (try? JSONDecoder().decode(MeetingSession.self, from: data))?.note
+        }
+        .sorted { $0.started > $1.started }
     }
 
     var folder: URL { MeetingNotes.folder(session: id.uuidString, started: started) }
