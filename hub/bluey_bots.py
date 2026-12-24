@@ -13,6 +13,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -29,6 +30,16 @@ TEXT_MAX = 200_000
 PNG = b"\x89PNG"
 MEMORY_FILES = {"notes": "MEMORY.md", "user": "USER.md"}
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # this machine only, never through a proxy
+
+
+_CHANGE_LOCKS = {}
+_CHANGE_LOCKS_GUARD = threading.Lock()
+
+
+def change_lock(bot):
+    """One save per bot at a time, so two saves from the same `was` can't both pass the check."""
+    with _CHANGE_LOCKS_GUARD:
+        return _CHANGE_LOCKS.setdefault(bot, threading.Lock())
 
 
 class BotError(Exception):
@@ -405,6 +416,12 @@ def change(bot, body, cfg):
     texts = {k: text_of(body, k) for k in ("about", *files) if k in body}
     if any(v is None for v in texts.values()):
         raise BotError(400, "Da fehlt der Text.")
+    with change_lock(bot):
+        _check_and_write(bot, body, cfg, home, files, was, texts)
+    return details(bot, cfg)
+
+
+def _check_and_write(bot, body, cfg, home, files, was, texts):
     for key in texts:
         if key in was and key in files and was[key] != read_text(files[key]):
             raise BotError(409, "Der Text hat sich inzwischen geändert. Lade die Seite neu und versuch es noch mal.")
@@ -430,7 +447,6 @@ def change(bot, body, cfg):
             command(cfg, bot, "config", "set", "memory." + key, "true" if body["memory_on"] else "false")
         if body["memory_on"]:
             switch(bot, cfg, "tools", "memory", True)
-    return details(bot, cfg)
 
 
 def delete(bot, cfg, folder):

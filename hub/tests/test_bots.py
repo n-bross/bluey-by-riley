@@ -254,6 +254,26 @@ class BotChangeTests(BotTests):
         self.assertEqual(self.ask("PATCH", "/bots/planer", {"name": "X"})[0], 409)
         self.assertEqual((home / "profile.yaml").read_text(), "a: [")
 
+    def test_two_saves_from_the_same_text_dont_both_win(self):
+        home = self.bot("planer")
+        (home / "memories").mkdir()
+        (home / "memories" / "MEMORY.md").write_text("Alt")
+        slow_write = bluey_bots.write_atomic
+
+        def write(*a, **k):
+            threading.Event().wait(0.2)  # both saves are now past their check, if nothing holds them back
+            slow_write(*a, **k)
+
+        with mock.patch.object(bluey_bots, "write_atomic", write):
+            results = []
+            saves = [threading.Thread(target=lambda n=n: results.append(
+                self.ask("PATCH", "/bots/planer", {"notes": n, "was": {"notes": "Alt"}})[0])) for n in ("A", "B")]
+            for s in saves:
+                s.start()
+            for s in saves:
+                s.join()
+        self.assertEqual(sorted(results), [200, 409])
+
     def test_deleting_needs_a_backup(self):
         self.bot("planer")
         self.dashboard.exports = False
