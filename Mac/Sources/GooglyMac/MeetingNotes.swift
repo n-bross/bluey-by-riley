@@ -178,6 +178,18 @@ enum MeetingNotes {
             case "report":
                 let quoted = text.components(separatedBy: "\n").map { "> " + $0 }.joined(separator: "\n")
                 out.append("> **Research report:**\n" + quoted)
+            case "drawing":
+                let offset = entry["videoOffset"] as? String ?? ""
+                let source = entry["source"] as? String ?? "Zeichnung"
+                let img = entry["png"] as? String
+                let svg = entry["svg"] as? String
+                let stamp = offset.isEmpty ? time : "\(offset) | \(time)"
+                var line = "**[\(stamp)] Zeichnung (\(source)):** \(text)"
+                if let svg { line += " · [SVG](\(svg))" }
+                out.append(line)
+                if let img {
+                    out.append("![Zeichnung \(offset)](\(img))")
+                }
             default:
                 out.append("[\(time)] \(text)")
             }

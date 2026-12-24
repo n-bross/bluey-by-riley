@@ -20,6 +20,8 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Bluey verbindet sich über Bluetooth mit deinem Huion Note X10, um Offline-Seiten lokal auszulesen und live zu zeichnen.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_googly._tcp</string>

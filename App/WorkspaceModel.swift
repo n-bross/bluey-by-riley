@@ -22,10 +22,56 @@ struct WorkspaceError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// Optional Huion Note X10 + Handwriting OCR + Screen Annotation bridge exposed to shared SwiftUI screens.
+/// Populated on macOS by `AppDelegate` / `WorkspaceWindow`; safely inactive on iOS until BLE iOS support is added.
+@MainActor
+final class HuionIntegration: ObservableObject {
+    @Published var isAvailable = false
+    @Published var isConnected = false
+    @Published var usbConnected = false
+    @Published var bleConnected = false
+    @Published var statusText = "Kein Huion verbunden"
+    @Published var isSyncingOffline = false
+    @Published var syncMessage: String?
+    @Published var pinRequired = false
+    @Published var deleteAfterSync = false
+    @Published var orientation: HuionProtocol.Orientation = .portrait
+    @Published var liveSample: HuionProtocol.PenSample?
+    @Published var liveSampleSeq: Int = 0
+    /// Incremented whenever the Huion physical button ("Neue Seite") is pressed.
+    @Published var newPageRequestSeq: Int = 0
+    /// Newly created page ID waiting to be opened by `NotesTab` (even if Notes wasn't mounted yet).
+    @Published var pendingSelectNoteID: UUID?
+    /// Non-nil while a live meeting recording (or standalone video timer) is active.
+    @Published var recordingStartedAt: Date?
+    @Published var recordingLabel: String?
+
+    var currentRecordingOffset: Double? {
+        guard let started = recordingStartedAt else { return nil }
+        return max(0, Date().timeIntervalSince(started))
+    }
+
+    var connectBLE: (() -> Void)?
+    var disconnectBLE: (() -> Void)?
+    var startBLELivePen: (() -> Void)?
+    var syncOffline: ((String?) -> Void)?
+    var openScreenAnnotator: (() -> Void)?
+    var openArchiveFolder: (() -> Void)?
+    var openMeetingWindow: (() -> Void)?
+    var toggleVideoTimer: (() -> Void)?
+    var onNoteDrawingUpdated: ((NoteItem) -> Void)?
+    var setOrientation: ((HuionProtocol.Orientation) -> Void)?
+    var setDeleteAfterSync: ((Bool) -> Void)?
+    var transcribeDrawing: ((InkDrawing) async throws -> (title: String, markdown: String, todos: [String]))?
+    var syncNoteToHub: ((NoteItem) async throws -> String)?
+    var exportDrawing: ((InkDrawing, String) -> URL?)?
+}
+
 /// The app's view of the workspace, shared by the iPhone and Mac apps. Edits apply here at once and
 /// are pushed to the backend; snapshots coming back are merged (newest version of each item wins).
 @MainActor
 final class WorkspaceModel: ObservableObject {
+    let huion = HuionIntegration()
     @Published private(set) var snapshot = WorkspaceSnapshot() {
         didSet { if oldValue.pomodoro != snapshot.pomodoro || oldValue.todos != snapshot.todos { onPomodoro?() } }
     }
@@ -142,8 +188,8 @@ final class WorkspaceModel: ObservableObject {
     // MARK: Notes
 
     @discardableResult
-    func addNote(title: String = "", body: String = "") -> UUID {
-        let note = NoteItem(title: title, body: body)
+    func addNote(title: String = "", body: String = "", drawing: InkDrawing? = nil, source: String? = nil) -> UUID {
+        let note = NoteItem(title: title, body: body, drawing: drawing, source: source)
         var partial = WorkspaceSnapshot()
         partial.notes = [note]
         commit(partial)

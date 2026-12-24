@@ -60,7 +60,7 @@ struct Shortcut: Codable, Equatable {
 
 /// Everything Bluey does from the keyboard. Each can be changed or turned off in Settings ▸ Shortcuts.
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case talk, typeToBluey, notes, hide, wake, stop, pointHere, followMouse, stopPointing
+    case talk, typeToBluey, notes, annotateScreen, hide, wake, stop, pointHere, followMouse, stopPointing
 
     var id: String { rawValue }
 
@@ -75,6 +75,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .followMouse: return "Eyes follow my mouse"
         case .stopPointing: return "Stop pointing"
         case .notes: return "Quick notes"
+        case .annotateScreen: return "Auf Bildschirm zeichnen"
         }
     }
 
@@ -89,6 +90,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .followMouse: return "Toggles follow mode."
         case .stopPointing: return "Sends the pointer home."
         case .notes: return "Opens or hides the floating notes window (synced with the phone and Hermes)."
+        case .annotateScreen: return "Zeichne direkt auf deinen Bildschirm (mit Huion-Stift oder Maus) zum Teilen oder an Bluey senden."
         }
     }
 
@@ -104,6 +106,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .followMouse: return Shortcut(keyCode: kVK_ANSI_F, modifiers: co, key: "F")
         case .stopPointing: return Shortcut(keyCode: kVK_ANSI_D, modifiers: co, key: "D")
         case .notes: return Shortcut(keyCode: kVK_ANSI_N, modifiers: co, key: "N")
+        case .annotateScreen: return Shortcut(keyCode: kVK_ANSI_A, modifiers: co, key: "A")
         }
     }
 }

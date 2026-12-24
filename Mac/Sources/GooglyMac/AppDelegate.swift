@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Combine
 import GooglyShared
 
 @MainActor
@@ -13,8 +14,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let pairingPanel = PairingPanel()
     private let avatarWindow = AvatarWindow()
     private let quickNotes = QuickNotesWindow()
+    private let huion = HuionBridge()
+    private lazy var screenAnnotator = ScreenAnnotator(huion: huion)
+    private var huionCancellables: Set<AnyCancellable> = []
+    private var meetingRecordingStartedAt: Date?
+    private var standaloneVideoTimerStartedAt: Date?
     private lazy var meetingWindow: Any? = {
-        if #available(macOS 15, *) { return MeetingWindow() }
+        if #available(macOS 15, *) {
+            let m = MeetingWindow()
+            m.onRecordingStateChanged = { [weak self] recording, startedAt in
+                guard let self else { return }
+                self.meetingRecordingStartedAt = recording ? startedAt : nil
+                self.syncRecordingClock()
+            }
+            m.onOpenNote = { [weak self] noteID in
+                guard let self else { return }
+                self.workspaceWindow.model.huion.pendingSelectNoteID = noteID
+                self.workspaceWindow.show(tab: .notes)
+            }
+            m.onNewInkNote = { [weak self] in
+                guard let self else { return }
+                let id = self.workspaceWindow.model.addNote(drawing: InkDrawing(), source: "huion-live")
+                self.workspaceWindow.model.huion.pendingSelectNoteID = id
+                self.workspaceWindow.show(tab: .notes)
+            }
+            m.onOpenScreenAnnotator = { [weak self] in
+                self?.screenAnnotator.show()
+            }
+            return m
+        }
         return nil
     }()
 
@@ -189,9 +217,224 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         workspaceWindow.model.currentFocus = focus.current
         workspaceWindow.model.focusHistory = focus.history
+        startHuion()
         if CommandLine.arguments.contains("--window") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.workspaceWindow.show() }
         }
+    }
+
+    /// Connects the Huion Note X10 (USB + BLE), handwriting OCR, Bluey Hub sync, and the Screen Annotator.
+    private func startHuion() {
+        let uiHuion = workspaceWindow.model.huion
+        uiHuion.isAvailable = true
+        uiHuion.orientation = huion.orientation
+        uiHuion.deleteAfterSync = huion.deleteAfterOfflineSync
+
+        func pushStatus() {
+            uiHuion.usbConnected = huion.usbConnected
+            uiHuion.bleConnected = huion.bleState.isConnected
+            uiHuion.isConnected = huion.isAnyDeviceConnected
+            uiHuion.statusText = huion.isSyncingOffline ? huion.bleState.label : huion.statusHeadline
+            uiHuion.isSyncingOffline = huion.isSyncingOffline
+            uiHuion.syncMessage = huion.syncSummary
+            uiHuion.pinRequired = huion.pinRequired
+            uiHuion.deleteAfterSync = huion.deleteAfterOfflineSync
+            uiHuion.orientation = huion.orientation
+        }
+
+        huion.$usbConnected.sink { _ in Task { @MainActor in pushStatus() } }.store(in: &huionCancellables)
+        huion.$bleState.sink { _ in Task { @MainActor in pushStatus() } }.store(in: &huionCancellables)
+        huion.$batteryPercent.sink { _ in Task { @MainActor in pushStatus() } }.store(in: &huionCancellables)
+        huion.$isSyncingOffline.sink { _ in Task { @MainActor in pushStatus() } }.store(in: &huionCancellables)
+        huion.$syncSummary.sink { _ in Task { @MainActor in pushStatus() } }.store(in: &huionCancellables)
+        huion.$pinRequired.sink { _ in Task { @MainActor in pushStatus() } }.store(in: &huionCancellables)
+        huion.$deleteAfterOfflineSync.sink { _ in Task { @MainActor in pushStatus() } }.store(in: &huionCancellables)
+        huion.$orientation.sink { _ in Task { @MainActor in pushStatus() } }.store(in: &huionCancellables)
+
+        huion.onNotePenSample = { [weak uiHuion] sample in
+            uiHuion?.liveSample = sample
+            uiHuion?.liveSampleSeq &+= 1
+        }
+
+        // Physical "New Page" button on the Huion Note X10 -> open a fresh ink page immediately!
+        huion.onNewPageRequested = { [weak self] in
+            guard let self else { return }
+            if self.screenAnnotator.isVisible {
+                self.screenAnnotator.snapshotForRecordingIfNeeded()
+                if !self.screenAnnotator.model.strokes.isEmpty {
+                    let drawing = InkDrawing(aspectRatio: 16.0 / 9.0, paper: .dark, strokes: self.screenAnnotator.model.strokes)
+                    _ = HuionArchive.save(drawing: drawing, namePrefix: "screen-page")
+                    _ = self.workspaceWindow.model.addNote(title: "Bildschirm-Notiz", body: "", drawing: drawing, source: "screen-annotation")
+                }
+                self.screenAnnotator.model.clear()
+                return
+            }
+            // Preserve the last used paper style if any recent ink note exists.
+            let paper = self.workspace.snapshot.visibleNotes.first(where: { $0.drawing != nil })?.drawing?.paper ?? .paper
+            let newID = self.workspaceWindow.model.addNote(drawing: InkDrawing(paper: paper), source: "huion-live")
+            self.workspaceWindow.model.huion.pendingSelectNoteID = newID
+            self.workspaceWindow.model.huion.newPageRequestSeq &+= 1
+            self.workspaceWindow.show(tab: .notes)
+        }
+
+        uiHuion.connectBLE = { [weak self] in self?.huion.connectBLE() }
+        uiHuion.disconnectBLE = { [weak self] in self?.huion.disconnectBLE() }
+        uiHuion.startBLELivePen = { [weak self] in self?.huion.startBLELivePen() }
+        uiHuion.syncOffline = { [weak self] pin in self?.huion.syncOfflinePages(pin: pin) }
+        uiHuion.openScreenAnnotator = { [weak self] in self?.screenAnnotator.toggle() }
+        uiHuion.openArchiveFolder = {
+            try? FileManager.default.createDirectory(at: HuionArchive.folder, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(HuionArchive.folder)
+        }
+        if #available(macOS 15, *) {
+            uiHuion.openMeetingWindow = { [weak self] in self?.meetings?.show() }
+        }
+        uiHuion.toggleVideoTimer = { [weak self] in
+            guard let self else { return }
+            if self.standaloneVideoTimerStartedAt == nil {
+                self.standaloneVideoTimerStartedAt = Date()
+            } else {
+                self.standaloneVideoTimerStartedAt = nil
+            }
+            self.syncRecordingClock()
+        }
+        uiHuion.onNoteDrawingUpdated = { [weak self] note in
+            guard let self, let drawing = note.drawing, !drawing.isEmpty else { return }
+            let offset = drawing.videoTimeRange?.start ?? self.activeRecordingOffset()
+            if #available(macOS 15, *), let meetings = self.meetings, meetings.recording {
+                meetings.recordDrawing(
+                    source: "Notiz",
+                    noteID: note.id,
+                    drawing: drawing,
+                    offsetSeconds: offset,
+                    ocrText: note.body.isEmpty ? nil : note.body
+                )
+            } else if let offset {
+                // Standalone video timer: save a timecode-named copy to ~/Documents/Bluey Notes/Huion
+                let stamp = InkDrawing.formatFileTime(offset)
+                _ = HuionArchive.save(drawing: drawing, namePrefix: "video-\(stamp)-notiz")
+            }
+        }
+        uiHuion.setOrientation = { [weak self] orient in self?.huion.orientation = orient }
+        uiHuion.setDeleteAfterSync = { [weak self] flag in self?.huion.deleteAfterOfflineSync = flag }
+        uiHuion.transcribeDrawing = { [weak self] drawing in
+            let model = self?.workspace.snapshot.defaultModel ?? ChatEngine.fallbackModel
+            let res = try await HuionOCR.transcribe(drawing, model: model)
+            return (res.title, res.markdown, res.todos)
+        }
+        uiHuion.syncNoteToHub = { note in
+            try await HuionOCR.syncToHub(note: note)
+        }
+        uiHuion.exportDrawing = { drawing, name in
+            HuionArchive.save(drawing: drawing, namePrefix: name)?.svg
+        }
+
+        // Offline BLE page import -> local archive + Bluey Note + background AI OCR + Bluey Hub sync.
+        huion.onOfflinePageImported = { [weak self] pageIndex, drawing in
+            guard let self else { return false }
+            let archived = HuionArchive.save(drawing: drawing, namePrefix: "page-\(pageIndex + 1)")
+            let noteID = self.workspaceWindow.model.addNote(
+                title: "Huion Seite \(pageIndex + 1)",
+                body: "",
+                drawing: drawing,
+                source: "huion-offline"
+            )
+            self.workspace.save()
+
+            // Run AI handwriting OCR + Bluey Hub sync asynchronously so transfer stays fast.
+            let ocrModel = self.workspace.snapshot.defaultModel ?? ChatEngine.fallbackModel
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let res = try? await HuionOCR.transcribe(drawing, model: ocrModel),
+                   var note = self.workspaceWindow.model.note(noteID) {
+                    if !res.title.isEmpty { note.title = res.title }
+                    note.body = res.markdown
+                    self.workspaceWindow.model.update(note)
+                    if let hubID = try? await HuionOCR.syncToHub(note: note) {
+                        note.hubNoteID = hubID
+                        self.workspaceWindow.model.update(note)
+                    }
+                }
+            }
+            return archived != nil
+        }
+
+        // Screen Annotator -> Bluey Chat, Hermes, Bluey Note, or automatic Meeting timeline snapshot.
+        screenAnnotator.onMeetingDrawingSnapshot = { [weak self] offset, drawing, png in
+            guard let self, !drawing.isEmpty else { return }
+            if #available(macOS 15, *), let meetings = self.meetings, meetings.recording {
+                meetings.recordDrawing(
+                    source: "Bildschirm",
+                    noteID: nil,
+                    drawing: drawing,
+                    compositePNG: png,
+                    offsetSeconds: offset
+                )
+            } else {
+                let stamp = InkDrawing.formatFileTime(offset)
+                _ = HuionArchive.save(drawing: drawing, namePrefix: "video-\(stamp)-bildschirm")
+                if let png {
+                    let dir = HuionArchive.folder
+                    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    try? png.write(to: dir.appendingPathComponent("video-\(stamp)_bildschirm.png"), options: .atomic)
+                }
+            }
+        }
+        screenAnnotator.onSendToBluey = { [weak self] png, prompt in
+            guard let self else { return }
+            do {
+                let att = try self.workspace.storeAttachment(png, name: "bildschirm-markierung.png", mime: "image/png")
+                _ = try self.workspace.send(ChatRequest(threadID: nil, text: prompt, attachments: [att]))
+                self.workspaceWindow.show(tab: .chat)
+            } catch {
+                self.host.showReply("Konnte den markierten Bildschirm nicht senden: \(error.localizedDescription)")
+            }
+        }
+        screenAnnotator.onSendToHermes = { [weak self] _, prompt in
+            guard let self else { return }
+            self.host.showReply("Hab deine Bildschirm-Markierung an Hermes geschickt.")
+            Task { await self.bridge.hermes.send(prompt) }
+        }
+        screenAnnotator.onSaveAsNote = { [weak self] drawing, png in
+            guard let self else { return }
+            let saved = HuionArchive.save(drawing: drawing, namePrefix: "screen")
+            var body = ""
+            if let png {
+                let dir = HuionArchive.folder
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+                let shotURL = dir.appendingPathComponent("screen_\(f.string(from: Date())).png")
+                if (try? png.write(to: shotURL, options: .atomic)) != nil {
+                    body = "Screenshot: `\(shotURL.path)`"
+                }
+            } else if let svg = saved?.svg {
+                body = "SVG: `\(svg.path)`"
+            }
+            _ = self.workspaceWindow.model.addNote(
+                title: "Bildschirm-Notiz",
+                body: body,
+                drawing: drawing,
+                source: "screen-annotation"
+            )
+            self.workspaceWindow.show(tab: .notes)
+        }
+
+        huion.start()
+        pushStatus()
+        syncRecordingClock()
+    }
+
+    private func activeRecordingOffset() -> Double? {
+        guard let started = meetingRecordingStartedAt ?? standaloneVideoTimerStartedAt else { return nil }
+        return max(0, Date().timeIntervalSince(started))
+    }
+
+    private func syncRecordingClock() {
+        let activeDate = meetingRecordingStartedAt ?? standaloneVideoTimerStartedAt
+        let label = meetingRecordingStartedAt != nil ? "Call-Aufnahme" : (standaloneVideoTimerStartedAt != nil ? "Video-Timer" : nil)
+        workspaceWindow.model.huion.recordingStartedAt = activeDate
+        workspaceWindow.model.huion.recordingLabel = label
+        screenAnnotator.setRecordingStartedAt(activeDate)
     }
 
     private func runFocusCommand(_ command: String, _ args: [String: Any]) -> String {
@@ -254,6 +497,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        huion.stop()
+        screenAnnotator.hide()
         notch.stop()
         workspace.save()
         focus.shutdown()
@@ -346,6 +591,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .followMouse: toggleFollow()
         case .stopPointing: overlay.goHome()
         case .notes: quickNotes.toggle()
+        case .annotateScreen: screenAnnotator.toggle()
         }
     }
 
@@ -696,6 +942,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(submenu(codex.approvals.isEmpty ? "Codex" : "Codex (waiting for you)", codexMenu))
         }
         menu.addItem(shortcutItem("Quick Notes", #selector(toggleQuickNotes), .notes))
+        menu.addItem(shortcutItem(screenAnnotator.isVisible ? "Bildschirm-Zeichnen beenden" : "Auf Bildschirm zeichnen",
+                                  #selector(toggleScreenAnnotator), .annotateScreen))
+        menu.addItem(huionMenu())
         if #available(macOS 15, *), let meetings {
             let title = meetings.recording ? "Call-Notizen · Aufnahme läuft …" : "Call-Notizen …"
             menu.addItem(item(title, #selector(openMeetings)))
@@ -763,6 +1012,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func openSettings() { settingsWindow.show() }
     @objc private func toggleQuickNotes() { quickNotes.toggle() }
+    @objc private func toggleScreenAnnotator() { screenAnnotator.toggle() }
+    @objc private func openHuionNotesTab() { workspaceWindow.show(tab: .notes) }
+    @objc private func syncHuionOffline() { huion.syncOfflinePages(pin: nil) }
+    @objc private func toggleHuionBLE() { if huion.bleState.isConnected { huion.disconnectBLE() } else { huion.connectBLE() } }
+    @objc private func startHuionBLELivePen() { huion.startBLELivePen() }
+    @objc private func toggleStandaloneVideoTimer() {
+        standaloneVideoTimerStartedAt = (standaloneVideoTimerStartedAt == nil) ? Date() : nil
+        syncRecordingClock()
+    }
+    @objc private func openHuionArchive() {
+        try? FileManager.default.createDirectory(at: HuionArchive.folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(HuionArchive.folder)
+    }
+
+    private func huionMenu() -> NSMenuItem {
+        let menu = NSMenu()
+        let stateItem = NSMenuItem(title: huion.statusHeadline, action: nil, keyEquivalent: "")
+        stateItem.isEnabled = false
+        menu.addItem(stateItem)
+        if let msg = huion.syncSummary, !msg.isEmpty {
+            let m = NSMenuItem(title: msg, action: nil, keyEquivalent: "")
+            m.isEnabled = false
+            menu.addItem(m)
+        }
+        menu.addItem(.separator())
+        menu.addItem(item("Notizen mit Stift öffnen…", #selector(openHuionNotesTab)))
+        menu.addItem(item(standaloneVideoTimerStartedAt != nil ? "Video-Zeitstempel stoppen" : "Video-Zeitstempel starten",
+                          #selector(toggleStandaloneVideoTimer)))
+        menu.addItem(item("Offline-Seiten synchronisieren (BLE)", #selector(syncHuionOffline)))
+        menu.addItem(item(huion.bleState.isConnected ? "Bluetooth trennen" : "Per Bluetooth verbinden", #selector(toggleHuionBLE)))
+        if huion.bleState.isConnected {
+            menu.addItem(item("BLE Live-Stift aktivieren", #selector(startHuionBLELivePen)))
+        }
+        menu.addItem(.separator())
+        menu.addItem(item("Huion-Exportordner öffnen", #selector(openHuionArchive)))
+        return submenu(huion.isAnyDeviceConnected ? "Huion Note ✓" : "Huion Note", menu)
+    }
 
     /// Menu item that shows its global shortcut (⌃⌥ + key) when given one.
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
