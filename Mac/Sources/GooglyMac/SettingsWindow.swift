@@ -561,7 +561,7 @@ private struct HubSection: View {
     @ObservedObject var model: SettingsModel
     var body: some View {
         Section {
-            TextField("https://shipyard-1.your-tailnet.ts.net:8790", text: model.bind({ HubSettings.url }, { HubSettings.url = $0 }))
+            TextField("https://server.dein-tailnet.ts.net:8790", text: model.bind({ HubSettings.url }, { HubSettings.url = $0 }))
             SecureField("Schlüssel (mit Tailscale optional)", text: model.bind({ HubSettings.key }, { HubSettings.key = $0 }))
             HStack {
                 Button("Test") { Task { model.hubNote = "Verbindung wird geprüft …"; model.hubNote = await HubNotesAPI.health() } }
@@ -570,7 +570,7 @@ private struct HubSection: View {
             }
             if !model.hubNote.isEmpty { Text(model.hubNote).font(.caption).foregroundStyle(.secondary) }
         } header: { Text("Keramik Hub") } footer: {
-            Text("Der Keramik Hub läuft auf demselben Server wie Hermes. So sind Notizen, Aufgaben und Chats auch ohne Mac erreichbar. Über Tailscale reicht dein Login. Das iPhone erhält die Adresse beim Verbinden.")
+            Text("Der Keramik Hub läuft auf demselben Server wie Hermes. Aufgaben, Notizen und die Notizen aus deinen Meetings gleichen sich darüber von selbst ab, auch wenn der Mac aus ist. Transkripte und Aufnahmen bleiben auf dem Mac. Über Tailscale reicht dein Login. Das iPhone erhält die Adresse beim Verbinden.")
                 .settingsFootnote()
         }
     }

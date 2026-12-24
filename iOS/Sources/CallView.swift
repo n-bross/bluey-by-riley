@@ -38,7 +38,7 @@ struct CallView: View {
                 AppMark(size: 132, busy: mood == .thinking)
                     .scaleEffect(1 + call.level * 0.08)
                     .animation(.easeOut(duration: 0.12), value: call.level)
-                Text("Keramik").font(.fredoka(34)).foregroundStyle(.white)
+                Text("Keramik").font(.heading(34)).foregroundStyle(.white)
                 HStack(spacing: 8) {
                     if call.sharing {
                         Image(systemName: "record.circle").foregroundStyle(Theme.red)

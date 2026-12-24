@@ -22,7 +22,7 @@ final class HermesHistory {
     private static let agreedKey = "hermesTitles"
     private static let keptKey = "hermesPinned"
 
-    static func sessionID(_ thread: UUID) -> String { "bluey-mac-" + thread.uuidString.lowercased() }
+    static func sessionID(_ thread: UUID) -> String { ChatThread.hermesSession(thread) }
     static func thread(_ session: String) -> UUID? { session.hasPrefix("bluey-mac-") ? UUID(uuidString: String(session.dropFirst(10))) : nil }
 
     init(store: WorkspaceStore, settings: UserDefaults = .standard,

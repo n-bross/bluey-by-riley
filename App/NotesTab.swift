@@ -3,63 +3,16 @@ import SwiftUI
 import GooglyShared
 #endif
 
-/// Notes: a searchable list and an Apple-Notes-style editor that combines typed Markdown text
-/// with an embedded pressure-sensitive handwriting canvas (Huion Note USB/BLE + Trackpad/Touch),
-/// offline BLE sync, AI handwriting OCR, todo extraction, and Keramik Hub sync.
+#if os(macOS)
+/// The Mac's notes: the one picked in the sidebar, and what the Huion pen writes.
 struct NotesTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
-    var info: HeaderInfo
     @State private var showHuionPopover = false
     @State private var pinInput = ""
-    #if os(macOS)
-    /// The Mac's sidebar lists the notes, so the selection lives in the shared UI state.
+    /// The sidebar lists the notes, so the selection lives in the shared UI state.
     private var selected: UUID? { ui.selectedNote }
     private func open(_ id: UUID) { ui.openNote(id, new: true) }
-    #else
-    @State private var selected: UUID?
-    @State private var newNoteID: UUID?
-    @State private var filter: NoteFilter = .all
-    private func open(_ id: UUID) { filter = .all; newNoteID = id; selected = id }
-
-    private enum NoteFilter: String { case all, handwriting, pinned }
-
-    private var notes: [NoteItem] {
-        model.snapshot.visibleNotes.filter { note in
-            let filterOK: Bool
-            switch filter {
-            case .all: filterOK = true
-            case .handwriting: filterOK = note.hasDrawing
-            case .pinned: filterOK = note.pinned
-            }
-            return filterOK && ui.matches(note.title, note.body)
-        }
-    }
-
-    private var header: some View {
-        TabHeader(ui: ui, model: model, tab: .notes, connectionName: info.connectionName, onSettings: info.onSettings) {
-            VStack(alignment: .leading, spacing: 8) {
-                // Up to four chips in a narrow sidebar: they scroll sideways instead of wrapping.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        FilterChip(title: "Alle", selected: filter == .all) { filter = .all }
-                        if model.snapshot.visibleNotes.contains(where: \.hasDrawing) {
-                            FilterChip(title: "Stift", selected: filter == .handwriting, icon: "scribble") { filter = .handwriting }
-                        }
-                        if model.snapshot.visibleNotes.contains(where: \.pinned) {
-                            FilterChip(title: "Angeheftet", selected: filter == .pinned, icon: "pin") { filter = .pinned }
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-                if model.huion.isAvailable {
-                    huionBar
-                }
-            }
-        }
-    }
-
-    #endif
 
     private var huionBar: some View {
         HuionSidebarBar(
@@ -88,24 +41,6 @@ struct NotesTab: View {
     }
 
     var body: some View {
-        #if os(iOS)
-        NavigationStack {
-            VStack(spacing: 0) {
-                header
-                list
-            }
-            .background(Theme.background)
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
-                if let id = selected {
-                    NoteEditor(model: model, huion: model.huion, id: id, focusTitle: id == newNoteID).id(id)
-                        .onAppear { ui.inDetail = true }
-                        .onDisappear { ui.inDetail = false }
-                }
-            }
-        }
-        .onChange(of: ui.composeCount) { _, _ in newNote() }
-        #else
         detail
         .onChange(of: ui.composeCount) { _, _ in newNote() }
         .onAppear(perform: consumePendingNoteSelection)
@@ -116,10 +51,8 @@ struct NotesTab: View {
                 newInkNote()
             }
         }
-        #endif
     }
 
-    #if os(macOS)
     @ViewBuilder private var detail: some View {
         if let id = selected, model.note(id) != nil {
             VStack(spacing: 0) {
@@ -149,82 +82,6 @@ struct NotesTab: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-    }
-    #endif
-
-    #if os(iOS)
-    private var list: some View {
-        let notes = notes
-        return VStack(spacing: 10) {
-            if notes.isEmpty {
-                WorkspaceEmptyState(title: ui.search.isEmpty ? "Noch keine Notizen" : "Nichts gefunden",
-                                subtitle: ui.search.isEmpty ? "Mit „Neue Notiz“ oder dem Huion-Stift kannst du loslegen." : "Versuch ein anderes Wort.")
-            } else {
-                List {
-                    ForEach(notes) { note in
-                        Button { newNoteID = nil; selected = note.id } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 5) {
-                                    if note.pinned {
-                                        Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Theme.yellow)
-                                    }
-                                    if note.hasDrawing {
-                                        Image(systemName: "scribble").font(.system(size: 10)).foregroundStyle(Theme.accentLight)
-                                    }
-                                    Text(note.displayTitle).font(.ui(14).weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
-                                    Spacer(minLength: 4)
-                                    if note.hubNoteID != nil {
-                                        Image(systemName: "network").font(.system(size: 9)).foregroundStyle(Theme.green.opacity(0.8))
-                                            .help("Im Keramik Hub / für Hermes synchronisiert")
-                                    }
-                                }
-                                Text(Self.preview(note)).font(.ui(12)).foregroundStyle(Theme.soft).lineLimit(2)
-                                HStack(spacing: 6) {
-                                    Text(note.updatedAt, format: .relative(presentation: .named))
-                                    if let range = note.drawing?.videoTimeRange {
-                                        Text("·")
-                                        Text("Video \(InkDrawing.formatVideoTime(range.start))")
-                                            .foregroundStyle(Theme.red.opacity(0.9))
-                                    }
-                                }
-                                .font(.ui(10))
-                                .foregroundStyle(Theme.soft.opacity(0.6))
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 4)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(selected == note.id ? Theme.cardStrong : Color.clear)
-                        .swipeActions {
-                            Button(role: .destructive) { delete(note) } label: { Label("Löschen", systemImage: "trash") }
-                        }
-                        .contextMenu {
-                            Button { var n = note; n.pinned.toggle(); model.update(n) } label: {
-                                Label(note.pinned ? "Lösen" : "Anheften", systemImage: "pin")
-                            }
-                            Button(role: .destructive) { delete(note) } label: { Label("Löschen", systemImage: "trash") }
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-            }
-        }
-    }
-
-    private func delete(_ note: NoteItem) {
-        if selected == note.id { selected = nil }
-        model.delete(note)
-    }
-    #endif
-
-    static func preview(_ note: NoteItem) -> String {
-        let body = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rest = note.title.isEmpty ? body.split(separator: "\n").dropFirst().joined(separator: " ") : body.replacingOccurrences(of: "\n", with: " ")
-        if !rest.isEmpty { return rest }
-        if let d = note.drawing, !d.isEmpty { return "Handschrift (\(d.strokes.count) Striche)" }
-        return "Kein weiterer Text"
     }
 }
 
@@ -418,9 +275,23 @@ private struct HuionSidebarBar: View {
     }
 }
 
+#endif
+
+extension NoteItem {
+    /// One line under the title in a list.
+    var preview: String {
+        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rest = title.isEmpty ? text.split(separator: "\n").dropFirst().joined(separator: " ") : text.replacingOccurrences(of: "\n", with: " ")
+        if !rest.isEmpty { return rest }
+        if let d = drawing, !d.isEmpty { return "Handschrift (\(d.strokes.count) Striche)" }
+        return "Kein weiterer Text"
+    }
+}
+
 // MARK: - Integrated Text + Ink Note Editor
 
-private struct NoteEditor: View {
+/// One note: typed text together with handwriting, saved while you write.
+struct NoteEditor: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var huion: HuionIntegration
     let id: UUID
@@ -434,7 +305,6 @@ private struct NoteEditor: View {
     @State private var loaded = false
     @State private var saveWork: DispatchWorkItem?
     @State private var ocrBusy = false
-    @State private var hubBusy = false
     @State private var feedback: String?
     @State private var extractedTodos: [String] = []
 
@@ -562,7 +432,7 @@ private struct NoteEditor: View {
             .buttonStyle(.plain)
             .help("Handschrift-Zeichenfläche ein-/ausblenden")
 
-            // AI Handwriting OCR -> Markdown + Todos + Hub Sync
+            // AI Handwriting OCR -> Markdown + Todos
             if !drawing.isEmpty, huion.transcribeDrawing != nil {
                 Button { runOCR() } label: {
                     HStack(spacing: 5) {
@@ -581,30 +451,7 @@ private struct NoteEditor: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(ocrBusy)
-                .help("Handschrift mit KI in Markdown umwandeln & nach Keramik Hub syncen")
-            }
-
-            // Keramik Hub / Hermes Sync button
-            if huion.syncNoteToHub != nil {
-                let synced = model.note(id)?.hubNoteID != nil
-                Button { pushToHub() } label: {
-                    HStack(spacing: 4) {
-                        if hubBusy {
-                            ProgressView().controlSize(.mini)
-                        } else {
-                            Image(systemName: synced ? "checkmark.icloud" : "icloud.and.arrow.up")
-                        }
-                        Text(synced ? "Hub ✓" : "An Hub")
-                    }
-                    .font(.ui(11).weight(.medium))
-                    .foregroundStyle(synced ? Theme.green : Theme.soft)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Theme.card, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(hubBusy)
-                .help("Notiz mit Keramik Hub (iPhone & Hermes) synchronisieren")
+                .help("Handschrift mit KI in Text umwandeln")
             }
 
             // Export local SVG/PNG
@@ -706,10 +553,6 @@ private struct NoteEditor: View {
             if n.drawing != nil, huion.recordingStartedAt != nil {
                 huion.onNoteDrawingUpdated?(n)
             }
-            // Keep already-linked Keramik Hub notes up to date automatically.
-            if n.hubNoteID != nil, let sync = huion.syncNoteToHub {
-                Task { _ = try? await sync(n) }
-            }
         }
         saveWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
@@ -734,46 +577,15 @@ private struct NoteEditor: View {
                 }
                 extractedTodos = res.todos
                 saveWork?.perform()
-                // Save immediately and sync to Keramik Hub so Hermes knows the recognized text!
                 if var n = model.note(id) {
                     n.title = title
                     n.body = text
                     n.drawing = drawing.isEmpty ? nil : drawing
                     model.update(n)
-                    if let sync = huion.syncNoteToHub {
-                        if let hubID = try? await sync(n) {
-                            n.hubNoteID = hubID
-                            model.update(n)
-                            feedback = "Handschrift erkannt & mit Keramik Hub / Hermes synchronisiert."
-                        } else {
-                            feedback = "Handschrift erkannt (Keramik Hub aktuell nicht erreichbar)."
-                        }
-                    } else {
-                        feedback = "Handschrift erkannt."
-                    }
                 }
+                feedback = "Handschrift erkannt."
             } catch {
                 feedback = error.localizedDescription
-            }
-        }
-    }
-
-    private func pushToHub() {
-        guard !hubBusy, let sync = huion.syncNoteToHub, var note = model.note(id) else { return }
-        hubBusy = true
-        note.title = title
-        note.body = text
-        note.drawing = drawing.isEmpty ? nil : drawing
-        model.update(note)
-        Task {
-            defer { hubBusy = false }
-            do {
-                let hubID = try await sync(note)
-                note.hubNoteID = hubID
-                model.update(note)
-                feedback = "Mit Keramik Hub synchronisiert (für iPhone & Hermes verfügbar)."
-            } catch {
-                feedback = "Hub-Sync fehlgeschlagen: \(error.localizedDescription)"
             }
         }
     }

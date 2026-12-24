@@ -127,7 +127,8 @@ struct MacSidebar: View {
             section(.todos, detail: open > 0 ? "\(open)" : nil)
             section(.notes)
             if model.meetingsPane != nil {
-                section(.meetings, detail: model.huion.recordingStartedAt == nil ? nil : "läuft", live: true)
+                // A folder in the notes: what was said and written down in a meeting is a note, too.
+                section(.meetings, detail: model.huion.recordingStartedAt == nil ? nil : "läuft", live: true).padding(.leading, 18)
             }
             if model.pomodoro.phase == .idle { section(.pomodoro) }
             else {
@@ -143,7 +144,7 @@ struct MacSidebar: View {
         SidebarRow(selected: tab == item) { tab = item } content: {
             HStack(spacing: 9) {
                 Image(systemName: item.icon).font(.system(size: 13)).foregroundStyle(tab == item ? Theme.text : Theme.soft).frame(width: 18)
-                Text(item == .chat ? "Chats" : item.title).font(.ui(13.5).weight(tab == item ? .medium : .regular)).foregroundStyle(Theme.text)
+                Text(item.title).font(.ui(13.5).weight(tab == item ? .medium : .regular)).foregroundStyle(Theme.text)
                 Spacer(minLength: 4)
                 if let detail {
                     Text(detail).font(.ui(12)).monospacedDigit().foregroundStyle(live ? Theme.accentLight : Theme.soft)
@@ -273,13 +274,12 @@ struct MacSidebar: View {
                     if let video = note.drawing?.videoTimeRange { Text("Video \(InkDrawing.formatVideoTime(video.start))") }
                     else { Text(note.hasDrawing ? "Handschrift" : "Notiz") }
                     Spacer(minLength: 4)
-                    if note.hubNoteID != nil { Image(systemName: "checkmark.icloud").help("Mit dem Keramik Hub synchronisiert") }
                     if note.pinned { Image(systemName: "pin.fill").foregroundStyle(Theme.yellow) }
                     Text(RelativeAge.short(note.updatedAt)).monospacedDigit()
                 }
                 .font(.ui(12)).foregroundStyle(Theme.soft)
                 Text(note.displayTitle).font(.ui(13.5).weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
-                Text(NotesTab.preview(note)).font(.ui(12)).foregroundStyle(Theme.soft).lineLimit(1)
+                Text(note.preview).font(.ui(12)).foregroundStyle(Theme.soft).lineLimit(1)
             }
             .padding(.vertical, 8)
         }

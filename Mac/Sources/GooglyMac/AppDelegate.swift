@@ -49,12 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.workspaceWindow.show(tab: .chat)
             }
             self.workspace.listen(snapshot: { [weak window] _ in window?.todosChanged() }, delta: { _ in })
-            window.addWorkspaceNote = { [weak self] title, body in
-                guard let self else { return }
-                var partial = WorkspaceSnapshot()
-                partial.notes = [NoteItem(title: title, body: body)]
-                self.workspace.apply(partial)
-            }
+            window.onNotes = { [weak self] in self?.workspace.setMeetings($0) }
             return window
         }
         return nil
@@ -72,6 +67,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var macTalkHeld = false
     private let workspace = WorkspaceStore()
     private lazy var web = WebServer(store: workspace)
+    /// Tasks, notes, the pomodoro and meeting notes also live in Keramik Hub, for the iPhone and Hermes.
+    private lazy var sync = WorkspaceSync(isMac: true, send: { try await HubNotesAPI.call("workspace", method: "POST", data: $0) },
+                                          mine: { [workspace] in workspace.snapshot }, receive: { [workspace] in workspace.apply($0) })
     private lazy var history = HermesHistory(store: workspace, session: { [gateway = bridge.hermes] in await gateway.session($0, bot: $1) },
                                              change: { [gateway = bridge.hermes] in await gateway.changeSession($0, bot: $1, $2) })
     /// Sorts your tasks with the Hermes that also answers your chats.
@@ -200,7 +198,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.onRequest = { [weak self] packet, reply in
             guard let self else { return }
             if WorkspacePhoneLink.handles(packet.command) {
-                WorkspacePhoneLink.handle(packet, store: self.workspace, reply: reply)
+                WorkspacePhoneLink.handle(packet, store: self.workspace, transcript: { id in
+                    guard #available(macOS 15, *) else { return nil }
+                    return self.meetings?.archive.first { $0.id == id }?.transcript
+                }, reply: reply)
             } else if packet.command?.hasPrefix("focus") == true {
                 self.focus.heartbeat()
                 let args = packet.text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
@@ -244,6 +245,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settings.showAvatarWindow { avatarWindow.show() }
         if settings.hidden { applyHidden() }
         codex.warmUp()
+        if #available(macOS 15, *) {
+            // The meetings themselves load when you open them; the iPhone's notes shouldn't wait for that.
+            Task { [workspace] in workspace.setMeetings(await Task.detached(priority: .utility) { MeetingSession.savedNotes() }.value) }
+        }
         LaunchClock.mark("everything running")
     }
 
@@ -284,6 +289,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }, delta: { [weak self] delta in
             self?.server.broadcast(Packet(command: "chatDelta", text: WorkspaceCoding.string(delta)))
         })
+        workspace.listen(snapshot: { [weak self] _ in self?.sync.changed() }, delta: { _ in })
+        sync.start(every: 20)
         workspace.onPomodoroChange = { [weak self] old, new in self?.pomodoroChanged(from: old, to: new) }
         focus.onRhythmChange = { [weak self] rhythm in self?.copyRhythmToWorkspace(rhythm) }
         workspace.enableHermes(bridge.hermes)
@@ -428,14 +435,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let res = try await HuionOCR.transcribe(drawing, model: model)
             return (res.title, res.markdown, res.todos)
         }
-        uiHuion.syncNoteToHub = { note in
-            try await HuionOCR.syncToHub(note: note)
-        }
         uiHuion.exportDrawing = { drawing, name in
             HuionArchive.save(drawing: drawing, namePrefix: name)?.svg
         }
 
-        // Offline BLE page import -> local archive + Keramik Note + background AI OCR + Keramik Hub sync.
+        // Offline BLE page import -> local archive + Keramik Note + background AI OCR.
         huion.onOfflinePageImported = { [weak self] pageIndex, drawing in
             guard let self else { return false }
             let archived = HuionArchive.save(drawing: drawing, namePrefix: "page-\(pageIndex + 1)")
@@ -447,7 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             self.workspace.save()
 
-            // Run AI handwriting OCR + Keramik Hub sync asynchronously so transfer stays fast.
+            // Run AI handwriting OCR asynchronously so transfer stays fast.
             let ocrModel = self.workspace.snapshot.defaultModel ?? ChatEngine.fallbackModel
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -456,10 +460,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if !res.title.isEmpty { note.title = res.title }
                     note.body = res.markdown
                     self.workspaceWindow.model.update(note)
-                    if let hubID = try? await HuionOCR.syncToHub(note: note) {
-                        note.hubNoteID = hubID
-                        self.workspaceWindow.model.update(note)
-                    }
                 }
             }
             return archived != nil

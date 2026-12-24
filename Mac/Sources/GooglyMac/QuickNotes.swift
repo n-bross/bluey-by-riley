@@ -43,14 +43,18 @@ enum HubNotesAPI {
     }
 
     private static func call(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> Data {
+        try await call(path, method: method, data: body.map { try JSONSerialization.data(withJSONObject: $0) })
+    }
+
+    static func call(_ path: String, method: String, data: Data?) async throws -> Data {
         guard HubSettings.configured, let url = URL(string: HubSettings.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + path) else {
             throw Failure.notSetUp
         }
         var r = URLRequest(url: url, timeoutInterval: 15)
         r.httpMethod = method
         if !HubSettings.key.isEmpty { r.setValue("Bearer \(HubSettings.key)", forHTTPHeaderField: "Authorization") }
-        if let body {
-            r.httpBody = try JSONSerialization.data(withJSONObject: body)
+        if let data {
+            r.httpBody = data
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         let data: Data, response: URLResponse

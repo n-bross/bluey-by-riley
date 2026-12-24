@@ -7,7 +7,7 @@ struct QRPairingView: View {
     @State private var error = ""
     var body: some View {
         VStack(spacing: 12) {
-            HStack { Text("Mac koppeln").font(.fredoka(24)); Spacer(); Button("Fertig") { dismiss() } }
+            HStack { Text("Mac koppeln").font(.heading(24)); Spacer(); Button("Fertig") { dismiss() } }
             Text("Öffne auf dem Mac das Keramik-Menü und wähle „iPhone koppeln (QR)“. Scanne dann den Code. Beide Geräte müssen im selben Netzwerk sein.")
                 .font(.plexSans(14))
             QRScanner { text in

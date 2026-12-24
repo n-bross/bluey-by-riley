@@ -8,7 +8,10 @@ import GooglyShared
 struct PomodoroTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
-    var info: HeaderInfo
+    /// Mac: opens Settings ▸ Fokus, the one home of the rhythm. Without it a sheet opens here.
+    var openSettings: (() -> Void)?
+    /// iPhone: your focus sessions with Keramik's looks at the screen.
+    var openSessions: (() -> Void)?
     @State private var newTodo = ""
     @State private var todoID: UUID?
     @State private var showAllTodos = false
@@ -19,13 +22,17 @@ struct PomodoroTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TabHeader(ui: ui, model: model, tab: .pomodoro, connectionName: info.connectionName, onSettings: info.onSettings) { EmptyView() }
+            TabHeader(ui: ui, tab: .pomodoro) { EmptyView() }
             ScrollView {
                 VStack(spacing: 22) {
                     ring
                     controls
                     if state.phase == .idle { setup }
                     todayLog
+                    if let openSessions {
+                        Button("Fokus-Sessions ansehen", systemImage: "scope", action: openSessions)
+                            .font(.ui(14)).foregroundStyle(Theme.accentLight).buttonStyle(.plain).frame(minHeight: 44)
+                    }
                 }
                 .padding(20)
                 .frame(maxWidth: 560)
@@ -206,7 +213,7 @@ struct PomodoroTab: View {
                     Label("Keramik schaut mit", systemImage: "eye").font(.ui(12)).foregroundStyle(Theme.accentLight)
                 }
                 Spacer()
-                Button("Einstellungen") { if let open = info.onPomodoroSettings { open() } else { showSettings = true } }.font(.ui(12).weight(.semibold)).buttonStyle(.plain).foregroundStyle(Theme.accentLight)
+                Button("Einstellungen") { if let openSettings { openSettings() } else { showSettings = true } }.font(.ui(12).weight(.semibold)).buttonStyle(.plain).foregroundStyle(Theme.accentLight)
             }
         }
         .card()

@@ -74,13 +74,22 @@ Every shortcut can be changed or turned off in *Settings ▸ Shortcuts*: click i
 
 **Look:** Keramik is also the robot: he is on the phone, in the menu bar, and with his whole body on your desktop (*Settings ▸ Notch & Roboter ▸ Keramik auf dem Schreibtisch zeigen*; see `docs/robot.md`), his small face sits in the notch, and the **Keramik drone** pointer: when he points, the drone hovers above the target, lights it with a cone and frames it in cyan, with his bubble above the drone.
 
-## Without the laptop: chats, todos and notes on the phone
+## The iPhone app
 
-The phone app has a second side in T3 Code's mobile design (dark/light palette, DM Sans and layout ported from `pingdotgg/t3code` `apps/mobile`, MIT): **Threads** (all your Hermes conversations, new chats with live streaming, tool steps and approval cards), **Todos** (overdue / today / upcoming / no date, quick add, swipe for today/tomorrow/delete), **Notes** (Raycast-style: first line is the title, pinned first, saves as you type) and a **Browser** (browse yourself, or ask Hermes about the page / give it a browsing job). Open it from the pairing screen (*Use without Mac*), Keramik's app screen, or the drawer; it runs in portrait, Keramik's face stays landscape.
+One app in T3 Code's mobile design (palette and layout ported from `pingdotgg/t3code` `apps/mobile`, MIT), with a menu on the left:
+
+- **Chats**: everything with Hermes and its bots, with live answers, tool steps and approval cards. Chats that only the Mac has (other models, files, its apps) are in the same list and need the paired Mac to go on.
+- **Aufgaben** and **Notizen**: the same ones as on the Mac. The folder **Meetings** in the notes holds what your meetings left behind: your own notes and the tasks. The transcript stays on the Mac and is loaded from there when it's connected. Recordings Keramik made on the iPhone are in the folder, too.
+- **Pomodoro**, **Statistik** and **Bots**, as on the Mac.
+- **Gesicht**: Keramik's face, sideways, for the place under your monitor. Turning the phone opens it, too.
+- **Einstellungen**: hub, paired Mac and the face.
+
+Everything except his face, calls and the Mac's own chats works without the Mac.
 
 It talks to **Keramik Hub** (`hub/bluey_hub.py`), a small service next to Hermes on an always-on machine:
 
-- stores notes (`~/bluey-hub/notes/*.md`) and todos (`todos.json`), and passes chats through to Hermes' API server (Hermes' key never leaves that machine);
+- is where tasks, notes, the pomodoro and meeting notes of the Mac and the iPhone meet (`hub/bluey_workspace.py`, `~/bluey-hub/workspace.json`): both send what changed to `POST /workspace` and get what's newer, and the newest version of each item wins. Meeting transcripts and audio never go there. Notes and todos of an older hub (`notes/*.md`, `todos.json`) are taken over at the first start and kept in `before-workspace/`;
+- passes chats through to Hermes' API server (Hermes' key never leaves that machine);
 - lists Hermes' bots (`GET /bots`: name, picture and description from `~/.hermes/profiles/<bot>/`) and passes chats on to them at `/hermes/p/<bot>/…`. A bot only answers to its own API key, so the hub adds a random `API_SERVER_KEY` to the bot's `.env` the first time it is needed. The names come from `profile.yaml`, which needs PyYAML in the hub's Python environment;
 - makes, changes and deletes bots (`hub/bluey_bots.py`; the routes are listed at the top of `bluey_hub.py`). For that it uses the Hermes dashboard on the same machine, set up as for the live screen below (`hermes_screen` in `config.json`), and the `hermes` command (`hermes_command` in `config.json` if it isn't in the service's `PATH`). Without them, bots can only be read and chatted with. A deleted bot is kept as `~/bluey-hub/deleted-bots/<bot>-<time>.tar.gz`, without its keys;
 - runs on `127.0.0.1` behind `tailscale serve`, so it's reachable only in your tailnet, and your Tailscale login is the authentication (`tailnet_logins` in `~/bluey-hub/config.json`; a bearer key works too);
@@ -98,7 +107,7 @@ When Hermes makes an audio file on its server (an ElevenLabs voice sample, `text
 
 In Keramik's chat composer, select **Hermes** to choose a model from the gateway's configured providers and set its thinking level where supported. The default option uses the gateway's settings. Each Mac workspace chat has its own Hermes conversation.
 
-Open **Live-Bildschirm** in a chat header or from an active Browser Use or Computer Use row. On Mac, the live screen opens in a resizable pane to the right of the conversation. Use **Abdocken** to move it to a native window. **Fenster anordnen** places it on either half of the current display or centers it. The floating window follows the active workspace chat and can be docked again with **Andocken**. On iPhone the viewer opens from the display icon beside the call controls or in a Hub thread.
+Open **Live-Bildschirm** in a chat header or from an active Browser Use or Computer Use row. On Mac, the live screen opens in a resizable pane to the right of the conversation. Use **Abdocken** to move it to a native window. **Fenster anordnen** places it on either half of the current display or centers it. The floating window follows the active workspace chat and can be docked again with **Andocken**. On iPhone the viewer opens from the display icon in a chat with Hermes.
 
 **Übernehmen** enables pointer and keyboard input. **Zurückgeben** returns control to Hermes. Closing the viewer releases its control lease. The live view shows activity, a stop action while a run is active, and pending decisions for the open chat. Computer Use and headed Chromium share the configured Hermes Bot Desktop.
 

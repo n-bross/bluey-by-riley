@@ -11,7 +11,7 @@ struct FocusFaceHUD: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(focus.rest != nil ? "Pause ☕︎" : (focus.current.flatMap { $0.status == .ended ? nil : $0.task } ?? "Woran arbeiten wir?"))
-                        .font(.fredoka(22)).lineLimit(2)
+                        .font(.heading(22)).lineLimit(2)
                     Text(status).font(.plexMono(10)).foregroundStyle(.white.opacity(0.65))
                     if focus.developerMode {
                         Text("Entwicklermodus · Uhr 4× · Prüfung alle 10 s")
@@ -141,7 +141,7 @@ struct FocusDashboard: View {
                         }
                     }
                     if let finished = focus.current, finished.status == .ended {
-                        Text("Schön fokussiert.").font(.fredoka(26))
+                        Text("Schön fokussiert.").font(.heading(26))
                         FocusSummary(session: finished)
                             .padding(16).background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
                     }
@@ -156,7 +156,7 @@ struct FocusDashboard: View {
                             Button("Fokus beenden") { focus.command("focusEnd") }
                         }.buttonStyle(.bordered).disabled(!link.connected || !focus.fresh)
                     } else {
-                        Text("Gemeinsam geht Fokus leichter.").font(.fredoka(26))
+                        Text("Gemeinsam geht Fokus leichter.").font(.heading(26))
                         Text("Halte Keramik und sag, woran du arbeitest, oder schreib es hier.").font(.plexSans(14))
                         TextField("Woran arbeiten wir?", text: $task).textFieldStyle(.roundedBorder)
                             .accessibilityIdentifier("focusTask")
@@ -169,7 +169,7 @@ struct FocusDashboard: View {
                     }
                     if let rest = focus.rest {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("\(rest.title) · \(FocusSession.clock(rest.remaining))").font(.fredoka(24)).foregroundStyle(Color(hex: 0x5BE49B))
+                            Text("\(rest.title) · \(FocusSession.clock(rest.remaining))").font(.heading(24)).foregroundStyle(Color(hex: 0x5BE49B))
                             Text("Steh auf, beweg dich, trink was, schau in die Ferne. Keramik ruft dich zu Runde \(focus.completedRounds + 1) zurück.")
                                 .font(.plexSans(13)).foregroundStyle(.secondary)
                             Button("Pause überspringen") { focus.command("focusSkipBreak") }.buttonStyle(.bordered)
@@ -183,7 +183,7 @@ struct FocusDashboard: View {
                     Text("Auf dem Mac braucht das die Bildschirmaufnahme, für Sprache das Mikrofon. Keramik speichert keine Screenshots. Pause, Ende, Sperren, Ruhezustand oder Trennen stoppen die Aufnahme, weiter geht es nur von Hand. Bei OpenAI gelten die Datenschutzeinstellungen deines API-Kontos.")
                         .font(.plexSans(13)).foregroundStyle(.secondary)
                     Divider()
-                    Text("Deine Fokus-Sessions").font(.fredoka(23))
+                    Text("Deine Fokus-Sessions").font(.heading(23))
                     if focus.history.isEmpty { Text("Hier erscheint dein erster Zeitverlauf, sobald du fertig bist.").foregroundStyle(.secondary) }
                     ForEach(focus.history) { session in
                         FocusSummary(session: session)
@@ -202,7 +202,7 @@ private struct FocusSummary: View {
     @State private var inspection: Inspection?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(session.task).font(.fredoka(22))
+            Text(session.task).font(.heading(22))
             if session.usedDeveloperMode == true {
                 Text("Entwicklertest · \(FocusSession.clock(session.realActiveElapsed)) echte aktive Zeit · der Verlauf nutzt die Fokus-Uhr")
                     .font(.plexMono(11)).foregroundStyle(.secondary)
@@ -287,7 +287,7 @@ private struct FocusCheckList: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack {
-                                    Text(check.activity.focusName).font(.fredoka(20))
+                                    Text(check.activity.focusName).font(.heading(20))
                                     Spacer()
                                     Text(FocusSession.clock(check.elapsed)).font(.plexMono(12))
                                 }
@@ -390,7 +390,7 @@ private struct PomodoroSettingsView: View {
         let p = focus.pomodoro
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Pomodoro").font(.fredoka(22))
+                Text("Pomodoro").font(.heading(22))
                 Spacer()
                 Toggle("Pomodoro", isOn: binding(\.enabled)).labelsHidden()
             }

@@ -1,6 +1,8 @@
 name: GooglyEyes
 options:
   bundleIdPrefix: co.visionairy.googly
+  # The app speaks German; with this the system's own buttons and dates do, too.
+  developmentLanguage: de
   deploymentTarget:
     iOS: "17.0"
 settings:

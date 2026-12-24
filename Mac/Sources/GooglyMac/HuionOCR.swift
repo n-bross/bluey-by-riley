@@ -278,37 +278,4 @@ enum HuionOCR {
         }
         return nil
     }
-
-    /// Pushes or updates a Keramik Workspace note in Keramik Hub (`~/bluey-hub/notes/*.md`) so iPhone & Hermes see it.
-    static func syncToHub(note: NoteItem) async throws -> String {
-        guard HubSettings.configured else {
-            throw HubNotesAPI.Failure.notSetUp
-        }
-        let header = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let body = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        let markdown: String
-        if header.isEmpty {
-            markdown = body.isEmpty ? "# \(note.displayTitle)" : body
-        } else if body.isEmpty {
-            markdown = "# \(header)"
-        } else if body.hasPrefix("# \(header)") || body.hasPrefix(header + "\n") {
-            markdown = body
-        } else {
-            markdown = "# \(header)\n\n\(body)"
-        }
-
-        if let existingID = note.hubNoteID, !existingID.isEmpty {
-            do {
-                try await HubNotesAPI.save(existingID, body: markdown, pinned: note.pinned)
-                return existingID
-            } catch {
-                // If deleted remotely on the hub, recreate cleanly.
-            }
-        }
-        let created = try await HubNotesAPI.create(markdown)
-        if note.pinned {
-            try? await HubNotesAPI.save(created.id, pinned: true)
-        }
-        return created.id
-    }
 }

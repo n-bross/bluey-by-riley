@@ -30,7 +30,7 @@ extension Font {
     }
 }
 
-/// The workspace's fonts: the system font on the Mac, like T3 Code. The iPhone keeps Plex and Fredoka.
+/// The workspace's fonts: the system font on the Mac, like T3 Code, and Plex on the iPhone.
 extension Font {
     static func ui(_ size: CGFloat) -> Font {
         #if os(macOS)
@@ -53,7 +53,7 @@ extension Font {
         #if os(macOS)
         .system(size: size * 0.86, weight: .semibold)
         #else
-        .fredoka(size)
+        .plexSans(size * 0.9).weight(.semibold)
         #endif
     }
 }

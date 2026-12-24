@@ -8,12 +8,11 @@ import GooglyShared
 struct StatsTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
-    var info: HeaderInfo
 
     var body: some View {
         let stats = model.stats
         VStack(spacing: 0) {
-            TabHeader(ui: ui, model: model, tab: .stats, connectionName: info.connectionName, onSettings: info.onSettings) { EmptyView() }
+            TabHeader(ui: ui, tab: .stats) { EmptyView() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     cheer(stats)

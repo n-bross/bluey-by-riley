@@ -7,6 +7,8 @@ import GooglyShared
 final class MeetingTaskSearchTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
+    override func setUp() async throws { useOwnNotesFolder() }
+
     private func meeting() -> MeetingSession {
         var meeting = MeetingSession(title: "Wochenplanung", started: start)
         func clip(_ source: MeetingAudio.Source, _ offset: Double, _ text: String?) -> MeetingAudio.Clip {
@@ -99,15 +101,7 @@ final class MeetingTaskSearchTests: XCTestCase {
         XCTAssertEqual(parts[1], "[00:30] Du: die Texte fertig und schicke sie dir.")
     }
 
-    /// Meetings in a folder of their own instead of the real archive.
-    private func useOwnFolder(with meetings: MeetingSession...) throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bluey-search-\(UUID().uuidString)")
-        let before = ProcessInfo.processInfo.environment["BLUEY_NOTES_DIR"]
-        setenv("BLUEY_NOTES_DIR", folder.path, 1)
-        addTeardownBlock {
-            if let before { setenv("BLUEY_NOTES_DIR", before, 1) } else { unsetenv("BLUEY_NOTES_DIR") }
-            try? FileManager.default.removeItem(at: folder)
-        }
+    private func store(_ meetings: MeetingSession...) throws {
         for item in meetings {
             try FileManager.default.createDirectory(at: item.folder, withIntermediateDirectories: true)
             try JSONEncoder().encode(item).write(to: item.folder.appendingPathComponent("mac-call.json"))
@@ -125,7 +119,7 @@ final class MeetingTaskSearchTests: XCTestCase {
         var item = meeting()
         for index in item.clips.indices { item.clips[index].transcript = nil }
         let off = MeetingSession(title: "Ohne Vorschläge", started: start.addingTimeInterval(-90_000), clips: [item.clips[0]])
-        try useOwnFolder(with: item, off)
+        try store(item, off)
 
         let model = MeetingWindow()
         var searched: [String] = []
@@ -155,7 +149,7 @@ final class MeetingTaskSearchTests: XCTestCase {
     func testSearchKeepsItsResultWithItsMeeting() async throws {
         let first = meeting()
         let second = MeetingSession(title: "Anderes", started: start.addingTimeInterval(-90_000))
-        try useOwnFolder(with: first, second)
+        try store(first, second)
 
         let model = MeetingWindow()
         var asked = 0

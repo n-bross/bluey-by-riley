@@ -22,8 +22,8 @@ enum T3 {
     static let border = dynamic(0xE4E4E7, Palette.workspaceEdge)
     static let separator = dynamic(0xE4E4E7, Palette.workspaceEdge, lightAlpha: 0.55, darkAlpha: 0.55)
     static let subtle = dynamic(0xFAFAFA, Palette.workspaceSidebar)
-    static let primary = dynamic(0x1B4ED8, Palette.blue3)
-    static let primaryText = dynamic(0x1B4ED8, Palette.blue1)
+    static let primary = Theme.accent
+    static let primaryText = Theme.accentLight
     static let primaryForeground = Color.white
     static let input = dynamic(0xFFFFFF, Palette.workspaceSidebar)
     static let inputBorder = dynamic(0xD4D4D8, Palette.workspaceEdge)
@@ -77,13 +77,5 @@ extension View {
         font(T3.font(size, weight))
             .lineSpacing(max(0, size.lineHeight - size.rawValue * 1.2))
             .foregroundStyle(color)
-    }
-}
-
-/// Hub screens run in portrait; the app-wide orientation lock is main's `OrientationDelegate`.
-enum OrientationLock {
-    static func set(_ mask: UIInterfaceOrientationMask) {
-        if mask == .landscape { OrientationDelegate.lock(.landscape, prefer: .landscapeRight) }
-        else { OrientationDelegate.lock(.allButUpsideDown, prefer: .portrait) }
     }
 }

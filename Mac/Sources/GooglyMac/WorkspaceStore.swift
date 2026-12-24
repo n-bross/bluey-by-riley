@@ -135,6 +135,7 @@ final class WorkspaceStore {
         incoming.defaultModel = nil
         incoming.sorting = nil
         incoming.bots = nil
+        incoming.meetings = nil
         let before = snapshot.pomodoro
         // Streaming answers belong to the Mac; a client's stale copy must not overwrite them.
         incoming.threads.removeAll { chats[$0.id] != nil && !$0.deleted }
@@ -182,6 +183,12 @@ final class WorkspaceStore {
         }
         guard snapshot.bots != bots else { return }
         snapshot.bots = bots
+        saveSoon(); publishSoon()
+    }
+
+    func setMeetings(_ meetings: [MeetingNote]) {
+        guard snapshot.meetings != meetings else { return }
+        snapshot.meetings = meetings
         saveSoon(); publishSoon()
     }
 

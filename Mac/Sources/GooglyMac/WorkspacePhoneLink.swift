@@ -2,7 +2,7 @@ import Foundation
 import GooglyShared
 
 /// Phone requests for the workspace, over the paired, encrypted link:
-/// wsSync / wsPut (snapshots), chatSend / chatStop, attachmentPut / attachmentGet.
+/// wsSync / wsPut (snapshots), wsMeeting (a transcript), chatSend / chatStop, attachmentPut / attachmentGet.
 @MainActor
 enum WorkspacePhoneLink {
     static func handles(_ command: String?) -> Bool {
@@ -10,7 +10,7 @@ enum WorkspacePhoneLink {
         return command.hasPrefix("ws") || command.hasPrefix("chat") || command.hasPrefix("attachment")
     }
 
-    static func handle(_ packet: Packet, store: WorkspaceStore, reply: @escaping (Packet) -> Void) {
+    static func handle(_ packet: Packet, store: WorkspaceStore, transcript: (UUID) -> String?, reply: @escaping (Packet) -> Void) {
         let command = packet.command ?? ""
         func answer(_ text: String?, image: String? = nil) {
             reply(Packet(command: command + "Reply", callID: packet.callID, text: text, image: image))
@@ -21,6 +21,8 @@ enum WorkspacePhoneLink {
         case "wsSync", "wsPut":
             if let partial = WorkspaceCoding.decode(WorkspaceSnapshot.self, packet.text) { store.apply(partial) }
             answer(WorkspaceCoding.string(store.snapshot))
+        case "wsMeeting":
+            answer(packet.text.flatMap(UUID.init(uuidString:)).flatMap(transcript) ?? "")
         case "chatSend":
             guard let request = WorkspaceCoding.decode(ChatRequest.self, packet.text) else { failure("Ungültige Anfrage."); return }
             do { answer(WorkspaceCoding.string(["threadID": try store.send(request).uuidString])) }

@@ -24,6 +24,8 @@ Jeder Einstieg öffnet dieses Fenster, auf Wunsch direkt im passenden Bereich
 | Einstellungsfenster mit 6 Tabs (Allgemein, Kurzbefehle, Fokus, Journal, Hermes, Services) | neu sortiert in die Bereiche oben |
 | „Services“-Tab mischte Sprache, Transkription, KI und Schlüssel | Transkription → Meetings & Transkription, Rest → Hermes, KI & MCP |
 | Keramik Hub im Hermes-Tab | Notizen & Sync |
+| „An Hub“ an jeder Notiz, „In Keramik-Notizen“ am Meeting | entfallen: Aufgaben, Notizen und Meeting-Notizen gleichen sich von selbst über den Hub ab |
+| iPhone: Keramik-Bildschirm und Hub-Einstellungen | eine Seite „Einstellungen“ im Menü (Hub, Mac, Gesicht) |
 | Avatar-Auswahl nur im Kontrollfenster | entfallen am Mac: dort gibt es nur den 3D-Roboter, 2D/3D wählt man auf dem iPhone |
 | Meeting-Aufnahmeoptionen nur im Popover des Meeting-Fensters | Standardwerte in Meetings & Transkription; das Popover bleibt für die Bildquelle und verlinkt in die Einstellungen |
 | TypeWhisper-Status nirgends sichtbar | Meetings & Transkription ▸ TypeWhisper ▸ Prüfen |

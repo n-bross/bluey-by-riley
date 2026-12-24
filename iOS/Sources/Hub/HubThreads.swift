@@ -1,14 +1,19 @@
 import SwiftUI
 import WebKit
 
-/// T3's home: the thread list. Here the threads are Hermes conversations.
+/// Every chat: with Hermes and its bots through the hub, and the ones only the Mac has.
 struct ThreadsHomeView: View {
     @ObservedObject var hub: HubClient
-    var openDrawer: () -> Void
-    var openBrowser: (URL) -> Void
-    @Binding var open: ChatTarget?
-    @State private var search = ""
+    @ObservedObject var model: WorkspaceModel
+    @ObservedObject var ui: WorkspaceUI
+    @Binding var open: Place?
     @State private var showJournals = false
+
+    enum Place: Hashable {
+        case hub(ChatTarget)
+        /// A chat on the Mac with one of its models. Without an id a new one.
+        case mac(UUID?)
+    }
 
     struct ChatTarget: Identifiable, Hashable {
         let id: String
@@ -16,101 +21,155 @@ struct ThreadsHomeView: View {
         let writable: Bool
         let fresh: Bool
         var bot: String?
+
+        init(id: String, title: String, writable: Bool, fresh: Bool, bot: String? = nil) {
+            self.id = id; self.title = title; self.writable = writable; self.fresh = fresh; self.bot = bot
+        }
+
+        init(_ session: HermesSession, fresh: Bool) {
+            self.init(id: session.id, title: session.title, writable: session.writable, fresh: fresh, bot: session.bot)
+        }
     }
 
-    private var shown: [HermesSession] {
+    private enum Entry: Identifiable {
+        case hub(HermesSession), mac(ChatThread)
+        var id: String { switch self { case .hub(let s): s.id; case .mac(let t): t.id.uuidString } }
+        var date: Date { switch self { case .hub(let s): s.lastActive; case .mac(let t): t.updatedAt } }
+    }
+
+    private var shown: [Entry] {
         let remoteIDs = Set(hub.sessions.map(\.id))
         let pending = hub.pendingSessions.values.filter { !remoteIDs.contains($0.id) }
         let drafts = hub.draftSessions.values.filter { !remoteIDs.contains($0.id) && hub.pendingSessions[$0.id] == nil }
-        return (drafts + pending + hub.sessions).filter { session in
-            (showJournals || !session.isJournal)
-                && (search.isEmpty || session.title.localizedCaseInsensitiveContains(search)
-                    || session.preview.localizedCaseInsensitiveContains(search))
+        let sessions = (drafts + pending + hub.sessions).filter { session in
+            (showJournals || !session.isJournal) && ui.matches(session.title, session.preview)
         }
-        .sorted { $0.lastActive > $1.lastActive }
+        // The Mac's chats with Hermes are among them already.
+        let threads = model.snapshot.visibleThreads.filter { thread in
+            !remoteIDs.contains(ChatThread.hermesSession(thread.id)) && ui.matches(thread.title, thread.messages.map(\.text).joined(separator: " "))
+        }
+        return (sessions.map(Entry.hub) + threads.map(Entry.mac)).sorted { $0.date > $1.date }
     }
+
+    /// Models the hub doesn't have: they need the Mac.
+    private var macModel: String? { model.connected ? model.models.first { $0.id != "hermes" }?.id : nil }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                T3Header(title: "Chats", subtitle: hub.online ? nil : (hub.problem ?? "Verbindung zum Hub wird aufgebaut …"), openDrawer: openDrawer) {
+                T3Header(title: "Chats", subtitle: hub.online ? nil : (hub.problem ?? "Verbindung zum Hub wird aufgebaut …"), openDrawer: { ui.menu = true }) {
+                    if model.connected, let call = model.startCall { T3IconButton(symbol: "phone", label: "Keramik anrufen") { call(nil) } }
                     Menu {
                         Toggle("Tagesjournale anzeigen", isOn: $showJournals)
-                        Button("Aktualisieren") { Task { await hub.refreshSessions() } }
                     } label: {
                         Image(systemName: "line.3.horizontal.decrease")
                             .font(.system(size: 16, weight: .semibold)).foregroundStyle(T3.icon)
-                            .frame(width: 38, height: 38).background(Circle().fill(T3.subtle))
+                            .frame(width: 44, height: 44).background(Circle().fill(T3.subtle))
                             .overlay(Circle().stroke(T3.border, lineWidth: 1))
                     }
+                    .accessibilityLabel("Filter")
+                    T3IconButton(symbol: "square.and.pencil", label: "Neuer Chat", prominent: true) {
+                        ui.endSearch()
+                        open = .hub(ChatTarget(id: hub.newSessionID(), title: "Neuer Chat", writable: true, fresh: true))
+                    }
                 }
-                T3SearchField(text: $search, placeholder: "Chats suchen").padding(.bottom, 8)
+                T3SearchField(text: $ui.search, placeholder: WorkspaceTab.chat.searchPrompt).padding(.bottom, 8)
+                let shown = shown
                 if shown.isEmpty {
                     emptyState
                 } else {
-                    List {
-                        ForEach(shown) { s in
-                            let draft = hub.draftSessions[s.id] != nil && hub.pendingSessions[s.id] == nil
-                            Button { open = ChatTarget(id: s.id, title: s.title, writable: s.writable, fresh: draft, bot: s.bot) } label: {
-                                ThreadRow(session: s, bot: s.bot.map { id in hub.bots.first { $0.id == id } ?? HermesBot(id: id, name: id) }, running: hub.pendingSessions[s.id] != nil, draft: draft)
-                            }
+                    List(shown) { entry in
+                        row(entry)
                             .buttonStyle(.plain)
-                            .contextMenu {
-                                if draft {
-                                    Button("Entwurf verwerfen", role: .destructive) { hub.discardDraft(s.id) }
-                                }
-                            }
                             .listRowBackground(T3.screen)
                             .listRowSeparatorTint(T3.separator)
                             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                        }
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .scrollDismissesKeyboard(.interactively)
                     .refreshable { await hub.refreshSessions() }
                 }
             }
             .background(T3.screen.ignoresSafeArea())
-            .overlay(alignment: .bottomTrailing) {
-                Button {
-                    open = ChatTarget(id: hub.newSessionID(), title: "Neuer Chat", writable: true, fresh: true)
-                } label: {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(T3.primaryForeground)
-                        .frame(width: 56, height: 56)
-                        .background(Circle().fill(T3.primary))
-                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+            .navigationDestination(item: $open) { place in
+                Group {
+                    switch place {
+                    case .hub(let target):
+                        ThreadDetailView(hub: hub, conversation: hub.conversation(for: target.id, bot: target.bot, fresh: target.fresh), title: target.title,
+                                         writable: target.writable, fresh: target.fresh, onMac: macModel.map { usual in { openOnMac(usual) } })
+                    case .mac(let id): MacChatView(model: model, thread: id)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Neuer Chat")
-                .padding(20)
-            }
-            .navigationDestination(item: $open) { target in
-                ThreadDetailView(hub: hub, conversation: hub.conversation(for: target.id, bot: target.bot, fresh: target.fresh), title: target.title, writable: target.writable,
-                                 fresh: target.fresh, openBrowser: openBrowser)
+                .id(place)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Theme.background, for: .navigationBar)
             }
             .toolbar(.hidden, for: .navigationBar)
         }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 30)).foregroundStyle(T3.iconMuted)
-            Text(hub.config == nil ? "Hub verbinden" : "Noch keine Chats").t3Text(.lg, .medium)
-            Text(hub.config == nil ? "Hinterlege Hub-Adresse und Schlüssel in den Einstellungen."
-                                   : "Starte einen Chat mit Hermes.")
-                .t3Text(.sm, color: T3.foregroundSecondary).multilineTextAlignment(.center)
+    /// A new chat on the Mac doesn't start with Hermes: that's what the hub is for.
+    private func openOnMac(_ usual: String) {
+        if HermesBot.isHermes(model.chatDrafts[nil]?.model ?? model.defaultModel) { model.chatDrafts[nil, default: .init()].model = usual }
+        open = .mac(nil)
+    }
+
+    @ViewBuilder private func row(_ entry: Entry) -> some View {
+        switch entry {
+        case .hub(let s):
+            let running = hub.pendingSessions[s.id] != nil
+            let draft = hub.draftSessions[s.id] != nil && !running
+            let bot = s.bot.map { id in hub.bots.first { $0.id == id } ?? HermesBot(id: id, name: id) }
+            Button { open = .hub(ChatTarget(s, fresh: draft)) } label: {
+                ThreadRow(title: s.title, detail: draft ? "Entwurf" : s.preview.isEmpty ? (s.writable ? bot?.name ?? "Hermes" : s.source.capitalized) : s.preview,
+                          date: s.lastActive, icon: s.icon, bot: bot, running: running)
+            }
+            .contextMenu { if draft { Button("Entwurf verwerfen", role: .destructive) { hub.discardDraft(s.id) } } }
+        case .mac(let t):
+            Button { open = .mac(t.id) } label: {
+                ThreadRow(title: t.title, detail: t.messages.last.map { model.text(of: $0).replacingOccurrences(of: "\n", with: " ") } ?? "Vom Mac",
+                          date: t.updatedAt, icon: "laptopcomputer", bot: nil, running: t.isStreaming)
+            }
+            .swipeActions { Button(role: .destructive) { model.delete(t) } label: { Label("Löschen", systemImage: "trash") } }
         }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var emptyState: some View {
+        let searching = !ui.search.isEmpty
+        return WorkspaceEmptyState(title: searching ? "Nichts gefunden" : hub.config == nil ? "Hub verbinden" : "Noch keine Chats",
+                                   subtitle: searching ? "Versuch ein anderes Wort."
+                                       : hub.config == nil ? "Trag die Adresse in den Einstellungen ein, oder koppel deinen Mac." : "Tippe oben auf den Stift.",
+                                   symbol: "text.bubble")
+    }
+}
+
+/// A chat that runs on the Mac: with files, web search or in the Mac's apps.
+private struct MacChatView: View {
+    @ObservedObject var model: WorkspaceModel
+    @State var thread: UUID?
+
+    var body: some View { ConversationView(model: model, threadID: $thread) }
+}
+
+private extension HermesSession {
+    var icon: String {
+        switch source {
+        case "discord": "number"
+        case "telegram": "paperplane"
+        case "cli", "tui": "terminal"
+        default: isJournal ? "book.closed" : "text.bubble"
+        }
     }
 }
 
 private struct ThreadRow: View {
-    let session: HermesSession
+    let title: String
+    let detail: String
+    let date: Date
+    let icon: String
     let bot: HermesBot?
     let running: Bool
-    let draft: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -125,32 +184,20 @@ private struct ThreadRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(session.title).t3Text(.base, .medium).lineLimit(1)
+                    Text(title).t3Text(.base, .medium).lineLimit(1)
                     Spacer(minLength: 8)
                     if running {
                         ProgressView().controlSize(.mini).accessibilityLabel("\(bot?.name ?? "Hermes") arbeitet")
                     } else {
-                        Text(T3Time.short(session.lastActive)).t3Text(.xs, color: T3.foregroundTertiary)
+                        Text(T3Time.short(date)).t3Text(.xs, color: T3.foregroundTertiary)
                     }
                 }
-                Text(draft ? "Entwurf" : (session.preview.isEmpty ? sourceLabel : session.preview))
-                    .t3Text(.sm, color: T3.foregroundSecondary).lineLimit(2)
+                Text(detail).t3Text(.sm, color: T3.foregroundSecondary).lineLimit(2)
             }
         }
         .padding(.vertical, 12)
         .contentShape(Rectangle())
     }
-
-    private var icon: String {
-        switch session.source {
-        case "discord": return "number"
-        case "telegram": return "paperplane"
-        case "cli", "tui": return "terminal"
-        default: return session.isJournal ? "book.closed" : "bubble.left"
-        }
-    }
-
-    private var sourceLabel: String { session.source == "api_server" ? bot?.name ?? "Hermes" : session.source.capitalized }
 }
 
 // MARK: - Thread
@@ -163,15 +210,14 @@ struct ThreadDetailView: View {
     let title: String
     let writable: Bool
     let fresh: Bool
-    var openBrowser: (URL) -> Void
-    @Environment(\.dismiss) private var dismiss
+    /// Starts the new chat on the Mac instead. Nil while it isn't connected.
+    var onMac: (() -> Void)?
 
     @State private var showHermesScreen = false
     @State private var showModels = false
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
@@ -186,14 +232,21 @@ struct ThreadDetailView: View {
                                     ChatPartnerPicker(partners: [("hermes", "Hermes")] + hub.bots.map { ($0.model, $0.name) }, bots: hub.bots,
                                                       selected: bot?.model ?? "hermes") { conversation.choose(bot: HermesBot.id(in: $0)) }
                                 }
+                                if let onMac {
+                                    Button(action: onMac) {
+                                        Label("Am Mac chatten, mit Dateien und deinen Apps", systemImage: "laptopcomputer")
+                                            .t3Text(.sm, .medium, color: T3.primaryText).frame(minHeight: 44)
+                                    }
+                                    .buttonStyle(.plain).padding(.top, 12)
+                                }
                             }
                             .frame(maxWidth: .infinity).padding(.top, 80)
                         }
-                        ForEach(conversation.messages) { m in MessageView(message: m, hub: hub, openBrowser: openBrowser) }
+                        ForEach(conversation.messages) { m in MessageView(message: m, hub: hub) }
                         if conversation.runID != nil {
                             if let liveTool = conversation.liveTool { HermesLiveToolRow(tool: liveTool) { showHermesScreen = true } }
                             else if let activity = conversation.activity { ToolActivityRow(text: activity, running: true) }
-                            if !conversation.streaming.isEmpty { MessageView(message: HermesMessage(id: "live", role: .assistant, text: conversation.streaming), openBrowser: openBrowser) }
+                            if !conversation.streaming.isEmpty { MessageView(message: HermesMessage(id: "live", role: .assistant, text: conversation.streaming)) }
                             ForEach(conversation.prompts) { p in approvalCard(p) }
                             if conversation.streaming.isEmpty && conversation.activity == nil { HubTypingDots() }
                         }
@@ -240,7 +293,12 @@ struct ThreadDetailView: View {
             }
         }
         .background(T3.screen.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle(fresh ? conversation.messages.first { $0.role == .user }.map { String($0.text.prefix(40)) } ?? title : title)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showHermesScreen = true } label: { Image(systemName: "display") }.accessibilityLabel("Hermes Live öffnen")
+            }
+        }
         .task { await conversation.load(fresh: fresh) }
         .sheet(isPresented: $showHermesScreen) {
             HermesScreenView(request: try? hub.screenRequest(), hasApprovals: !conversation.prompts.isEmpty, activity: {
@@ -255,20 +313,6 @@ struct ThreadDetailView: View {
                 ForEach(conversation.prompts) { approvalCard($0) }
             })
         }
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            T3IconButton(symbol: "chevron.left", label: "Zurück") { dismiss() }
-            Text(conversation.messages.first(where: { $0.role == .user }).map { String($0.text.prefix(40)) } ?? title)
-                .t3Text(.base, .medium).lineLimit(1)
-            Spacer()
-            T3IconButton(symbol: "display", label: "Hermes Live öffnen") {
-                showHermesScreen = true
-            }
-        }
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .overlay(alignment: .bottom) { Rectangle().fill(T3.separator).frame(height: 1) }
     }
 
     private var bot: HermesBot? { conversation.bot.map { id in hub.bots.first { $0.id == id } ?? HermesBot(id: id, name: id) } }
@@ -545,7 +589,6 @@ struct MessageView: View {
     let message: HermesMessage
     /// Set for finished messages: audio files Hermes names (`MEDIA:/path`) become players.
     var hub: HubClient? = nil
-    var openBrowser: (URL) -> Void
 
     var body: some View {
         switch message.role {
@@ -560,8 +603,7 @@ struct MessageView: View {
         case .assistant:
             let paths = hub == nil ? [] : HermesArtifacts.audioPaths(in: message.text)
             VStack(alignment: .leading, spacing: 8) {
-                HubMarkdownText(text: paths.isEmpty ? message.text : HermesArtifacts.removingMediaTags(from: message.text, paths: paths),
-                                openBrowser: openBrowser)
+                HubMarkdownText(text: paths.isEmpty ? message.text : HermesArtifacts.removingMediaTags(from: message.text, paths: paths))
                 if let hub { ForEach(paths, id: \.self) { HubAudioAttachment(hub: hub, path: $0) } }
             }
         case .tool:
@@ -652,7 +694,6 @@ struct HubTypingDots: View {
 /// Markdown like T3's feed: paragraphs with inline formatting and links, code blocks in cards.
 struct HubMarkdownText: View {
     let text: String
-    var openBrowser: (URL) -> Void
 
     private struct Block: Identifiable { let id: Int; let code: Bool; let text: String }
 
@@ -689,10 +730,6 @@ struct HubMarkdownText: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .environment(\.openURL, OpenURLAction { url in
-            openBrowser(url)
-            return .handled
-        })
     }
 
     private func attributed(_ text: String) -> AttributedString {

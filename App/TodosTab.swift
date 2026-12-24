@@ -8,7 +8,6 @@ import GooglyShared
 struct TodosTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
-    var info: HeaderInfo
     @State private var newTitle = ""
     @State private var filter: Filter = .all
     @State private var showDone = false
@@ -43,11 +42,11 @@ struct TodosTab: View {
         let open = openTodos(in: todos)
         let done = todos.filter(\.done)
         return VStack(spacing: 0) {
-            TabHeader(ui: ui, model: model, tab: .todos, connectionName: info.connectionName, onSettings: info.onSettings) {
+            TabHeader(ui: ui, tab: .todos) {
                 #if os(macOS)
                 HStack(spacing: 2) { filters }
                 #else
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { filters } }
+                HStack(spacing: 8) { filters }.padding(.horizontal, 16).padding(.bottom, 10)
                 #endif
             }
             addField
@@ -215,11 +214,11 @@ struct TodosTab: View {
                     .strikethrough(todo.done, color: Theme.soft)
                 if todo.due != nil || todo.estimateMinutes != nil { HStack(spacing: 10) {
                     if let due = todo.due {
-                        Label(Self.dueText(due), systemImage: "calendar")
+                        HStack(spacing: 4) { Image(systemName: "calendar"); Text(Self.dueText(due)) }
                             .foregroundStyle(!todo.done && Calendar.current.startOfDay(for: due) < Calendar.current.startOfDay(for: Date()) ? Theme.peach : Theme.soft)
                     }
                     if let minutes = todo.estimateMinutes {
-                        Label("\(minutes) min · ×3 ≈ \(minutes * 3) min", systemImage: "clock")
+                        HStack(spacing: 4) { Image(systemName: "clock"); Text("\(minutes) min · ×3 ≈ \(minutes * 3) min") }
                     }
                     if !todo.notes.isEmpty { Image(systemName: "text.alignleft") }
                 }

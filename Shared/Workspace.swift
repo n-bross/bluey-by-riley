@@ -54,7 +54,7 @@ public struct NoteItem: Codable, Identifiable, Equatable, Sendable {
     public var deleted: Bool
     /// Optional vector handwriting / sketch attached directly to this note (Apple Notes style).
     public var drawing: InkDrawing?
-    /// Linked note ID in Keramik Hub (`~/bluey-hub/notes/<id>.md`), when synced.
+    /// The copy that used to be pushed to Keramik Hub by hand. The hub drops it once the note itself arrives.
     public var hubNoteID: String?
     /// Origin tag such as "huion-live", "huion-offline", or "screen-annotation".
     public var source: String?
@@ -92,6 +92,28 @@ public struct NoteItem: Codable, Identifiable, Equatable, Sendable {
         let first = body.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
         if !first.isEmpty { return String(first.prefix(80)) }
         return hasDrawing ? "Handschrift-Notiz" : "Neue Notiz"
+    }
+}
+
+/// What a meeting left behind, for the folder "Meetings" in the notes. The recording and its transcript stay on the Mac.
+public struct MeetingNote: Codable, Identifiable, Equatable, Sendable {
+    public struct Task: Codable, Equatable, Sendable {
+        public var title: String
+        public var done: Bool
+        public init(title: String, done: Bool) { self.title = title; self.done = done }
+    }
+    public var id: UUID
+    public var title: String
+    public var started: Date
+    public var minutes: Int
+    public var notes: String
+    public var tasks: [Task]
+    /// How many pieces of transcript the Mac has.
+    public var transcribed: Int
+
+    public init(id: UUID, title: String, started: Date, minutes: Int, notes: String, tasks: [Task], transcribed: Int) {
+        self.id = id; self.title = title; self.started = started; self.minutes = minutes
+        self.notes = notes; self.tasks = tasks; self.transcribed = transcribed
     }
 }
 
@@ -191,6 +213,9 @@ public struct ChatThread: Codable, Identifiable, Equatable, Sendable {
     public var isStreaming: Bool { messages.last?.status == .streaming }
 
     /// A short title from the first thing the user asked.
+    /// What this chat is called in Hermes, when it is with Hermes or a bot.
+    public static func hermesSession(_ id: UUID) -> String { "bluey-mac-" + id.uuidString.lowercased() }
+
     public static func title(from text: String) -> String {
         let line = text.split(whereSeparator: \.isNewline).first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
         guard !line.isEmpty else { return "Neuer Chat" }
@@ -384,8 +409,10 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
     public var defaultModel: String?
     /// Where tasks can go. Only the Mac fills this in.
     public var sorting: TaskSorting?
-    /// Hermes' bots you can talk to and give tasks. Only the Mac fills this in.
+    /// Hermes' bots you can talk to and give tasks.
     public var bots: [HermesBot]?
+    /// Newest first. Only the Mac fills this in.
+    public var meetings: [MeetingNote]?
 
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -399,6 +426,7 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
         defaultModel = try c.decodeIfPresent(String.self, forKey: .defaultModel)
         sorting = try? c.decodeIfPresent(TaskSorting.self, forKey: .sorting)
         bots = try? c.decodeIfPresent([HermesBot].self, forKey: .bots)
+        meetings = try? c.decodeIfPresent([MeetingNote].self, forKey: .meetings)
     }
 
     public var isEmpty: Bool { todos.isEmpty && notes.isEmpty && threads.isEmpty && pomodoro == nil && pomodoroLog.isEmpty }
@@ -418,6 +446,7 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
         if let model = other.defaultModel { defaultModel = model }
         if let theirs = other.sorting { sorting = theirs }
         if let theirs = other.bots { bots = theirs }
+        if let theirs = other.meetings { meetings = theirs }
         return self != before
     }
 

@@ -62,7 +62,7 @@ struct HermesView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Schließen")
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Hermes").font(.fredoka(26)).foregroundStyle(.white)
+                        Text("Hermes").font(.heading(26)).foregroundStyle(.white)
                         HStack(spacing: 6) {
                             Circle().fill(statusColor).frame(width: 7, height: 7)
                             Text(statusText)
@@ -130,7 +130,7 @@ struct HermesView: View {
                         if (hermes.state?.runs ?? []).isEmpty {
                             VStack(spacing: 10) {
                                 Image(systemName: "sparkles").font(.system(size: 30)).foregroundStyle(Theme.accentLight)
-                                Text("Noch keine Aufträge").font(.fredoka(18)).foregroundStyle(.white)
+                                Text("Noch keine Aufträge").font(.heading(18)).foregroundStyle(.white)
                                 Text("Frag Hermes zum Beispiel nach deinen heutigen Terminen.")
                                     .font(.plexSans(13)).foregroundStyle(Theme.soft)
                                     .multilineTextAlignment(.center)
@@ -259,11 +259,11 @@ struct ActivityCard: View {
             if let today = state?.today {
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(ActivitySummary.duration(today.activeSeconds)).font(.fredoka(30)).foregroundStyle(.white)
+                        Text(ActivitySummary.duration(today.activeSeconds)).font(.heading(30)).foregroundStyle(.white)
                         Text("Aktiv").font(.plexSans(11)).foregroundStyle(Theme.soft)
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(ActivitySummary.duration(today.afkSeconds)).font(.fredoka(20)).foregroundStyle(.white.opacity(0.7))
+                        Text(ActivitySummary.duration(today.afkSeconds)).font(.heading(20)).foregroundStyle(.white.opacity(0.7))
                         Text("Abwesend").font(.plexSans(11)).foregroundStyle(Theme.soft)
                     }
                 }

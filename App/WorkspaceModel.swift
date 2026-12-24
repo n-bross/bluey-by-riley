@@ -81,7 +81,6 @@ final class HuionIntegration: ObservableObject {
     var setOrientation: ((HuionProtocol.Orientation) -> Void)?
     var setDeleteAfterSync: ((Bool) -> Void)?
     var transcribeDrawing: ((InkDrawing) async throws -> (title: String, markdown: String, todos: [String]))?
-    var syncNoteToHub: ((NoteItem) async throws -> String)?
     var exportDrawing: ((InkDrawing, String) -> URL?)?
 }
 
@@ -112,6 +111,10 @@ final class WorkspaceModel: ObservableObject {
     var onPhaseFinished: ((PomodoroState.Phase) -> Void)?
     /// Starts/pauses/ends a Keramik focus session (screen checks on the Mac). Returns a message.
     var focusCommand: ((String, String, Double) async -> String)?
+    #if os(iOS)
+    /// What was said in a meeting; only the Mac has it.
+    var meetingTranscript: ((UUID) async -> String?)?
+    #endif
     /// Starts a voice call with Keramik for a chat (iPhone only). Nil where calls aren't available.
     var startCall: ((UUID?) -> Void)?
     #if os(macOS)
@@ -218,15 +221,19 @@ final class WorkspaceModel: ObservableObject {
     func addTodo(_ title: String, notes: String = "", important: Bool = false, due: Date? = nil) -> UUID? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
-        let todo = TodoItem(title: title, notes: notes, important: important, due: due)
+        let todo = TodoItem(title: title, notes: notes, important: important, due: due.map(Self.noon))
         var partial = WorkspaceSnapshot()
         partial.todos = [todo]
         commit(partial)
         return todo.id
     }
 
+    /// A due date is a day, not a moment: noon is on the same day in every time zone nearby.
+    private static func noon(_ day: Date) -> Date { Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day }
+
     func update(_ todo: TodoItem) {
         var todo = todo
+        todo.due = todo.due.map(Self.noon)
         todo.updatedAt = Date()
         var partial = WorkspaceSnapshot()
         partial.todos = [todo]

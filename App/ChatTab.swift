@@ -6,54 +6,15 @@ import UniformTypeIdentifiers
 import GooglyShared
 #endif
 
-/// Chat with Keramik, like T3 Code: threads, a composer with attachments, model picker and web search.
+#if os(macOS)
+/// The Mac's chats: the one picked in the sidebar, and Hermes' screen beside it.
 struct ChatTab: View {
     @ObservedObject var model: WorkspaceModel
     @ObservedObject var ui: WorkspaceUI
-    var info: HeaderInfo
-    #if os(macOS)
     @Binding var liveScreen: Bool
     @State private var width: CGFloat = 900
-    private var selected: UUID? {
-        get { model.selectedWorkspaceThread }
-        nonmutating set { model.selectedWorkspaceThread = newValue }
-    }
-    #else
-    @State private var selected: UUID?
-    #endif
-    #if os(iOS)
-    @State private var composingNew = false
-    @State private var modelFilter: String?
-
-    private func matchingThreads(in visibleThreads: [ChatThread]) -> [ChatThread] {
-        let searchActive = ui.search.contains { $0 != " " }
-        return visibleThreads.filter { thread in
-            guard modelFilter == nil || thread.model == modelFilter else { return false }
-            return !searchActive || ui.matches(thread.title, thread.messages.suffix(20).map(\.text).joined(separator: " "))
-        }
-    }
-    #endif
 
     var body: some View {
-        #if os(iOS)
-        NavigationStack {
-            VStack(spacing: 0) {
-                header
-                threadList
-            }
-            .background(Theme.background)
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: Binding(get: { selected != nil || composingNew },
-                                                        set: { if !$0 { selected = nil; composingNew = false } })) {
-                ConversationView(model: model, threadID: $selected, focusOnAppear: composingNew)
-                    .toolbarBackground(Theme.panel, for: .navigationBar)
-                    .onAppear { ui.inDetail = true }
-                    .onDisappear { ui.inDetail = false }
-            }
-        }
-        .onChange(of: ui.composeCount) { _, _ in newChat() }
-        .onChange(of: ui.requestedChat, initial: true) { _, chat in if let chat { selected = chat; ui.requestedChat = nil } }
-        #else
         HStack(spacing: 0) {
             ConversationView(model: model, threadID: $model.selectedWorkspaceThread, composeCount: ui.composeCount,
                              layoutControls: AnyView(liveScreenButton))
@@ -69,16 +30,19 @@ struct ChatTab: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: liveScreen) { _, open in if open, width < 700 { ui.sidebarVisible = false } }
         .onChange(of: ui.sidebarVisible) { _, open in if open, width < 957 { liveScreen = false } }
-        .onChange(of: ui.requestedChat, initial: true) { _, chat in if let chat { selected = chat; ui.requestedChat = nil } }
-        .onChange(of: ui.composeCount) { _, _ in newChat() }
-        #endif
+        .onChange(of: ui.requestedChat, initial: true) { _, chat in
+            if let chat { model.selectedWorkspaceThread = chat; ui.requestedChat = nil }
+        }
+        .onChange(of: ui.composeCount) { _, _ in
+            ui.endSearch()
+            model.selectedWorkspaceThread = nil
+        }
     }
 
-    #if os(macOS)
     private var liveScreenButton: some View {
         PaneIconButton(title: "Hermes-Bildschirm live", symbol: "display", selected: liveScreen || model.hermesScreenDetached) {
             if liveScreen { liveScreen = false }
-            else { model.openHermesScreen?(selected) }
+            else { model.openHermesScreen?(model.selectedWorkspaceThread) }
         }
         .overlay(alignment: .topTrailing) {
             if let thread = model.hermesScreenThread(), model.screenTool(for: thread) != nil {
@@ -86,134 +50,6 @@ struct ChatTab: View {
             }
         }
     }
-    #endif
-
-    private func newChat() {
-        ui.endSearch()
-        selected = nil
-        #if os(iOS)
-        composingNew = true
-        #endif
-    }
-
-    #if os(iOS)
-    private var header: some View {
-        TabHeader(ui: ui, model: model, tab: .chat, connectionName: info.connectionName, onSettings: info.onSettings) {
-            let usedModels = Array(Set(model.snapshot.threads.lazy.filter { !$0.deleted }.map(\.model))).sorted()
-            if usedModels.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Menu {
-                            Button("Alle Modelle") { modelFilter = nil }
-                            ForEach(usedModels, id: \.self) { id in
-                                Button(model.modelName(id)) { modelFilter = id }
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(modelFilter.map { id in model.modelName(id) } ?? "Alle Modelle")
-                                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
-                            }
-                            .font(.ui(15))
-                            .foregroundStyle(modelFilter == nil ? Theme.soft : Theme.text)
-                            .padding(.horizontal, 16)
-                            .frame(height: 38)
-                            .background(Theme.card, in: Capsule())
-                            .overlay(Capsule().stroke(Theme.card))
-                        }
-                        .menuStyle(.button)
-                        .buttonStyle(.plain)
-                        .fixedSize()
-                    }
-                }
-            }
-        }
-    }
-
-    private var threadList: some View {
-        let visibleThreads = model.snapshot.visibleThreads
-        let threads = matchingThreads(in: visibleThreads)
-        return Group {
-            if visibleThreads.isEmpty {
-                WorkspaceEmptyState(title: "Noch keine Chats", subtitle: "Frag Keramik etwas oder häng Bilder, PDFs und Dateien an.")
-            } else if threads.isEmpty {
-                WorkspaceEmptyState(title: "Nichts gefunden", subtitle: "Versuch ein anderes Wort.")
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(threads) { thread in
-                            Button { selected = thread.id; composingNew = false } label: {
-                                ThreadRow(thread: thread, modelName: model.modelName(thread.model), bots: model.bots, selected: selected == thread.id)
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button(role: .destructive) { delete(thread) } label: { Label("Löschen", systemImage: "trash") }
-                            }
-                        }
-                    }
-                    .padding(.bottom, 20)
-                }
-            }
-        }
-    }
-
-    private func delete(_ thread: ChatThread) {
-        if selected == thread.id { selected = nil }
-        model.delete(thread)
-    }
-    #endif
-}
-
-#if os(iOS)
-/// A thread row like T3 Code: badge, big title, a subtitle line, time on the right.
-private struct ThreadRow: View {
-    var thread: ChatThread
-    var modelName: String
-    var bots: [HermesBot]
-    var selected = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 14) {
-                Group {
-                    if HermesBot.id(in: thread.model) == nil { AppMark(size: 30, busy: thread.isStreaming) }
-                    else { ChatPartnerIcon(model: thread.model, bots: bots, size: 34).frame(width: 30) }
-                }
-                .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(thread.title)
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    HStack(spacing: 6) {
-                        if HermesBot.isHermes(thread.model) { HermesModelIcon(size: 14) }
-                        else { Image(systemName: "cpu").font(.system(size: 12)) }
-                        Text(thread.hermesOptions?.model ?? modelName)
-                        if thread.webSearch { Image(systemName: "globe").font(.system(size: 12)) }
-                        if thread.messages.contains(where: { !$0.attachments.isEmpty }) { Image(systemName: "paperclip").font(.system(size: 12)) }
-                    }
-                    .font(.ui(14))
-                    .foregroundStyle(Theme.soft)
-                    .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 10) {
-                    Text(RelativeAge.short(thread.updatedAt)).font(.ui(14)).foregroundStyle(Theme.soft)
-                    if thread.isStreaming {
-                        ProgressView().controlSize(.small)
-                    } else if thread.messages.last?.status == .failed {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.peach)
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .background(selected ? Theme.cardStrong : Color.clear)
-            .contentShape(Rectangle())
-            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 66)
-        }
-    }
-
 }
 #endif
 
@@ -253,10 +89,14 @@ struct ConversationView: View {
     private var bot: HermesBot? { HermesBot.id(in: currentModel).map { id in model.bots.first { $0.id == id } ?? HermesBot(id: id, name: id) } }
     /// Your usual partner, Hermes and its bots, for a new chat.
     private var partners: [(model: String, name: String)] {
+        #if os(iOS)
+        return []  // Hermes and the bots have their own chats there
+        #else
         guard !model.bots.isEmpty else { return [] }
         var ids = [model.defaultModel]
         if !withoutHermes, !ids.contains("hermes") { ids.append("hermes") }
         return (ids + model.bots.map(\.model)).map { ($0, model.modelName($0)) }
+        #endif
     }
     private var withoutHermes: Bool { !model.models.contains { $0.id == "hermes" } }
     private func choosePartner(_ id: String) {
@@ -296,13 +136,13 @@ struct ConversationView: View {
         .navigationTitle(thread?.title ?? "Neuer Chat")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let open = model.openHermesScreen {
+            if withHermes, let open = model.openHermesScreen {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { open(threadID) } label: { Image(systemName: "display") }
                         .accessibilityLabel("Hermes Live-Bildschirm öffnen")
                 }
             }
-            if let startCall = model.startCall {
+            if model.connected, let startCall = model.startCall {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { startCall(threadID) } label: { Image(systemName: "phone") }
                         .accessibilityLabel("Keramik anrufen")

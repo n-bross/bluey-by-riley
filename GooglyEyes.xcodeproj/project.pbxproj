@@ -10,6 +10,7 @@
 		00CA0FD02D64FFBCA420DEB9 /* BotCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3555548E994150C3B8D2CEA9 /* BotCenter.swift */; };
 		032520AA18487BFA0D3F7C06 /* DMSans-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3F158EC15BABAAD257FC577B /* DMSans-Regular.ttf */; };
 		07CB680CE86A982A101D4DD0 /* RobotMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8147698FD772AE48B0139242 /* RobotMark.swift */; };
+		0AFE254F37B6C53E04413E89 /* VoiceHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD6AFD77B3602E983489919C /* VoiceHistoryView.swift */; };
 		0E02B38E4A5A909A93BA31C5 /* OFL-IBMPlex.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1249C703A2D40793CA70D00E /* OFL-IBMPlex.txt */; };
 		0F5614BE9A55A8498E40F5F1 /* IBMPlexMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1C8AB3F441CA03CDA07FAE72 /* IBMPlexMono-Medium.ttf */; };
 		0FDB3FDAD6F8F3067C45236A /* KeramikCallActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD1DDD3FC4F6493C127591C8 /* KeramikCallActivity.swift */; };
@@ -28,6 +29,7 @@
 		415A152674D5DB1F53408376 /* NotesSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B13603392444280D432F5CD7 /* NotesSync.swift */; };
 		41683F2C46DEEDBD80B0897C /* AudioAttachmentPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78FF37553FBE3DCF82B8D09 /* AudioAttachmentPlayer.swift */; };
 		42DEBAE215F91D503BC9690F /* BotViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37EDD69A986E3F018A97C577 /* BotViews.swift */; };
+		435E1EAF0C14382C06EBE9D7 /* PhoneNotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40E912407150CA78B47754F1 /* PhoneNotesView.swift */; };
 		43F1E351A274FDC41E780F61 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7D73D883A82EF2D799838060 /* Assets.xcassets */; };
 		471CCB4A752FED58A3D4D73C /* BotPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1761E249ACE5EFF1A00098A /* BotPage.swift */; };
 		484110E2A98A8E7EEB3B175E /* InkCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ECC9B7BCB496AA746FCDA0F /* InkCanvas.swift */; };
@@ -44,9 +46,7 @@
 		6543EC80BA258D9404BA3804 /* HuionProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = B479DCF33FBDDE11375B9560 /* HuionProtocol.swift */; };
 		68D8CE32E101AC9E9F9650A4 /* WorkspaceRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA033C0808E6AC5ABDF16475 /* WorkspaceRootView.swift */; };
 		68F797C6A1D3EC7A83674C2A /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A762C0174AFF849BAD1A700 /* PairingView.swift */; };
-		691C5772FA6D8BF7F4A4FA0C /* HubTodosNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7C2A75561EB16C7A231CFBB /* HubTodosNotes.swift */; };
 		6C5FF10BDE711139D00DB85A /* Fredoka.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D0EEE8F996B2F95804C1ECF8 /* Fredoka.ttf */; };
-		6DE7ED433C5215277E24CD40 /* HubRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B9950BF26CE913FAF4B35B /* HubRootView.swift */; };
 		6E03A7EBF9AAFFE4AC87ADE4 /* GooglyLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F71F206238433A6F710528B /* GooglyLink.swift */; };
 		6F0C91F5B7E911464464DB96 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A31DC33ABF7869BDE4E0F6C /* Palette.swift */; };
 		6FBD9F2B49D3FD5A78CC4EF1 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83073BF3A1F734ADC97138DF /* SessionStore.swift */; };
@@ -76,22 +76,24 @@
 		C763037B3F88C28F89EB61F0 /* MacLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B44C98F6A89143BA9C926480 /* MacLink.swift */; };
 		C7915BF0AD19E2634CC2E26F /* HubBots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39603D82EC6CF35A868A01CB /* HubBots.swift */; };
 		C8E4E0637074586EBBA1B3DC /* TodosTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 415B17799B82FDC9CB80DCCB /* TodosTab.swift */; };
-		C9914C54CF3B166111F6BFB6 /* KeramikAppView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A9948142C2F8D2566DA3E5 /* KeramikAppView.swift */; };
 		CC3C2A41A35C8A24AB2718F1 /* PhoneWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FFEC475DF92FF3548110652 /* PhoneWorkspace.swift */; };
 		CD8A48CB04D56A4BEF47D6AB /* GooglyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C95CBBB828E99EC09708E98E /* GooglyApp.swift */; };
 		CFC85CABDCC2FD22EBAE4D5B /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = B82D49B8F6D86AC716AAE9A7 /* Workspace.swift */; };
 		D03C548EF7F3D39168C72085 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82BBEB1292C0AD0A9901C582 /* Theme.swift */; };
 		D4D2D129EC16C6C8504F58E6 /* HubTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F188A8DE741AC45E788BA4FE /* HubTheme.swift */; };
 		D68CE23A8F715C77350BEF54 /* PomodoroActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 060DB7B07D0BE5AC3D1B9C5B /* PomodoroActivity.swift */; };
+		DBDC7541671A5A943C196784 /* PhoneRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250C1B363EEDD08997E9A692 /* PhoneRootView.swift */; };
 		DFB94B8173E3A951C6E69A19 /* CallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0F16C5628705326925EDDE0 /* CallView.swift */; };
 		E0CA32C1F9C546F43208AF8D /* BotForms.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23C68BF48020F85870AE9FE7 /* BotForms.swift */; };
 		E23E0506C0C1E7B5C4922939 /* KeramikAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4632E6B3D418C27E7E8307A0 /* KeramikAudio.swift */; };
 		E455D039FC051E69CF6A9D6F /* LiveVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3BEDFC39151D3055B604B2 /* LiveVoice.swift */; };
 		E6C82A0AF17C630C38D3817D /* keramik-3d.js in Resources */ = {isa = PBXBuildFile; fileRef = 79D7C3C12936DB167CA356AC /* keramik-3d.js */; };
 		E8AF573E8BBA9219C4F616F6 /* three.min.js in Resources */ = {isa = PBXBuildFile; fileRef = 693FD492D9A77112303F60A1 /* three.min.js */; };
+		EEEBE8555CB094FCE83093A0 /* WorkspaceSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D16E44AD5BE3D770C26F19DE /* WorkspaceSync.swift */; };
 		F02EC3F11BA8A887387DA010 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = B2E456D7D654160153B54D08 /* LICENSE */; };
 		F171BD7BAF58935750650B4D /* FocusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5028F9B110929B5CAC427465 /* FocusClient.swift */; };
 		F5C101DF403B8B41F401C234 /* SecurePairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C5BC31DC1FF4C0765EA0688 /* SecurePairing.swift */; };
+		FAF5C7C0B04F4E38B449ACE3 /* PhoneSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E89657F84BF9D0FC8935F3E /* PhoneSettingsView.swift */; };
 		FC47A19572BFD9F2386A85D3 /* IBMPlexSans.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AB333D12D3F4C506B3E49505 /* IBMPlexSans.ttf */; };
 		FD38A1690C52670A8773E8D1 /* WorkspaceStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = C446C2D5D000945D3BCE3FBA /* WorkspaceStats.swift */; };
 		FF7676A8F229F874417F4451 /* SoundButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65620B4F67CBB8E8821EBAC8 /* SoundButton.swift */; };
@@ -147,6 +149,7 @@
 		1F05D570EC65415B1C06723D /* keramik-avatar.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "keramik-avatar.js"; sourceTree = "<group>"; };
 		23C68BF48020F85870AE9FE7 /* BotForms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotForms.swift; sourceTree = "<group>"; };
 		24C4537D79D06E6C7BCF3453 /* KeramikBroadcast.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KeramikBroadcast.entitlements; sourceTree = "<group>"; };
+		250C1B363EEDD08997E9A692 /* PhoneRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRootView.swift; sourceTree = "<group>"; };
 		295C3ED9BA54A9A03DD5CF49 /* HermesClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesClient.swift; sourceTree = "<group>"; };
 		2AE07E841C5927326B4207FF /* NotesTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesTab.swift; sourceTree = "<group>"; };
 		2E4AE770010F8F2FEC6BBEAA /* HermesModelIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = HermesModelIcon.png; sourceTree = "<group>"; };
@@ -157,6 +160,7 @@
 		39603D82EC6CF35A868A01CB /* HubBots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubBots.swift; sourceTree = "<group>"; };
 		39F39842FF49AE381766FCEB /* OpenAIModelIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = OpenAIModelIcon.png; sourceTree = "<group>"; };
 		3F158EC15BABAAD257FC577B /* DMSans-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "DMSans-Regular.ttf"; sourceTree = "<group>"; };
+		40E912407150CA78B47754F1 /* PhoneNotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneNotesView.swift; sourceTree = "<group>"; };
 		415B17799B82FDC9CB80DCCB /* TodosTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodosTab.swift; sourceTree = "<group>"; };
 		4632E6B3D418C27E7E8307A0 /* KeramikAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeramikAudio.swift; sourceTree = "<group>"; };
 		48FCEA6C5E452C1B0E9BBDC1 /* ChunkRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChunkRecorder.swift; sourceTree = "<group>"; };
@@ -179,6 +183,7 @@
 		7A762C0174AFF849BAD1A700 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
 		7B5A0B10AF96C1855C4407E6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		7D73D883A82EF2D799838060 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		7E89657F84BF9D0FC8935F3E /* PhoneSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSettingsView.swift; sourceTree = "<group>"; };
 		8147698FD772AE48B0139242 /* RobotMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RobotMark.swift; sourceTree = "<group>"; };
 		82BBEB1292C0AD0A9901C582 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		83073BF3A1F734ADC97138DF /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
@@ -203,7 +208,6 @@
 		BA033C0808E6AC5ABDF16475 /* WorkspaceRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceRootView.swift; sourceTree = "<group>"; };
 		BAD20243DD160ED8F074D203 /* keramik-body.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "keramik-body.js"; sourceTree = "<group>"; };
 		BDF9983CC6F68611E8657F5E /* Glass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glass.swift; sourceTree = "<group>"; };
-		C0A9948142C2F8D2566DA3E5 /* KeramikAppView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeramikAppView.swift; sourceTree = "<group>"; };
 		C1761E249ACE5EFF1A00098A /* BotPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotPage.swift; sourceTree = "<group>"; };
 		C1CDABEF6D96D636BB56B08F /* DMSans-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "DMSans-Medium.ttf"; sourceTree = "<group>"; };
 		C446C2D5D000945D3BCE3FBA /* WorkspaceStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceStats.swift; sourceTree = "<group>"; };
@@ -211,15 +215,15 @@
 		C95CBBB828E99EC09708E98E /* GooglyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GooglyApp.swift; sourceTree = "<group>"; };
 		CD1DDD3FC4F6493C127591C8 /* KeramikCallActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeramikCallActivity.swift; sourceTree = "<group>"; };
 		D0EEE8F996B2F95804C1ECF8 /* Fredoka.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fredoka.ttf; sourceTree = "<group>"; };
-		D5B9950BF26CE913FAF4B35B /* HubRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubRootView.swift; sourceTree = "<group>"; };
+		D16E44AD5BE3D770C26F19DE /* WorkspaceSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceSync.swift; sourceTree = "<group>"; };
 		DC7C65AB8589C0FC56D54226 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		DD6AFD77B3602E983489919C /* VoiceHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceHistoryView.swift; sourceTree = "<group>"; };
 		E884B5117C895A0439FDFE12 /* GooglyEyes.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GooglyEyes.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EA8CF72BB9540D3CDF2F8DC0 /* TaskDestination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDestination.swift; sourceTree = "<group>"; };
 		EDA0D4CB159145BFDA98162D /* HermesArtifacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesArtifacts.swift; sourceTree = "<group>"; };
 		EF63EB8E8C0E8C4117F194EC /* KeramikWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeramikWidgets.swift; sourceTree = "<group>"; };
 		F188A8DE741AC45E788BA4FE /* HubTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubTheme.swift; sourceTree = "<group>"; };
 		F3DBDAFA06EF8E2DBE92A488 /* WorkspaceChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceChrome.swift; sourceTree = "<group>"; };
-		F7C2A75561EB16C7A231CFBB /* HubTodosNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubTodosNotes.swift; sourceTree = "<group>"; };
 		FFB5A3FC752388C5F4235248 /* FocusSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSession.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -304,10 +308,8 @@
 			children = (
 				39603D82EC6CF35A868A01CB /* HubBots.swift */,
 				382567E0278FD16B65498AEA /* HubClient.swift */,
-				D5B9950BF26CE913FAF4B35B /* HubRootView.swift */,
 				F188A8DE741AC45E788BA4FE /* HubTheme.swift */,
 				07BA55D21847413604146489 /* HubThreads.swift */,
-				F7C2A75561EB16C7A231CFBB /* HubTodosNotes.swift */,
 			);
 			path = Hub;
 			sourceTree = "<group>";
@@ -333,15 +335,18 @@
 				C95CBBB828E99EC09708E98E /* GooglyApp.swift */,
 				295C3ED9BA54A9A03DD5CF49 /* HermesClient.swift */,
 				95479E04AAF0E5C1FB0F7A4D /* HermesView.swift */,
-				C0A9948142C2F8D2566DA3E5 /* KeramikAppView.swift */,
 				B44C98F6A89143BA9C926480 /* MacLink.swift */,
 				B13603392444280D432F5CD7 /* NotesSync.swift */,
 				7A762C0174AFF849BAD1A700 /* PairingView.swift */,
+				40E912407150CA78B47754F1 /* PhoneNotesView.swift */,
+				250C1B363EEDD08997E9A692 /* PhoneRootView.swift */,
+				7E89657F84BF9D0FC8935F3E /* PhoneSettingsView.swift */,
 				8FFEC475DF92FF3548110652 /* PhoneWorkspace.swift */,
 				060DB7B07D0BE5AC3D1B9C5B /* PomodoroActivity.swift */,
 				8E88A21B39D4CF71F73A5737 /* QRPairingView.swift */,
 				83073BF3A1F734ADC97138DF /* SessionStore.swift */,
 				65620B4F67CBB8E8821EBAC8 /* SoundButton.swift */,
+				DD6AFD77B3602E983489919C /* VoiceHistoryView.swift */,
 				769614FE4CA5B708FC334311 /* Hub */,
 			);
 			name = Sources;
@@ -371,6 +376,7 @@
 				F3DBDAFA06EF8E2DBE92A488 /* WorkspaceChrome.swift */,
 				0DEC599958FAAE72C005CF36 /* WorkspaceModel.swift */,
 				BA033C0808E6AC5ABDF16475 /* WorkspaceRootView.swift */,
+				D16E44AD5BE3D770C26F19DE /* WorkspaceSync.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -522,11 +528,11 @@
 				};
 			};
 			buildConfigurationList = FF71141EA9D22D07B4D3C0E4 /* Build configuration list for PBXProject "GooglyEyes" */;
-			developmentRegion = en;
+			developmentRegion = de;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
-				en,
+				de,
 			);
 			mainGroup = 4F61868F579B512B69F537A4;
 			minimizedProjectReferenceProxies = 1;
@@ -619,14 +625,11 @@
 				FFA73A4E782A8F06313917B4 /* HermesView.swift in Sources */,
 				C7915BF0AD19E2634CC2E26F /* HubBots.swift in Sources */,
 				1A5A63320A44D0CA52E3A40A /* HubClient.swift in Sources */,
-				6DE7ED433C5215277E24CD40 /* HubRootView.swift in Sources */,
 				D4D2D129EC16C6C8504F58E6 /* HubTheme.swift in Sources */,
 				AEC263BAA6F682C7084CF42D /* HubThreads.swift in Sources */,
-				691C5772FA6D8BF7F4A4FA0C /* HubTodosNotes.swift in Sources */,
 				6543EC80BA258D9404BA3804 /* HuionProtocol.swift in Sources */,
 				484110E2A98A8E7EEB3B175E /* InkCanvas.swift in Sources */,
 				B16332FA67C1F37A75836AAC /* InkCanvasView.swift in Sources */,
-				C9914C54CF3B166111F6BFB6 /* KeramikAppView.swift in Sources */,
 				E23E0506C0C1E7B5C4922939 /* KeramikAudio.swift in Sources */,
 				AF36CBC0F9F65043C0E3FBB5 /* KeramikAvatar.swift in Sources */,
 				0FDB3FDAD6F8F3067C45236A /* KeramikCallActivity.swift in Sources */,
@@ -636,6 +639,9 @@
 				72699C9A4B4BCFC9D61E4D1C /* NotesTab.swift in Sources */,
 				68F797C6A1D3EC7A83674C2A /* PairingView.swift in Sources */,
 				6F0C91F5B7E911464464DB96 /* Palette.swift in Sources */,
+				435E1EAF0C14382C06EBE9D7 /* PhoneNotesView.swift in Sources */,
+				DBDC7541671A5A943C196784 /* PhoneRootView.swift in Sources */,
+				FAF5C7C0B04F4E38B449ACE3 /* PhoneSettingsView.swift in Sources */,
 				CC3C2A41A35C8A24AB2718F1 /* PhoneWorkspace.swift in Sources */,
 				2BE71ADC1B38EB1C0C7C8BD1 /* Pomodoro.swift in Sources */,
 				D68CE23A8F715C77350BEF54 /* PomodoroActivity.swift in Sources */,
@@ -652,12 +658,14 @@
 				C8E4E0637074586EBBA1B3DC /* TodosTab.swift in Sources */,
 				4BD847CA8C0573F8F5F80811 /* Typography.swift in Sources */,
 				ADDBDCBE2C39568EE34C484A /* VoiceConfig.swift in Sources */,
+				0AFE254F37B6C53E04413E89 /* VoiceHistoryView.swift in Sources */,
 				89CA80F59236155E52CDA9D9 /* VoiceTurnBuffer.swift in Sources */,
 				CFC85CABDCC2FD22EBAE4D5B /* Workspace.swift in Sources */,
 				791F713CDBC7984560E689EB /* WorkspaceChrome.swift in Sources */,
 				6087379B5787BCFDD5069177 /* WorkspaceModel.swift in Sources */,
 				68D8CE32E101AC9E9F9650A4 /* WorkspaceRootView.swift in Sources */,
 				FD38A1690C52670A8773E8D1 /* WorkspaceStats.swift in Sources */,
+				EEEBE8555CB094FCE83093A0 /* WorkspaceSync.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

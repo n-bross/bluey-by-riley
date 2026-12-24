@@ -119,7 +119,8 @@ final class MeetingWindow: ObservableObject {
     /// Your task list. Tasks from a meeting live there too, so they get sorted and handed over like any other.
     var workspace: WorkspaceModel?
     var onOpenChat: (UUID) -> Void = { _ in }
-    var addWorkspaceNote: ((String, String) -> Void)?
+    /// What the meetings left behind, for the notes on the other devices.
+    var onNotes: (([MeetingNote]) -> Void)? { didSet { onNotes?(archive.compactMap(\.note)) } }
 
     @Published var recordVideo: Bool {
         didSet { UserDefaults.standard.set(recordVideo, forKey: DefaultsKey.recordVideo) }
@@ -775,30 +776,6 @@ final class MeetingWindow: ObservableObject {
         if changed { save() }
     }
 
-    func saveNotesToKeramikWorkspace() {
-        guard let session else { return }
-        guard let addWorkspaceNote else {
-            showToast("Keramik-Workspace nicht verfügbar.", isError: true)
-            return
-        }
-        var parts: [String] = []
-        let duration = MeetingDurationFormatter.human(session.trackedDuration(at: now))
-        parts.append("Datum: \(session.started.formatted(date: .abbreviated, time: .shortened)) · Dauer: \(duration)")
-        if !session.manualNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            parts.append("## Notizen\n\(session.manualNotes)")
-        }
-        if !session.tasks.isEmpty {
-            let taskLines = session.tasks.map { "- [\($0.done ? "x" : " ")] \($0.title)" }.joined(separator: "\n")
-            parts.append("## Aufgaben\n\(taskLines)")
-        }
-        if !session.messages.isEmpty {
-            let qa = session.messages.map { "\($0.role == .user ? "Du" : "Keramik"): \($0.text)" }.joined(separator: "\n\n")
-            parts.append("## Rückfragen\n\(qa)")
-        }
-        addWorkspaceNote(session.displayTitle, parts.joined(separator: "\n\n"))
-        showToast("In Keramik-Notizen gespeichert")
-    }
-
     /// Yes or no to a suggested task.
     func answerSuggestion(_ id: UUID, isTask: Bool) {
         session?.answerSuggestion(id, isTask: isTask)
@@ -1432,6 +1409,7 @@ final class MeetingWindow: ObservableObject {
             }
         }
         MeetingNotes.writeTimeLog(allTimeSummaries, now: now)
+        onNotes?(archive.compactMap(\.note))
     }
 }
 
@@ -2403,16 +2381,6 @@ private struct MeetingView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button { model.saveNotesToKeramikWorkspace() } label: {
-                    Label("In Keramik-Notizen", systemImage: "square.and.arrow.up")
-                        .font(.ui(12))
-                        .foregroundStyle(MeetingStyle.ink)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(MeetingStyle.surface, in: RoundedRectangle(cornerRadius: 7))
-                }
-                .buttonStyle(.plain)
-
                 Spacer()
 
                 Button {
@@ -2431,7 +2399,7 @@ private struct MeetingView: View {
 
             ZStack(alignment: .topLeading) {
                 if notesDraft.isEmpty {
-                    Text("Notiere Entscheidungen, Stichpunkte oder offene Fragen …\nAlles wird automatisch in deinem Notizordner gespeichert.")
+                    Text("Notiere Entscheidungen, Stichpunkte oder offene Fragen …")
                         .font(.ui(14))
                         .foregroundStyle(MeetingStyle.inkMuted.opacity(0.55))
                         .padding(.horizontal, 22)
@@ -2454,7 +2422,16 @@ private struct MeetingView: View {
             .background(MeetingStyle.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(MeetingStyle.border))
             .padding(.horizontal, 18)
-            .padding(.bottom, 16)
+            if let session = model.session {
+                Button(action: model.revealSessionFolder) {
+                    Label("Gespeichert in \((session.folder.path as NSString).abbreviatingWithTildeInPath)", systemImage: "folder")
+                        .font(.ui(12)).foregroundStyle(MeetingStyle.inkMuted).lineLimit(1).truncationMode(.middle)
+                }
+                .buttonStyle(.plain)
+                .help("Im Finder zeigen")
+                .padding(.horizontal, 18)
+                .padding(.bottom, 14)
+            }
         }
     }
 

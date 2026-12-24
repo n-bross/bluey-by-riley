@@ -3,35 +3,6 @@ import Security
 
 // MARK: - Models
 
-struct HubNote: Codable, Identifiable, Equatable {
-    var id: String
-    var title: String
-    var body: String?
-    var preview: String?
-    var pinned: Bool
-    var created: Double
-    var updated: Double
-    var updatedDate: Date { Date(timeIntervalSince1970: updated) }
-}
-
-struct HubTodo: Codable, Identifiable, Equatable {
-    var id: String
-    var title: String
-    var notes: String
-    var due: String?
-    var list: String
-    var done: Bool
-    var created: Double
-    var updated: Double
-    var completed: Double?
-
-    var dueDate: Date? {
-        guard let due else { return nil }
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
-        return f.date(from: due)
-    }
-}
-
 /// A Hermes conversation (any surface: this app, Keramik, Discord, the CLI…).
 struct HermesSession: Identifiable, Equatable {
     var id: String
@@ -161,8 +132,6 @@ final class HubClient: ObservableObject {
     private var botRound = 0
     @Published private(set) var pendingSessions: [String: HermesSession] = [:]
     @Published private(set) var draftSessions: [String: HermesSession] = [:]
-    @Published var notes: [HubNote] = []
-    @Published var todos: [HubTodo] = []
 
     /// Making, changing and looking into bots.
     private(set) lazy var botCenter: BotCenter = {
@@ -174,8 +143,6 @@ final class HubClient: ObservableObject {
     }()
 
     private var conversations: [String: HubThreadConversation] = [:]
-    private var todoAddRevision = 0
-    private var lastChanges: [String: Double] = [:]
     private var poller: Task<Void, Never>?
 
     private lazy var session: URLSession = {
@@ -193,7 +160,7 @@ final class HubClient: ObservableObject {
             draftSessions.removeAll()
         }
         self.config = config
-        Task { await refreshAll() }
+        Task { await refreshSessions() }
     }
 
     // MARK: Plumbing
@@ -264,27 +231,13 @@ final class HubClient: ObservableObject {
 
     // MARK: Sync
 
-    func refreshAll() async {
-        guard config != nil else { return }
-        async let a: Void = refreshSessions()
-        async let b: Void = refreshNotes()
-        async let c: Void = refreshTodos()
-        _ = await (a, b, c)
-    }
-
-    /// Light polling while the hub is on screen: only reloads what changed.
+    /// Light polling while the app is open.
     func startPolling() {
         poller?.cancel()
         poller = Task { [weak self] in
             while !Task.isCancelled {
+                if let self, self.config != nil { await self.refreshSessions() }
                 try? await Task.sleep(for: .seconds(8))
-                guard let self, self.config != nil else { continue }
-                if let changes = try? await self.call("changes") as? [String: Double] {
-                    if changes["notes"] != self.lastChanges["notes"] { await self.refreshNotes() }
-                    if changes["todos"] != self.lastChanges["todos"] { await self.refreshTodos() }
-                    self.lastChanges = changes
-                }
-                await self.refreshSessions()
             }
         }
     }
@@ -436,64 +389,15 @@ final class HubClient: ObservableObject {
 
     func newSessionID() -> String { "app-" + UUID().uuidString.prefix(8).lowercased() }
 
-    // MARK: Notes
-
-    func refreshNotes() async {
-        if let json = try? await call("notes"), let list = try? decode([HubNote].self, json) { notes = list }
-    }
-
-    func note(_ id: String) async throws -> HubNote { try decode(HubNote.self, try await call("notes/\(id)")) }
-
-    @discardableResult
-    func createNote(_ body: String) async throws -> HubNote {
-        let n = try decode(HubNote.self, try await call("notes", method: "POST", body: ["body": body]))
-        await refreshNotes()
-        return n
-    }
-
-    func saveNote(_ id: String, body: String? = nil, pinned: Bool? = nil) async throws {
-        var b: [String: Any] = [:]
-        if let body { b["body"] = body }
-        if let pinned { b["pinned"] = pinned }
-        _ = try await call("notes/\(id)", method: "PUT", body: b)
-        await refreshNotes()
-    }
-
-    func deleteNote(_ id: String) async {
-        _ = try? await call("notes/\(id)", method: "DELETE")
-        notes.removeAll { $0.id == id }
-    }
-
-    // MARK: Todos
-
-    func refreshTodos() async {
-        let revision = todoAddRevision
-        guard let json = try? await call("todos"),
-              revision == todoAddRevision,
-              let list = try? decode([HubTodo].self, json) else { return }
-        todos = list
-    }
-
-    func addTodo(_ title: String, due: String? = nil, list: String = "Inbox") async throws {
-        var b: [String: Any] = ["title": title, "list": list]
-        if let due { b["due"] = due }
-        let json = try await call("todos", method: "POST", body: b)
-        let todo = try decode(HubTodo.self, json)
-        todoAddRevision += 1
-        todos = (todos.filter { $0.id != todo.id } + [todo]).sorted {
-            ($0.done ? 1 : 0, $0.due ?? "9999", $0.created) < ($1.done ? 1 : 0, $1.due ?? "9999", $1.created)
-        }
-    }
-
-    func updateTodo(_ id: String, _ changes: [String: Any]) async {
-        if let i = todos.firstIndex(where: { $0.id == id }), let done = changes["done"] as? Bool { todos[i].done = done }  // instant tick
-        _ = try? await call("todos/\(id)", method: "PATCH", body: changes)
-        await refreshTodos()
-    }
-
-    func deleteTodo(_ id: String) async {
-        todos.removeAll { $0.id == id }
-        _ = try? await call("todos/\(id)", method: "DELETE")
+    /// Tasks, notes and the pomodoro (see WorkspaceSync).
+    func exchangeWorkspace(_ data: Data) async throws -> Data {
+        var r = try request("workspace", method: "POST")
+        r.httpBody = data
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let (answer, response) = try await session.data(for: r)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw HubError.refused(code, "") }
+        return answer
     }
 
     func screenRequest() throws -> URLRequest {

@@ -6,6 +6,8 @@ import XCTest
 /// and the read-only meetings API (used by the MCP server) shapes its answers correctly.
 @available(macOS 15, *)
 final class MeetingBackupTests: XCTestCase {
+    override func setUp() async throws { useOwnNotesFolder() }
+
     private func tempFolder() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("bluey-backup-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

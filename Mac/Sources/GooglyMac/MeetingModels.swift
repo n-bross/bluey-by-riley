@@ -370,6 +370,24 @@ struct MeetingSession: Codable, Identifiable {
         t3ProjectPath = try c.decodeIfPresent(String.self, forKey: .t3ProjectPath)
     }
 
+    /// This meeting in the notes. Nil while there's nothing to read: only its time was tracked.
+    var note: MeetingNote? {
+        let own = manualNotes.trimmingCharacters(in: .whitespacesAndNewlines), transcribed = transcriptClips.count
+        guard !own.isEmpty || !tasks.isEmpty || transcribed > 0 else { return nil }
+        return MeetingNote(id: id, title: displayTitle, started: started, minutes: Int((trackedDuration() / 60).rounded()), notes: own,
+                           tasks: tasks.map { .init(title: $0.title, done: $0.done) }, transcribed: transcribed)
+    }
+
+    /// The notes of every saved meeting, newest first. Reads their files (iCloud may have to fetch them): not on the main thread.
+    static func savedNotes(in root: URL = MeetingNotes.root) -> [MeetingNote] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return folders.compactMap { folder in
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("mac-call.json")) else { return nil }
+            return (try? JSONDecoder().decode(MeetingSession.self, from: data))?.note
+        }
+        .sorted { $0.started > $1.started }
+    }
+
     var folder: URL { MeetingNotes.folder(session: id.uuidString, started: started) }
     var audioFolder: URL { folder.appendingPathComponent("audio", isDirectory: true) }
     var notesURL: URL { folder.appendingPathComponent("notes.md") }
