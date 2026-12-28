@@ -12,7 +12,7 @@ Jeder Einstieg öffnet dieses Fenster, auf Wunsch direkt im passenden Bereich
 | Notch & Roboter | Keramik in der Notch, **Notch-Augen anzeigen**, Keramik auf dem Schreibtisch, Augen folgen der Maus |
 | Meetings & Transkription | Transkriptions-Engine (inkl. TypeWhisper + Status-Prüfung, Apple-Fallback), Sprache, Abschnittslänge, Auto-Stopp, Aufgaben aus dem Gespräch vorschlagen (siehe `docs/meeting-tasks.md`), Audio-Sicherung |
 | Notizen & Sync | Keramik Hub, Tagesjournal (inkl. Senden an Hermes), Notizordner |
-| Hermes, KI & MCP | Hermes-Verbindung und Freigaben, Aufgaben sortieren und starten (siehe `docs/task-sorting.md`), ActivityWatch, Live Voice / TTS, Standard-KI und Focus-Checks, API-Schlüssel, Meetings-MCP-Server (Befehl kopieren) |
+| Hermes, KI & MCP | Hermes-Verbindung und Freigaben, Aufgaben sortieren und starten (siehe `docs/task-sorting.md`), ActivityWatch, Live Voice / TTS, Standard-KI und Focus-Checks (Hermes, Apple Intelligence auf dem Mac, Custom OpenAI-kompatibel mit Vorlagen für OpenRouter, Gemini, Groq, Mistral, Ollama, LM Studio, oMLX, dazu Anthropic Claude und OpenAI), API-Schlüssel (je Anbieter einer), Meetings-MCP-Server (Befehl kopieren) |
 | Fokus | **ein** Pomodoro-Rhythmus für alles (Pomodoro-Tab auf Mac/iPhone/Web, Notch, Keramiks Fokus-Sessions), „Keramik schaut mit“, Pausen-Abläufe, Entwicklermodus |
 | Mac-Tools | Mikrofon- und Teams-Stummschaltung, Gerät, Kurzbefehle, Ton (siehe `docs/mac-tools.md`) |
 | Kurzbefehle & iPhone | iPhone-Position und Kopplung (QR), alle globalen Kurzbefehle |

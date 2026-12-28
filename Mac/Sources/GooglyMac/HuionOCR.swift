@@ -174,7 +174,7 @@ enum HuionOCR {
             Antworte AUSSCHLIESSLICH mit einem gültigen JSON-Objekt (ohne Markdown-Codeblock):
             {"title":"...","markdown":"...","todos":["..."]}
             """
-            if provider == .hermes {
+            if provider == .hermes || provider == .appleLocal {
                 // Local Apple Vision OCR (0 €) -> Hermes (Subscription, 0 € API) structures title, Markdown & todos.
                 let rawText = LocalOCR.recognize(imageData: png) ?? ""
                 guard !rawText.isEmpty else {
@@ -183,7 +183,7 @@ enum HuionOCR {
                 if let structured = try? await LLMService.complete(
                     prompt: "\(prompt)\n\nLokal erkannter Text (Apple Vision OCR):\n\(rawText)",
                     instructions: jsonInstructions,
-                    provider: .hermes,
+                    provider: provider,
                     hermesSession: "keramik-ocr",
                     timeout: 45
                 ), let parsed = decodeJSONResult(structured) {
@@ -196,7 +196,7 @@ enum HuionOCR {
                     prompt: prompt,
                     instructions: jsonInstructions,
                     images: [("image/png", png)],
-                    provider: .openAICompatible,
+                    provider: provider,
                     timeout: 90
                 )
                 guard let parsed = decodeJSONResult(raw) else {
