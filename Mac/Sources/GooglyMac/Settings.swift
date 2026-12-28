@@ -294,6 +294,15 @@ final class Settings {
         set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "customLLMModel"); onChange?() }
     }
 
+    /// Model for the Anthropic (Claude) provider.
+    var anthropicModel: String {
+        get {
+            let v = defaults.string(forKey: "anthropicModel")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return v.isEmpty ? AnthropicLLM.defaultModel : v
+        }
+        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "anthropicModel"); onChange?() }
+    }
+
     /// Backend for Focus screen checks. Default: follow `llmProvider` (Hermes Subscription).
     var focusProvider: FocusProvider {
         get { FocusProvider(rawValue: defaults.string(forKey: "focusProvider") ?? "") ?? .followLLM }

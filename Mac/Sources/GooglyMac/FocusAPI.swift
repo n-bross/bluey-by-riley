@@ -70,7 +70,7 @@ enum FocusAPI {
         case .openai:
             return try FocusDecision.decode(await post("decisions", decisionBody(jpeg: screen.jpeg, session: session, idle: idle,
                 app: screen.app, screenText: screenText)))
-        case .hermes, .openAICompatible:
+        case .hermes, .appleLocal, .openAICompatible, .anthropic:
             let history = session.checks.suffix(6).map {
                 "\(Int($0.elapsed))s: \($0.activity.rawValue), P(off)=\(String(format: "%.2f", $0.probability))"
             }.joined(separator: "\n")
@@ -92,7 +92,8 @@ enum FocusAPI {
             Visible screen text (OCR):
             \(String(screenText.prefix(8000)))
             """
-            let images: [(mime: String, data: Data)] = provider == .openAICompatible ? [("image/jpeg", screen.jpeg)] : []
+            // Hermes and Apple's model get the screen as OCR text only.
+            let images: [(mime: String, data: Data)] = provider == .openAICompatible || provider == .anthropic ? [("image/jpeg", screen.jpeg)] : []
             let raw = try await LLMService.complete(
                 prompt: prompt,
                 instructions: instructions,

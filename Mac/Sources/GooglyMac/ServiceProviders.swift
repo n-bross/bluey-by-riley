@@ -91,7 +91,9 @@ enum TranscriptionProvider: String, Codable, CaseIterable, Identifiable {
 
 enum LLMProvider: String, Codable, CaseIterable, Identifiable {
     case hermes
+    case appleLocal
     case openAICompatible
+    case anthropic
     case openai
 
     var id: String { rawValue }
@@ -99,7 +101,9 @@ enum LLMProvider: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .hermes: return "Hermes (Subscription, 0 € API)"
+        case .appleLocal: return "Apple Intelligence (auf dem Mac, 0 €)"
         case .openAICompatible: return "Custom OpenAI-kompatibel"
+        case .anthropic: return "Anthropic Claude API"
         case .openai: return "OpenAI API"
         }
     }
@@ -108,7 +112,9 @@ enum LLMProvider: String, Codable, CaseIterable, Identifiable {
 enum FocusProvider: String, Codable, CaseIterable, Identifiable {
     case followLLM
     case hermes
+    case appleLocal
     case openAICompatible
+    case anthropic
     case openai
 
     var id: String { rawValue }
@@ -117,7 +123,9 @@ enum FocusProvider: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .followLLM: return "Wie Standard-KI"
         case .hermes: return "Hermes (Subscription, 0 € API)"
+        case .appleLocal: return "Apple Intelligence (auf dem Mac, nur Text, 0 €)"
         case .openAICompatible: return "Custom OpenAI-kompatibel"
+        case .anthropic: return "Anthropic Claude API"
         case .openai: return "OpenAI API (gpt-6-luna)"
         }
     }
@@ -126,7 +134,9 @@ enum FocusProvider: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .followLLM: return defaultLLM
         case .hermes: return .hermes
+        case .appleLocal: return .appleLocal
         case .openAICompatible: return .openAICompatible
+        case .anthropic: return .anthropic
         case .openai: return .openai
         }
     }
@@ -142,7 +152,10 @@ struct CustomLLMPreset: Identifiable {
         CustomLLMPreset(id: "openrouter", name: "OpenRouter", baseURL: "https://openrouter.ai/api/v1", model: "google/gemini-2.5-flash"),
         CustomLLMPreset(id: "gemini", name: "Google Gemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash"),
         CustomLLMPreset(id: "groq", name: "Groq", baseURL: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile"),
+        CustomLLMPreset(id: "mistral", name: "Mistral", baseURL: "https://api.mistral.ai/v1", model: "mistral-small-latest"),
         CustomLLMPreset(id: "ollama", name: "Ollama (Lokal)", baseURL: "http://127.0.0.1:11434/v1", model: "qwen2.5:14b"),
+        CustomLLMPreset(id: "lmstudio", name: "LM Studio (Lokal)", baseURL: "http://127.0.0.1:1234/v1", model: "qwen/qwen3-8b"),
+        CustomLLMPreset(id: "omlx", name: "oMLX (Lokal)", baseURL: "http://127.0.0.1:8000/v1", model: "mlx-community/Qwen3-8B-4bit"),
     ]
 }
 
@@ -164,7 +177,11 @@ enum AIServices {
         case .openAICompatible:
             let url = Settings.shared.customLLMBaseURL
             let isLocal = url.contains("127.0.0.1") || url.contains("localhost")
-            return !url.isEmpty && (isLocal || Keychain.get(.customLLM) != nil || Keychain.get(.gemini) != nil)
+            return !url.isEmpty && (isLocal || customLLMKey(for: url) != nil)
+        case .appleLocal:
+            return AppleLocalLLM.isAvailable
+        case .anthropic:
+            return Keychain.get(.anthropic) != nil
         case .openai:
             return Keychain.get(.openai) != nil
         }
@@ -176,18 +193,30 @@ enum AIServices {
             return "Verbinde Hermes in den Keramik-Einstellungen (oder wähle einen anderen KI-Service unter Services)."
         case .openAICompatible:
             return "Trage Base-URL und API-Key für deinen KI-Service unter Einstellungen → Services ein."
+        case .appleLocal:
+            return AppleLocalLLM.unavailableReason ?? "Apples Modell ist gerade nicht verfügbar."
+        case .anthropic:
+            return "Füge deinen Anthropic-Schlüssel unter Einstellungen → Services hinzu."
         case .openai:
             return "Füge deinen OpenAI-Schlüssel unter Einstellungen → Services hinzu (oder wechsle auf Hermes / Custom)."
         }
     }
 
-    /// Resolves the API key for `openAICompatible`: uses `.customLLM`, or falls back to `.gemini` when pointing at Google's OpenAI-compat endpoint.
+    /// The saved key that belongs to a provider's host, so switching presets keeps each key.
+    static func hostKey(for baseURL: String) -> Keychain.Key? {
+        let url = baseURL.lowercased()
+        if url.contains("generativelanguage.googleapis.com") { return .gemini }
+        if url.contains("openrouter.ai") { return .openrouter }
+        if url.contains("api.groq.com") { return .groq }
+        if url.contains("api.mistral.ai") { return .mistral }
+        return nil
+    }
+
+    /// Resolves the API key for `openAICompatible`: the provider's own key (Gemini, OpenRouter, Groq, Mistral) first,
+    /// then the general custom key.
     static func customLLMKey(for baseURL: String = Settings.shared.customLLMBaseURL) -> String? {
+        if let own = hostKey(for: baseURL), let k = Keychain.get(own), !k.isEmpty { return k }
         if let k = Keychain.get(.customLLM), !k.isEmpty { return k }
-        if baseURL.lowercased().contains("generativelanguage.googleapis.com"),
-           let g = Keychain.get(.gemini), !g.isEmpty {
-            return g
-        }
         return nil
     }
 }
@@ -644,6 +673,18 @@ enum LLMService {
                 throw Failure.message("Hermes ist nicht verbunden. Prüfe Einstellungen → Hermes oder wähle einen anderen KI-Service.")
             }
             return try await gateway.runSync(prompt, instructions: instructions, session: hermesSession, timeoutSeconds: timeout)
+
+        case .appleLocal:
+            // Text only: images are read on the Mac with Apple Vision and passed as text.
+            var full = prompt
+            for img in images {
+                if let ocr = LocalOCR.recognize(imageData: img.data), !ocr.isEmpty { full += "\n\nText im Bild (OCR):\n\(ocr)" }
+            }
+            return try await AppleLocalLLM.complete(prompt: full, instructions: instructions)
+
+        case .anthropic:
+            return try await AnthropicLLM.complete(prompt: prompt, instructions: instructions, images: images,
+                                                   model: modelOverride, timeout: timeout)
 
         case .openAICompatible:
             let base = Settings.shared.customLLMBaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))

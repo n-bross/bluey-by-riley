@@ -1118,7 +1118,7 @@ final class RealtimeHost {
         let raw = try await LLMService.complete(
             prompt: prompt,
             instructions: Self.personality + "\n\n" + actionSpec,
-            provider: provider == .openai ? .openai : .hermes,
+            provider: provider,
             hermesSession: "keramik-voice-" + dayFmt.string(from: Date()),
             timeout: 75
         )

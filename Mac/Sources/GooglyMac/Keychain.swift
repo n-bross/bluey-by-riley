@@ -9,6 +9,10 @@ enum Keychain {
         case elevenlabs
         case customLLM
         case customSTT
+        case anthropic
+        case openrouter
+        case groq
+        case mistral
     }
 
     private static var cache: [String: String]?

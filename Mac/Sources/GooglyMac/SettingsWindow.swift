@@ -696,6 +696,10 @@ private struct ServicesSections: View {
     @State private var elevenlabsKey = ""
     @State private var customLLMKey = ""
     @State private var customSTTKey = ""
+    @State private var anthropicKey = ""
+    @State private var openrouterKey = ""
+    @State private var groqKey = ""
+    @State private var mistralKey = ""
 
     var body: some View {
         Group {
@@ -762,6 +766,14 @@ private struct ServicesSections: View {
                 Picker("Focus-Checks", selection: model.bind({ s.focusProvider }, { s.focusProvider = $0; model.servicesChanged() })) {
                     ForEach(FocusProvider.allCases) { Text($0.title).tag($0) }
                 }
+                if s.llmProvider == .anthropic || s.focusProvider == .anthropic {
+                    TextField("Claude-Modell", text: model.bind({ s.anthropicModel }, { s.anthropicModel = $0; model.servicesChanged() }))
+                }
+                if s.llmProvider == .appleLocal || s.focusProvider == .appleLocal {
+                    Text(AppleLocalLLM.unavailableReason.map { "Apple Intelligence: \($0)" }
+                         ?? "Apple Intelligence ist bereit. Läuft ganz auf dem Mac, nur Text: Bilder liest Keramik vorher selbst (OCR).")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle("Unveränderte Screens bei Focus überspringen", isOn: model.bind({ s.focusSkipUnchanged }, { s.focusSkipUnchanged = $0 }))
             } header: {
                 Text("KI-Gehirn & Focus")
@@ -769,7 +781,11 @@ private struct ServicesSections: View {
 
             Section {
                 keyRow(title: "Gemini API-Key", key: .gemini, placeholder: "AIza…", text: $geminiKey)
-                keyRow(title: "Custom KI-Key (OpenRouter/Groq/…)", key: .customLLM, placeholder: "sk-or-…", text: $customLLMKey)
+                keyRow(title: "Anthropic API-Key (Claude)", key: .anthropic, placeholder: "sk-ant-…", text: $anthropicKey)
+                keyRow(title: "OpenRouter API-Key", key: .openrouter, placeholder: "sk-or-…", text: $openrouterKey)
+                keyRow(title: "Groq API-Key (KI)", key: .groq, placeholder: "gsk_…", text: $groqKey)
+                keyRow(title: "Mistral API-Key", key: .mistral, placeholder: "…", text: $mistralKey)
+                keyRow(title: "Custom KI-Key (andere Anbieter)", key: .customLLM, placeholder: "sk-…", text: $customLLMKey)
                 keyRow(title: "STT-Key (Groq/Custom)", key: .customSTT, placeholder: "gsk_…", text: $customSTTKey)
                 keyRow(title: "ElevenLabs API-Key", key: .elevenlabs, placeholder: "sk_…", text: $elevenlabsKey)
                 keyRow(title: "OpenAI API-Key (optional)", key: .openai, placeholder: "sk-…", text: $openaiKey)
